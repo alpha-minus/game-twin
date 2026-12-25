@@ -64,6 +64,33 @@ class LocalMediaBinderTest {
     )
 
     @Test
+    fun closest_ratio_wins_across_tags_and_tracks_library_setting() {
+        val wide = art("wide.png", 0)
+        val portrait = art("portrait.png", 1)
+        val unknown = art("unknown.png", 0)
+        fun pick(target: Float) = binder.pickArtwork(
+            listOf(unknown, wide, portrait), com.twinlore.app.data.DefaultAssetType.GRID, target
+        ) {
+            when (it) {
+                wide -> 900 to 300
+                portrait -> 600 to 900
+                else -> null
+            }
+        }
+        assertEquals(portrait, pick(2f / 3f))
+        assertEquals(wide, pick(3f))
+    }
+
+    @Test
+    fun equal_or_missing_ratios_fall_back_to_tag_then_filename() {
+        val cover = art("b.png", 0)
+        val matches = listOf(art("a.png", 1), art("c.png", 0), cover)
+        val grid = com.twinlore.app.data.DefaultAssetType.GRID
+        assertEquals(cover, binder.pickArtwork(matches, grid, 1f) { 400 to 400 })
+        assertEquals(cover, binder.pickArtwork(matches, grid, 1f) { null })
+    }
+
+    @Test
     fun no_matches_returns_empty_report() = runTest {
         val v = emptyVault()
         whenever(matcher.findForVault(v)).thenReturn(emptyList())
