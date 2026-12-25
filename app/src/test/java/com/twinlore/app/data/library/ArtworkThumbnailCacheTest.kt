@@ -1,6 +1,7 @@
 package com.twinlore.app.data.library
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -16,7 +17,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import org.robolectric.shadows.ShadowLog
 import kotlinx.coroutines.test.runTest
 
 @RunWith(RobolectricTestRunner::class)
@@ -31,11 +31,13 @@ class ArtworkThumbnailCacheTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         cache = ArtworkThumbnailCache(context)
-        sourceFile = File.createTempFile("art-source", ".png", context.cacheDir)
-        // A 2048px PNG independent of Android bitmap encoding.
-        requireNotNull(javaClass.getResourceAsStream("/fixtures/thumbnail-source.png")).use { input ->
-            sourceFile.outputStream().use { output -> input.copyTo(output) }
+        // Startup cleanup removes loose images in cacheDir asynchronously.
+        sourceFile = File.createTempFile("art-source", ".png", context.filesDir)
+        val bitmap = Bitmap.createBitmap(2048, 2048, Bitmap.Config.ARGB_8888)
+        sourceFile.outputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
+        bitmap.recycle()
     }
 
     @After
@@ -129,8 +131,7 @@ class ArtworkThumbnailCacheTest {
         // mis-classified every successful bounds read as a stream-open failure.
         // NATIVE mode runs real decode logic, so it catches that regression.
         val result = cache.generate("vault-native", Uri.fromFile(sourceFile))
-        val warnings = ShadowLog.getLogsForTag("ArtworkThumbnailCache").map { it.msg }
-        assertNotNull("generate should succeed under NATIVE graphics. $warnings", result)
+        assertNotNull("generate should succeed under NATIVE graphics", result)
         assertTrue(result!!.length() > 0)
         val decoded = android.graphics.BitmapFactory.decodeFile(result.absolutePath)
         assertNotNull("written thumb should decode", decoded)
@@ -149,7 +150,7 @@ class ArtworkThumbnailCacheTest {
         // BitmapFactory.decodeStream returns null because there are no
         // valid image bytes. This exercises the silent-null path that
         // skips the outer catch.
-        val emptyFile = File.createTempFile("empty-art", ".png", context.cacheDir)
+        val emptyFile = File.createTempFile("empty-art", ".png", context.filesDir)
         try {
             val result = cache.generate("vault-42", Uri.fromFile(emptyFile))
             assertNull(result)
