@@ -29,7 +29,13 @@
   var loc = window.location;
   var scrollY = window.scrollY || window.pageYOffset || 0;
   var out = [];
-  var anchors = document.body ? document.body.querySelectorAll('a[href]') : [];
+  // RetroAchievements guides are GitHub wiki pages. The sidebar can list
+  // hundreds of unrelated games, which are not chapters of the current guide.
+  var root = document.body;
+  if (loc.hostname === 'github.com' && loc.pathname.indexOf('/wiki/') !== -1) {
+    root = document.getElementById('wiki-body') || root;
+  }
+  var anchors = root ? root.querySelectorAll('a[href]') : [];
   var MAX_LINKS = 2000;
   for (var i = 0; i < anchors.length && out.length < MAX_LINKS; i++) {
     var a = anchors[i];

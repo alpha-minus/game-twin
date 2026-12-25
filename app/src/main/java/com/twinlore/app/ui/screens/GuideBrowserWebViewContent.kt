@@ -284,6 +284,7 @@ internal fun WebViewContent(
     assetManifestState: State<Map<String, String>> = remember { mutableStateOf(emptyMap()) }, // originalUrl → local asset path
     assetBaseDirState: State<String?> = remember { mutableStateOf(null) }, // Absolute path to guide dir
     isDataUrlLoadedState: State<Boolean> = remember { mutableStateOf(false) }, // Whether loadDataWithBaseURL is active (view.url is unreliable when true)
+    onBrowserRendererGone: ((WebView) -> Unit)? = null,
     guideThemeInject: Boolean = true,
     zoomControlsFocusRequester: FocusRequester? = null, // Focus routing: top bar DOWN → zoom controls
     topBarFocusRequester: FocusRequester? = null, // Focus routing: zoom controls UP → top bar
@@ -1073,6 +1074,16 @@ internal fun WebViewContent(
                 }
                 
                 webViewClient = object : WebViewClient() {
+                    override fun onRenderProcessGone(
+                        view: WebView,
+                        detail: android.webkit.RenderProcessGoneDetail
+                    ): Boolean {
+                        val recover = onBrowserRendererGone ?: return false
+                        android.util.Log.w("GuideBrowser", "Renderer lost, crashed=${detail.didCrash()}")
+                        recover(view)
+                        return true
+                    }
+
                     // Track the last base URL (without fragment) that completed a full
                     // onPageFinished cycle. Fragment-only changes (e.g. Reddit #lightbox,
                     // Neoseeker #&gid=1&pid=2) fire onPageFinished but should not re-run
