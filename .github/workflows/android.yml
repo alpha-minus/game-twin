@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [journey, remaining]
+        group: [isolated, remaining]
     if: github.event_name != 'workflow_dispatch' || !inputs.build_only
     runs-on: ubuntu-24.04
     timeout-minutes: 45

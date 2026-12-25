@@ -208,10 +208,13 @@ android {
                 // in a 40-class group, ArtworkThumbnailCacheTest's NATIVE-graphics
                 // decode flaked depending on which classmates had initialized graphics
                 // first; smaller groups have run the suite green repeatedly.
-                // Keep the two Compose suites in fresh JVMs on hosted CI.
-                val isolated = listOf("*JourneyPlayerInputTest", "*JourneyScreenStateTest")
+                // Keep the Compose and native graphics suites in fresh JVMs on hosted CI.
+                if (providers.gradleProperty("ciTestGroup").isPresent) {
+                    test.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+                }
+                val isolated = listOf("*JourneyPlayerInputTest", "*JourneyScreenStateTest", "*ArtworkThumbnailCacheTest")
                 when (providers.gradleProperty("ciTestGroup").orNull) {
-                    "journey" -> {
+                    "isolated" -> {
                         isolated.forEach { test.filter.includeTestsMatching(it) }
                         test.setForkEvery(1)
                     }
