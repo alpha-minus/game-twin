@@ -16,8 +16,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.awt.image.BufferedImage
-import javax.imageio.ImageIO
 import org.robolectric.shadows.ShadowLog
 import kotlinx.coroutines.test.runTest
 
@@ -34,9 +32,10 @@ class ArtworkThumbnailCacheTest {
         context = ApplicationProvider.getApplicationContext()
         cache = ArtworkThumbnailCache(context)
         sourceFile = File.createTempFile("art-source", ".png", context.cacheDir)
-        // Encode the input independently of the Android bitmap implementation under test.
-        val image = BufferedImage(2048, 2048, BufferedImage.TYPE_INT_RGB)
-        check(ImageIO.write(image, "png", sourceFile))
+        // A 2048px PNG independent of Android bitmap encoding.
+        requireNotNull(javaClass.getResourceAsStream("/fixtures/thumbnail-source.png")).use { input ->
+            sourceFile.outputStream().use { output -> input.copyTo(output) }
+        }
     }
 
     @After
