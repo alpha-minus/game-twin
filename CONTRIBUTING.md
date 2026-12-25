@@ -11,7 +11,9 @@ Run `./gradlew :app:assembleDebug :app:testDebugUnitTest` with the [build prereq
 3. Check **Android build and tests**. Merge reviewed changes into develop. Open Actions → Android in a signed-in handheld browser and select the successful develop push matching the commit. Download the artifact within seven days, unzip it and install Game Twin Debug on Android 13+. Use a disposable folder and test accounts. Each runner can sign with a different debug key, so you may need to uninstall the previous debug copy and lose its local data. Leave the stable app installed.
 4. Test startup, vault access, offline reopening, controller navigation and both screens where available. Record device, commit and results on the PR. For release, open a develop → main PR and use a merge commit to preserve history. If GitHub requires an update, create a release branch from develop, merge main into that branch and submit it to main. Keep develop intact. Release signing stays separate.
 
-Manual runs appear once the workflow reaches main. Use **Run workflow** on a trusted branch. Fork PRs run checks without an APK upload in the supplied workflow. Treat any artifact from unreviewed code as unsafe.
+For quick testing, open Actions → Android → Run workflow on a trusted branch and leave **Build APK without unit tests** checked. Manual runs appear once the workflow reaches main. Uncheck the box for a full run. A quick run cannot supply the required **Android build and tests** check.
+
+On PRs the APK and unit tests run in parallel. On trusted same-repository PRs, download the artifact from the run summary as soon as **Build debug APK** finishes. Wait for the combined check before merging, even if the device test passes. Fork PRs run checks without an APK upload in the supplied workflow. Treat any artifact from unreviewed code as unsafe.
 
 ## One-time owner setup
 
