@@ -1,7 +1,6 @@
 package com.twinlore.app.data.library
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -17,6 +16,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
+import org.robolectric.shadows.ShadowLog
 import kotlinx.coroutines.test.runTest
 
 @RunWith(RobolectricTestRunner::class)
@@ -32,11 +34,9 @@ class ArtworkThumbnailCacheTest {
         context = ApplicationProvider.getApplicationContext()
         cache = ArtworkThumbnailCache(context)
         sourceFile = File.createTempFile("art-source", ".png", context.cacheDir)
-        val bitmap = Bitmap.createBitmap(2048, 2048, Bitmap.Config.ARGB_8888)
-        sourceFile.outputStream().use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-        }
-        bitmap.recycle()
+        // Encode the input independently of the Android bitmap implementation under test.
+        val image = BufferedImage(2048, 2048, BufferedImage.TYPE_INT_RGB)
+        check(ImageIO.write(image, "png", sourceFile))
     }
 
     @After
@@ -130,7 +130,8 @@ class ArtworkThumbnailCacheTest {
         // mis-classified every successful bounds read as a stream-open failure.
         // NATIVE mode runs real decode logic, so it catches that regression.
         val result = cache.generate("vault-native", Uri.fromFile(sourceFile))
-        assertNotNull("generate should succeed under NATIVE graphics", result)
+        val warnings = ShadowLog.getLogsForTag("ArtworkThumbnailCache").map { it.msg }
+        assertNotNull("generate should succeed under NATIVE graphics. $warnings", result)
         assertTrue(result!!.length() > 0)
         val decoded = android.graphics.BitmapFactory.decodeFile(result.absolutePath)
         assertNotNull("written thumb should decode", decoded)
