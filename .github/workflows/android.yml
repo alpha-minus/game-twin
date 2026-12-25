@@ -45,7 +45,11 @@ jobs:
           retention-days: 7
 
   tests:
-    name: Unit tests
+    name: Unit tests (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [journey, remaining]
     if: github.event_name != 'workflow_dispatch' || !inputs.build_only
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -59,7 +63,14 @@ jobs:
           java-version: '17'
           cache: gradle
       - name: Run unit tests
-        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+        run: ./gradlew --no-daemon --stacktrace -PciTestGroup=${{ matrix.group }} :app:testDebugUnitTest
+      - name: Save failure details
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-reports-${{ matrix.group }}
+          path: app/build/reports/tests/testDebugUnitTest/
+          retention-days: 3
 
   verify:
     # Never report the required check name for a test-free run, even as skipped.

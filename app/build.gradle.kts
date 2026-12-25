@@ -91,11 +91,22 @@ if (keystorePropertiesFile.exists()) {
     }
 }
 
+// Override only the package portion of launcher ComponentInfo in debug assets.
+// Alias classes remain in the original Java namespace.
+val debugIconFilter = tasks.register<Sync>("debugIconFilter") {
+    from("src/main/assets/appfilter.xml")
+    into(layout.buildDirectory.dir("generated/debugIconFilter"))
+    filter { line: String -> line.replace("ComponentInfo{com.twinlore.app/", "ComponentInfo{com.twinlore.app.debug/") }
+}
+
+tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(debugIconFilter) }
+
 android {
     namespace = "com.twinlore.app"
     compileSdk = 35
 
     sourceSets {
+        getByName("debug").assets.srcDir(debugIconFilter)
         getByName("main").assets.srcDirs("src/main/assets", "${rootProject.projectDir}/data/retroachievements")
         getByName("androidTest").assets.srcDirs("$projectDir/schemas")
     }
@@ -197,7 +208,20 @@ android {
                 // in a 40-class group, ArtworkThumbnailCacheTest's NATIVE-graphics
                 // decode flaked depending on which classmates had initialized graphics
                 // first; smaller groups have run the suite green repeatedly.
-                test.setForkEvery(10)
+                // Keep the two Compose suites in fresh JVMs on hosted CI.
+                val isolated = listOf("*JourneyPlayerInputTest", "*JourneyScreenStateTest")
+                when (providers.gradleProperty("ciTestGroup").orNull) {
+                    "journey" -> {
+                        isolated.forEach { test.filter.includeTestsMatching(it) }
+                        test.setForkEvery(1)
+                    }
+                    "remaining" -> {
+                        isolated.forEach { test.filter.excludeTestsMatching(it) }
+                        test.setForkEvery(10)
+                    }
+                    null -> test.setForkEvery(10)
+                    else -> error("Unknown ciTestGroup")
+                }
                 test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
             }
         }
