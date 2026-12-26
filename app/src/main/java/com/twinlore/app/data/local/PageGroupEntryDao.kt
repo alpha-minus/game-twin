@@ -31,6 +31,9 @@ interface PageGroupEntryDao {
     )
     suspend fun updateScroll(id: String, anchor: String?, occurrence: Int, ratio: Double)
 
+    @Query("UPDATE page_group_entries SET mht_resource_id = :resourceId WHERE id = :id AND mht_resource_id IS NULL")
+    suspend fun attachMissingResource(id: String, resourceId: String): Int
+
     @Query("DELETE FROM page_group_entries WHERE id = :id")
     suspend fun deleteById(id: String)
 
