@@ -23,6 +23,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.twinlore.app.ui.LocalCachedFocusColor
 import com.twinlore.app.ui.screens.ChecklistViewModel
 import com.twinlore.app.ui.screens.checklist.ChecklistProgressRing
@@ -106,6 +109,11 @@ internal fun ChecklistPanel(
     val shown = remember(sections, hideDone, query) {
         computeShownSections(sections, hideDone, query.trim())
     }
+    // Keep the drop visible until Room emits the persisted order.
+    var pending by remember(shown) { mutableStateOf<ChecklistViewModel.SectionWithItems?>(null) }
+    var drag by remember(list, active) { mutableStateOf<ChecklistDrag?>(null) }
+    val edge = with(LocalDensity.current) { 24.dp.toPx() }
+    LaunchedEffect(drag) { drag?.scrollAtEdge(edge) }
     val totals = remember(sections) { sections.associateBy { it.section.id } }
     var scrollTo by remember(tab.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(shown, scrollTo) {
@@ -181,6 +189,7 @@ internal fun ChecklistPanel(
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 // In landscape the panel can be under 300dp tall.
                 val singleRow = maxWidth >= 460.dp
+                val compactAdd = maxWidth < 350.dp || (singleRow && maxWidth < 490.dp)
                 Column {
                     if (!singleRow) strip(Modifier)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -195,12 +204,26 @@ internal fun ChecklistPanel(
                         IconButton(onClick = { searching = true }) {
                             Icon(Icons.Default.Search, "Search checklist")
                         }
+                        val anyExpanded = sections.any { it.section.expanded }
+                        IconButton(
+                            onClick = model::toggleAllSectionsExpanded,
+                            enabled = sections.isNotEmpty() && query.isBlank(),
+                        ) {
+                            Icon(
+                                if (anyExpanded) Icons.Default.UnfoldLess else Icons.Default.UnfoldMore,
+                                if (anyExpanded) "Collapse all" else "Expand all",
+                            )
+                        }
                         IconToggleButton(checked = hideDone, onCheckedChange = { model.toggleHideCompleted() }) {
                             if (hideDone) Icon(Icons.Default.VisibilityOff, "Show completed")
                             else Icon(Icons.Default.Visibility, "Hide completed")
                         }
                         if (!singleRow) Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { edit = Edit(Kind.SECTION) }) {
+                        if (compactAdd) {
+                            IconButton(onClick = { edit = Edit(Kind.SECTION) }) {
+                                Icon(Icons.Default.Add, "Add section")
+                            }
+                        } else TextButton(onClick = { edit = Edit(Kind.SECTION) }) {
                             Icon(Icons.Default.Add, null)
                             Text("Section")
                         }
@@ -215,6 +238,8 @@ internal fun ChecklistPanel(
             }
         }
 
+        val dragging = drag
+        val dropped = pending
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = 12.dp)) {
             if (shown.isEmpty() && target == null) {
                 item {
@@ -261,9 +286,24 @@ internal fun ChecklistPanel(
                     }
                 }
                 if (expanded) {
-                    items(group.items, key = { "item:${it.id}" }) { entry ->
-                        Row(Modifier.fillMaxWidth().background(tint.copy(alpha = 0.06f)),
-                            verticalAlignment = Alignment.CenterVertically) {
+                    val rows = dragging?.takeIf { it.sectionId == section.id }?.order
+                        ?: dropped?.takeIf { it.section.id == section.id }?.items
+                        ?: group.items
+                    items(rows, key = { "item:${it.id}" }) { entry ->
+                        val moving = dragging?.takeIf { it.itemId == entry.id }
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .zIndex(if (moving == null) 0f else 1f)
+                                .graphicsLayer { translationY = moving?.translation ?: 0f }
+                                .background(if (moving != null) MaterialTheme.colorScheme.surfaceVariant else tint.copy(alpha = 0.06f)),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (group.items.size > 1 && target == null && !searching && active) {
+                                ChecklistReorderHandle(entry, group, list, onDrag = { drag = it }) { ordered ->
+                                    pending = group.copy(items = ordered)
+                                    model.reorderItems(section.id, reorderedChecklistIds(original.items, ordered))
+                                }
+                            }
                             Row(
                                 Modifier.weight(1f).heightIn(min = 48.dp)
                                     .toggleable(entry.completed, role = Role.Checkbox, onValueChange = { model.toggleItem(entry.id) })

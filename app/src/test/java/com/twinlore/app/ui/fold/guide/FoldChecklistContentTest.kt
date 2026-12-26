@@ -2,6 +2,7 @@ package com.twinlore.app.ui.fold.guide
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.twinlore.app.domain.ChecklistItem
@@ -43,6 +44,64 @@ class FoldChecklistContentTest {
         compose.setContent {
             MaterialTheme { ChecklistPanel(model, active.value, { keyboard = it }) }
         }
+    }
+
+    @Test
+    fun mixedSectionsCollapseThenExpandTogether() {
+        val closed = section.copy(id = "s2", name = "Cave", expanded = false)
+        groups.value += ChecklistViewModel.SectionWithItems(closed, emptyList())
+        doAnswer {
+            val expand = groups.value.none { it.section.expanded }
+            groups.value = groups.value.map { it.copy(section = it.section.copy(expanded = expand)) }
+        }.whenever(model).toggleAllSectionsExpanded()
+        show()
+        compose.onNodeWithContentDescription("Collapse all").performClick()
+        verify(model).toggleAllSectionsExpanded()
+        // LazyColumn can retain the collapsed row for reuse off screen.
+        compose.onAllNodesWithContentDescription("Expand section").assertCountEquals(2)
+        compose.onNodeWithText("Find key").assertIsNotDisplayed()
+        compose.onNodeWithContentDescription("Expand all").performClick()
+        compose.onAllNodesWithContentDescription("Collapse section").assertCountEquals(2)
+        compose.onNodeWithText("Find key").assertIsDisplayed()
+        verify(model, times(2)).toggleAllSectionsExpanded()
+    }
+
+    @Test
+    fun draggingGripReordersVisibleItemsWithoutMovingHiddenOnes() {
+        val done = item.copy(id = "done", title = "Collect map", completed = true)
+        val second = item.copy(id = "j", title = "Open gate")
+        groups.value = listOf(ChecklistViewModel.SectionWithItems(section, listOf(item, done, second)))
+        hidden.value = true
+        show()
+        val grip = compose.onNodeWithContentDescription("Reorder Find key")
+        val distance = compose.onNodeWithContentDescription("Reorder Open gate")
+            .fetchSemanticsNode().boundsInRoot.center.y - grip.fetchSemanticsNode().boundsInRoot.center.y
+        grip.performTouchInput {
+            down(center)
+            advanceEventTime(700)
+            moveBy(Offset(0f, distance + 2f))
+            up()
+        }
+        verify(model).reorderItems("s", listOf("j", "done", "i"))
+        verify(model, never()).toggleItem(any())
+        val firstY = compose.onNodeWithText("Open gate").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(firstY < compose.onNodeWithText("Find key").fetchSemanticsNode().boundsInRoot.top)
+    }
+
+    @Test
+    fun cancellingDragDoesNotWriteOrToggle() {
+        val second = item.copy(id = "j", title = "Open gate")
+        groups.value = listOf(ChecklistViewModel.SectionWithItems(section, listOf(item, second)))
+        show()
+        compose.onNodeWithContentDescription("Reorder Open gate").performTouchInput {
+            down(center)
+            advanceEventTime(700)
+            moveBy(Offset(0f, -height.toFloat()))
+            cancel()
+        }
+        compose.waitForIdle()
+        verify(model, never()).reorderItems(any(), any())
+        verify(model, never()).toggleItem(any())
     }
 
     @Test
