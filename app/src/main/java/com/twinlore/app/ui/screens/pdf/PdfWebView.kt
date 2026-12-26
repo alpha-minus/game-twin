@@ -182,14 +182,12 @@ class PdfWebView(context: Context, isDark: Boolean = true) : WebView(context) {
                     // a second PDF on the same viewer doesn't re-register duplicate handlers
                     // (which would cause every bridge callback to fire twice).
                     if (!window.__pdfBridgeInit) {
-                        try {
-                            if (typeof AppOptions !== 'undefined') {
-                                AppOptions.set('disableAutoFetch', false);
-                                AppOptions.set('enableXfa', false);
-                                AppOptions.set('disableRange', true);
-                                AppOptions.set('maxCanvasPixels', 16777216);  // 16MP cap — keeps nearby pages sharp during scroll/zoom; bounded by smaller page cache below
-                            }
-                        } catch(e) { console.warn('AppOptions tuning failed:', e); }
+                        // The viewer already exists here. Set its page options before
+                        // setDocument creates page views, including on small Android displays.
+                        var viewer = PDFViewerApplication.pdfViewer;
+                        viewer.maxCanvasPixels = 8 * 1024 * 1024;
+                        viewer.capCanvasAreaFactor = -1;
+                        viewer.enableDetailCanvas = true;
 
                         var eb = PDFViewerApplication.eventBus;
                         eb.on('pagechanging', function(e) {
@@ -207,24 +205,6 @@ class PdfWebView(context: Context, isDark: Boolean = true) : WebView(context) {
                             var total = PDFViewerApplication.pagesCount || 0;
                             Android.onDocumentLoaded(total);
                             window.__pdfExtractOutline && window.__pdfExtractOutline();
-                        });
-
-                        // Dynamic render-buffer shrink at high zoom. At >3x scale each
-                        // cached canvas approaches the maxCanvasPixels cap (~64 MB) so
-                        // we shrink the LRU cache from 25 back to 10 to keep total
-                        // memory bounded. setCacheSize is exposed by our viewer.mjs
-                        // patch (GAMETWIN-RENDER-TUNE).
-                        eb.on('scalechanging', function () {
-                            try {
-                                var s = PDFViewerApplication.pdfViewer.currentScale || 1;
-                                var target = s > 3.0 ? 10 : 25;
-                                if (window.__pdfLastCacheTarget !== target) {
-                                    window.__pdfLastCacheTarget = target;
-                                    if (typeof PDFViewerApplication.pdfViewer.setCacheSize === 'function') {
-                                        PDFViewerApplication.pdfViewer.setCacheSize(target);
-                                    }
-                                }
-                            } catch (e) {}
                         });
 
                         window.__pdfBridgeInit = true;
@@ -282,7 +262,15 @@ class PdfWebView(context: Context, isDark: Boolean = true) : WebView(context) {
                         } catch(ex) { Android.onOutlineReady('[]'); }
                     };
 
-                    PDFViewerApplication.open({ url: '$escaped' }).then(function() {
+                    PDFViewerApplication.open({
+                        url: '$escaped',
+                        disableRange: true,
+                        enableXfa: false,
+                        // Local assets use the main thread's XHR loader. Worker fetch()
+                        // cannot read file: URLs for the JPEG2000 and JBIG2 codecs.
+                        useWorkerFetch: false,
+                        wasmUrl: new URL('wasm/', document.baseURI).href
+                    }).then(function() {
                         if ($initialPage > 0) {
                             PDFViewerApplication.page = $initialPage;
                         }

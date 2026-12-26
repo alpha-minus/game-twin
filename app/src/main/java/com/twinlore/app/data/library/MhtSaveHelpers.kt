@@ -18,8 +18,7 @@ import kotlin.coroutines.resume
  *      offline viewer can recover the URL after Chrome rewrites it to
  *      `cid:frame-...@mhtml.blink`. (Lifted from the previously-duplicated
  *      blocks in `AndroidPageGroupSaveDriver` and `BrowserSaveCoordinator`.)
- *   2. Strips `loading="lazy"`, re-arms incomplete images by re-assigning
- *      `src`, and sets `loading = "eager"`.
+ *   2. Requests lazy images in batches without restarting in-flight downloads.
  *   3. Sweeps `window.scrollTo(0, y)` top→bottom in [scrollChunkPx] increments
  *      to fire IntersectionObserver / scroll-tied loaders.
  *   4. Polls `Array.from(document.images).every(i => i.complete)` every
@@ -52,23 +51,21 @@ object MhtSaveHelpers {
         })();
     """
 
-    /** See `stripLazyAndRearmJs_strips_lazy_and_reassigns_src_on_incomplete_images`. */
-    internal const val STRIP_LAZY_AND_REARM_JS = """
+    // GitHub wiki guides can contain hundreds of screenshots. Spreading requests
+    // across frames avoids restarting all downloads and decoding them in one burst.
+    internal const val PRELOAD_IMAGES_JS = """
         (function() {
-            try {
-                var imgs = document.querySelectorAll('img');
-                for (var i = 0; i < imgs.length; i++) {
-                    var img = imgs[i];
-                    if (img.getAttribute('loading') === 'lazy') {
-                        img.removeAttribute('loading');
-                    }
-                    img.loading = 'eager';
-                    if (!img.complete) {
-                        var s = img.currentSrc || img.src;
-                        if (s) img.src = s;
-                    }
+            var images = document.querySelectorAll('img[loading="lazy" i]');
+            var next = 0;
+            function requestBatch() {
+                var end = Math.min(next + 16, images.length);
+                while (next < end) {
+                    var image = images[next++];
+                    if (!image.complete) image.loading = 'eager';
                 }
-            } catch (e) {}
+                if (next < images.length) setTimeout(requestBatch, 50);
+            }
+            requestBatch();
         })();
     """
 
@@ -102,7 +99,7 @@ object MhtSaveHelpers {
         val originalScrollY = evalIntOrZero(webView, READ_SCROLL_Y_JS)
 
         evalUnit(webView, STASH_IFRAME_SRCS_JS)
-        evalUnit(webView, STRIP_LAZY_AND_REARM_JS)
+        evalUnit(webView, PRELOAD_IMAGES_JS)
 
         val scrollHeight = evalIntOrZero(webView, READ_SCROLL_HEIGHT_JS)
         val innerHeight = evalIntOrZero(webView, "window.innerHeight")

@@ -14630,18 +14630,13 @@ class PDFRenderingQueue {
       }
     }
     // GAMETWIN-RENDER-TUNE-START
-    // Was: 1 page lookahead, +1 more only in spread mode. Now: 3-page
-    // unconditional lookahead in the scroll direction, +1 more in spread.
-    // Net effect: the next 2-3 pages are already rendered by the time the
-    // user reaches them.
+    // Decode one adjacent page. Scanned guides can have several large masks per page.
     let preRenderIndex = scrolledDown ? lastId : firstId - 2;
-    for (let lookahead = 0; lookahead < 3; lookahead++) {
-      const preRenderView = views[preRenderIndex];
-      if (preRenderView && !this.isViewFinished(preRenderView)) {
-        return preRenderView;
-      }
-      preRenderIndex += scrolledDown ? 1 : -1;
+    const adjacent = views[preRenderIndex];
+    if (adjacent && !this.isViewFinished(adjacent)) {
+      return adjacent;
     }
+    preRenderIndex += scrolledDown ? 1 : -1;
     if (preRenderExtra) {
       const preRenderView = views[preRenderIndex];
       if (preRenderView && !this.isViewFinished(preRenderView)) {
@@ -19358,10 +19353,8 @@ class PDFPageView extends BasePDFPageView {
 
 
 // GAMETWIN-RENDER-TUNE-START
-// Was: 10. Bumped to 25 so back-scroll across a typical reading session
-// (skim 25 pages then jump back) doesn't trigger re-renders. Per-canvas
-// memory is capped by AppOptions.maxCanvasPixels (16 MP, see PdfWebView).
-const DEFAULT_CACHE_SIZE = 25;
+// Keep fewer full-page canvases resident when zoom brings them near the pixel cap.
+const DEFAULT_CACHE_SIZE = 8;
 // GAMETWIN-RENDER-TUNE-END
 const PagesCountLimit = {
   FORCE_SCROLL_MODE_PAGE: 10000,
@@ -20125,19 +20118,7 @@ class PDFViewer {
     this._currentScale = UNKNOWN_SCALE;
     this._currentScaleValue = null;
     this._pageLabels = null;
-    // GAMETWIN-RENDER-TUNE-START
-    // setCacheSize: native shell uses this to shrink the cache at high zoom
-    // (where each cached canvas approaches the maxCanvasPixels cap, 16 MP).
-    // We intentionally do NOT clamp the initial cache to numPages here —
-    // earlier drafts tried that but this method has no pdfDocument in scope
-    // (it's _resetView, not setDocument). PDFPageViewBuffer's LRU policy
-    // makes oversize allocation harmless for small docs anyway.
     this.#buffer = new PDFPageViewBuffer(DEFAULT_CACHE_SIZE);
-    this.setCacheSize = function (newSize) {
-      const clamped = Math.max(1, newSize | 0);
-      this.#buffer.resize(clamped);
-    }.bind(this);
-    // GAMETWIN-RENDER-TUNE-END
     this._location = null;
     this._pagesRotation = 0;
     this._optionalContentConfigPromise = null;
@@ -20526,7 +20507,8 @@ class PDFViewer {
     if (numVisiblePages === 0) {
       return;
     }
-    const newCacheSize = Math.max(DEFAULT_CACHE_SIZE, 2 * numVisiblePages + 1);
+    const cacheTarget = this.currentScale > 3 ? 3 : DEFAULT_CACHE_SIZE;
+    const newCacheSize = Math.max(cacheTarget, 2 * numVisiblePages + 1);
     this.#buffer.resize(newCacheSize, visible.ids);
     for (const {
       view,

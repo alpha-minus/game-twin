@@ -871,7 +871,7 @@ fun BrowserScreen(
             if (landingPageUrl != null) {
                 vm.setLoading(true)
                 if (landingPageUrl.startsWith("file://")) {
-                    loadFileUrl(state.webView.value!!, landingPageUrl)
+                    state.webView.value?.let { loadFileUrl(it, landingPageUrl) }
                 } else {
                     state.webView.value?.loadUrl(landingPageUrl)
                 }
@@ -1045,11 +1045,36 @@ fun BrowserScreen(
                 }
             }
             else -> {
-                // WebView content
-                key(vaultId) {
+                // Android requires replacing a WebView whose renderer has exited.
+                // Re-keying releases the old view and the tab effect restores the URL.
+                var rendererGeneration by remember(vaultId) { mutableIntStateOf(0) }
+                var needsReload by remember(vaultId) { mutableStateOf(false) }
+                if (needsReload) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Button(onClick = { needsReload = false }) { Text("Reload browser") }
+                    }
+                } else key(vaultId, rendererGeneration) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         WebViewContent(
                             initialUrl = initialUrl,
+                            onBrowserRendererGone = { lost ->
+                                if (state.webView.value === lost) {
+                                    val saving = state.isSavingBookmark.value
+                                    state.saveBookmarkJob.value?.cancel()
+                                    state.saveBookmarkJob.value = null
+                                    state.isSavingBookmark.value = false
+                                    state.saveProgress.value = null
+                                    state.webView.value = null
+                                    // Only auto-reload after a save. A page that crashes on
+                                    // load must not put the browser in a restart loop.
+                                    needsReload = !saving
+                                    vm.setLoading(false)
+                                    state.toastMessage.value = if (saving) {
+                                        "Guide save interrupted. Reloading browser."
+                                    } else "Browser stopped."
+                                    rendererGeneration++
+                                }
+                            },
                             webView = { wv ->
                                 state.webView.value = wv
                                 wv.setDownloadListener { url, _, contentDisposition, mimetype, _ ->
