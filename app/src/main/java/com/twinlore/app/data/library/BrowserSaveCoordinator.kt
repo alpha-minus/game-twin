@@ -288,7 +288,7 @@ class BrowserSaveCoordinator @Inject constructor(
                     "content" -> {
                         val unfiledDocUri = folder.findOrCreateChildDir(homeUri, "_unfiled")
                             ?: return@withContext SaveResult.Failed(IllegalStateException("Could not create _unfiled"))
-                        val unfiledDoc = DocumentFile.fromTreeUri(context, unfiledDocUri)
+                        val unfiledDoc = exactTree(context, unfiledDocUri)
                             ?: return@withContext SaveResult.Failed(IllegalStateException("Bad _unfiled tree"))
                         val uniqueName = LibrarySaveHelpers.pickUniqueDocName(unfiledDoc, filename)
                         val targetDoc = unfiledDoc.createFile(type.ifBlank { "application/octet-stream" }, uniqueName)

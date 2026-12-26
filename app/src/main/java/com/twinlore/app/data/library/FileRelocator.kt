@@ -11,7 +11,7 @@ import javax.inject.Inject
  * Moves a [ResourceFileEntity]'s file from its `absolutePath` (legacy
  * location) into the configured home folder. After a successful copy the
  * row's `homeRelativePath` is set, `absolutePath` is cleared, and the
- * legacy source file is deleted.
+ * legacy source file is preserved.
  *
  * Both `file://` and `content://` home folders are supported via
  * [LibraryFolderManager.copyFileIntoTree].
@@ -49,7 +49,7 @@ class FileRelocator @Inject constructor(
                 absolutePath = null
             )
         )
-        src.delete()
+        // The source may still be referenced by an older snapshot.
         true
     }
 }

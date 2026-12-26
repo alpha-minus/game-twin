@@ -166,7 +166,8 @@ object AppModule {
         @ApplicationContext context: android.content.Context,
         folder: com.twinlore.app.data.library.LibraryFolderManager,
         savedTabDao: com.twinlore.app.data.local.SavedTabDao,
-        vaultDao: com.twinlore.app.data.local.VaultDao
+        vaultDao: com.twinlore.app.data.local.VaultDao,
+        resourceDao: com.twinlore.app.data.local.ResourceFileDao
     ): com.twinlore.app.data.GroupsFolderResolver =
         object : com.twinlore.app.data.GroupsFolderResolver {
             override suspend fun resolve(groupTabId: String): java.io.File {
@@ -207,19 +208,8 @@ object AppModule {
                 }
             }
 
-            override suspend fun deleteOnDisk(groupTabId: String) {
-                val tab = savedTabDao.getTabById(groupTabId) ?: return
-                val vault = tab.vaultId.let { vaultDao.getVaultById(it) } ?: return
-                val vaultName = com.twinlore.app.data.library.LibraryFolderManager.resolveFolderName(vault)
-                if (tab.groupFolderName != null) {
-                    com.twinlore.app.data.library.PageGroupSaveTargets.deleteGroupFolder(
-                        context, folder, vaultName, tab.groupFolderName
-                    )
-                } else {
-                    com.twinlore.app.data.library.PageGroupSaveTargets.legacyDeleteGroupFolder(
-                        context, folder, vaultName, groupTabId
-                    )
-                }
+            override suspend fun removePages(rows: List<com.twinlore.app.data.local.ResourceFileEntity>) {
+                folder.removeOwned(rows, resourceDao)
             }
         }
 }

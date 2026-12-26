@@ -22,21 +22,13 @@ import java.io.File
  * layout so existing data continues to load until the user re-saves.
  */
 object PageGroupSaveTargets {
-    data class Outcome(val pageFile: String, val homeRelativePath: String, val sizeBytes: Long)
+    data class Outcome(val pageFile: String, val homeRelativePath: String, val sizeBytes: Long, val uri: Uri)
 
     /**
      * Canonicalize `<home>/<segments…>` and return it only when it lands
      * strictly inside [home]. Null means "refuse".
      *
-     * The segments that build a group folder path are `vaults.folder_name` and
-     * `saved_tabs.group_folder_name`, both read straight off the row. Rows
-     * arrive from synced snapshots as well as from this device, neither column
-     * is sanitized on adoption, and [LibraryFolderManager.resolveFolderName]
-     * deliberately prefers the persisted column over the sanitizer — so a
-     * parent reference in either one reaches [deleteGroupFolder] intact and
-     * would steer a `deleteRecursively()` at a directory of the snapshot
-     * author's choosing. Same guard [LibraryFolderManager.deleteChildDir]
-     * already applies, for the same reason.
+     * Synced folder names are untrusted even when they came from a valid snapshot.
      */
     internal fun resolveDirUnderHome(home: File, vararg segments: String): File? {
         var dir = home
@@ -95,81 +87,6 @@ object PageGroupSaveTargets {
     }
 
     /**
-     * Best-effort cleanup of `<home>/<vaultName>/<groupFolderName>/`. Called
-     * on cancel / fatal rollback and on group delete. Returns early if any of
-     * the inputs are null (legacy rollback path before first stageSavedPage,
-     * or a delete on a row with no recorded folder name — caller should fall
-     * back to [legacyDeleteGroupFolder] in that case).
-     */
-    suspend fun deleteGroupFolder(
-        context: Context,
-        folder: LibraryFolderManager,
-        vaultName: String?,
-        groupFolderName: String?
-    ): Unit = withContext(Dispatchers.IO) {
-        if (vaultName == null || groupFolderName == null) return@withContext
-        val homeUri = folder.homeFolderUri() ?: return@withContext
-        when (homeUri.scheme) {
-            "file" -> {
-                val home = File(homeUri.path ?: return@withContext)
-                val groupDir = resolveDirUnderHome(home, vaultName, groupFolderName)
-                if (groupDir == null) {
-                    android.util.Log.w(
-                        "PageGroupSaveTargets",
-                        "refusing recursive group-folder delete outside home"
-                    )
-                    return@withContext
-                }
-                if (groupDir.exists()) groupDir.deleteRecursively()
-            }
-            "content" -> {
-                val vaultDocUri = findChildDirByQuery(context, homeUri, vaultName) ?: return@withContext
-                val groupDocUri = findChildDirUnderDoc(context, homeUri, vaultDocUri, groupFolderName) ?: return@withContext
-                // DocumentsContract.deleteDocument works on tree-document URIs
-                // (the shape returned by buildDocumentUriUsingTree). DocumentFile.
-                // fromTreeUri + .delete() silently no-ops on those because
-                // fromTreeUri expects a tree URI, not a per-document URI.
-                runCatching { DocumentsContract.deleteDocument(context.contentResolver, groupDocUri) }
-            }
-            else -> Unit
-        }
-    }
-
-    /** Legacy: `<home>/<vaultName>/groups/<groupTabId>/`. Used for v0 groups whose row has no folder name. */
-    suspend fun legacyDeleteGroupFolder(
-        context: Context,
-        folder: LibraryFolderManager,
-        vaultName: String?,
-        groupTabId: String
-    ): Unit = withContext(Dispatchers.IO) {
-        if (vaultName == null) return@withContext
-        val homeUri = folder.homeFolderUri() ?: return@withContext
-        when (homeUri.scheme) {
-            "file" -> {
-                val home = File(homeUri.path ?: return@withContext)
-                // Same guard as [deleteGroupFolder]: vaultName is the unsanitized
-                // vaults.folder_name column and can arrive from a foreign snapshot.
-                val groupDir = resolveDirUnderHome(home, vaultName, "groups", groupTabId)
-                if (groupDir == null) {
-                    android.util.Log.w(
-                        "PageGroupSaveTargets",
-                        "refusing recursive legacy group-folder delete outside home"
-                    )
-                    return@withContext
-                }
-                if (groupDir.exists()) groupDir.deleteRecursively()
-            }
-            "content" -> {
-                val vaultDocUri = findChildDirByQuery(context, homeUri, vaultName) ?: return@withContext
-                val groupsDocUri = findChildDirUnderDoc(context, homeUri, vaultDocUri, "groups") ?: return@withContext
-                val groupDocUri = findChildDirUnderDoc(context, homeUri, groupsDocUri, groupTabId) ?: return@withContext
-                runCatching { DocumentsContract.deleteDocument(context.contentResolver, groupDocUri) }
-            }
-            else -> Unit
-        }
-    }
-
-    /**
      * Write a small text file (in practice `manifest.json`) into
      * `<home>/<vaultName>/<groupFolderName>/`.
      *
@@ -192,29 +109,36 @@ object PageGroupSaveTargets {
         val homeUri = folder.homeFolderUri() ?: return@withContext false
         if (homeUri.scheme == "file") {
             val home = File(homeUri.path ?: return@withContext false)
-            val groupDir = File(File(home, vaultName), groupFolderName).apply { mkdirs() }
-            return@withContext runCatching { File(groupDir, filename).writeText(content) }.isSuccess
+            val groupDir = (resolveDirUnderHome(home, vaultName, groupFolderName) ?: return@withContext false).apply { mkdirs() }
+            val target = File(groupDir, filename)
+            val uri = Uri.fromFile(target)
+            if (target.exists() && !Ownership(context).matches(uri, "manifest")) return@withContext false
+            return@withContext runCatching {
+                target.writeText(content)
+                folder.recordCreated(uri, "manifest")
+            }.isSuccess
         }
         val vaultDocUri = folder.findOrCreateChildDir(homeUri, vaultName) ?: return@withContext false
         val groupDocUri = folder.findOrCreateChildDirUnder(homeUri, vaultDocUri, groupFolderName)
             ?: return@withContext false
-        val groupDoc = DocumentFile.fromTreeUri(context, groupDocUri) ?: return@withContext false
+        val groupDoc = exactTree(context, groupDocUri) ?: return@withContext false
         // createFile would uniquify into "manifest (1).json" if one is already
         // there, so replace rather than add — the manifest is rewritten on every
         // group mutation.
-        groupDoc.findFile(filename)?.delete()
-        val target = groupDoc.createFile(mimeType, filename) ?: return@withContext false
+        val existing = groupDoc.findFile(filename)
+        if (existing != null && (!existing.isFile || !Ownership(context).matches(existing.uri, "manifest"))) return@withContext false
+        val target = existing ?: groupDoc.createFile(mimeType, filename) ?: return@withContext false
         runCatching {
-            context.contentResolver.openOutputStream(target.uri)?.use { it.write(content.toByteArray()) }
+            context.contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(content.toByteArray()) }
                 ?: throw java.io.IOException("openOutputStream returned null for ${target.uri}")
-        }.onFailure { target.delete() }.isSuccess
+            folder.recordCreated(target.uri, "manifest")
+        }.isSuccess
     }
 
     /**
      * Returns the on-disk folder path for a saved page-group. For file://
      * homes this is the real folder; for SAF homes a cache-dir placeholder
-     * so File-based callers don't NPE — actual SAF deletes go through
-     * [deleteGroupFolder].
+     * for callers that require a File.
      */
     suspend fun groupFolder(
         context: Context,
@@ -255,16 +179,15 @@ object PageGroupSaveTargets {
         tempMht: File
     ): Outcome? {
         val home = File(homeUri.path ?: return null)
-        val groupDir = File(File(home, vaultName), groupFolderName).apply { mkdirs() }
+        val groupDir = (resolveDirUnderHome(home, vaultName, groupFolderName) ?: return null).apply { mkdirs() }
         val pageFile = "page-${pageIndex + 1}.mht"
         val target = File(groupDir, pageFile)
-        if (!tempMht.renameTo(target)) {
-            tempMht.copyTo(target, overwrite = true); tempMht.delete()
-        }
+        tempMht.copyTo(target, overwrite = false)
+        tempMht.delete()
         return Outcome(
             pageFile = pageFile,
             homeRelativePath = "$vaultName/$groupFolderName/$pageFile",
-            sizeBytes = target.length()
+            uri = Uri.fromFile(target), sizeBytes = target.length()
         )
     }
 
@@ -285,20 +208,20 @@ object PageGroupSaveTargets {
         val vaultDocUri = folder.findOrCreateChildDir(homeUri, vaultName) ?: return@withContext null
         val groupDocUri = folder.findOrCreateChildDirUnder(homeUri, vaultDocUri, groupFolderName)
             ?: return@withContext null
-        val groupDoc = DocumentFile.fromTreeUri(context, groupDocUri) ?: return@withContext null
+        val groupDoc = exactTree(context, groupDocUri) ?: return@withContext null
 
         val pageFile = "page-${pageIndex + 1}.mht"
         val target = groupDoc.createFile("multipart/related", pageFile) ?: return@withContext null
         val ok = context.contentResolver.openOutputStream(target.uri)?.use { out ->
             tempMht.inputStream().use { it.copyTo(out) }; true
         } ?: false
-        if (!ok) { target.delete(); return@withContext null }
+        if (!ok) { if (target.isFile) target.delete(); return@withContext null }
         tempMht.delete()
 
         Outcome(
             pageFile = pageFile,
             homeRelativePath = "$vaultName/$groupFolderName/$pageFile",
-            sizeBytes = target.length()
+            uri = target.uri, sizeBytes = target.length()
         )
     }
 
@@ -345,7 +268,7 @@ object PageGroupSaveTargets {
 
     private fun findChildDirByQuery(context: Context, treeUri: Uri, displayName: String): Uri? {
         val parentDocId = try {
-            DocumentsContract.getTreeDocumentId(treeUri)
+            documentId(treeUri)
         } catch (_: Throwable) { return null }
         return findChildDirByParentDocId(context, treeUri, parentDocId, displayName)
     }

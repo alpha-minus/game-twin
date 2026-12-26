@@ -26,11 +26,16 @@ fun MigrationFolderSetupScreen(
     onDone: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val safPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             scope.launch {
-                coordinator.useSafTree(uri)
-                onDone()
+                try {
+                    coordinator.useSafTree(uri)
+                    onDone()
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(context, "Cannot use this folder. Choose another location.", android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -47,7 +52,7 @@ fun MigrationFolderSetupScreen(
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            "Game Twin has new features that require a one-time upgrade of your library data. Pick a storage folder to get started.",
+            "Choose a parent folder for GameTwin. The upgrade copies your library and keeps the originals.",
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center
         )

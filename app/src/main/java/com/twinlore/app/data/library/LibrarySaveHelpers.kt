@@ -56,6 +56,7 @@ internal object LibrarySaveHelpers {
         } ?: return@withContext SaveResult.Failed(IllegalStateException("Could not write to home folder"))
 
         val rfId = UUID.randomUUID().toString()
+        folder.recordCreated(outcome.uri, rfId)
         resourceDao.insert(
             ResourceFileEntity(
                 id = rfId,
@@ -126,7 +127,7 @@ internal object LibrarySaveHelpers {
         cacheFile: File
     ): SaveOutcome? {
         val vaultDocUri = folder.findOrCreateChildDir(homeUri, vaultName) ?: return null
-        val vaultDoc = DocumentFile.fromTreeUri(context, vaultDocUri) ?: return null
+        val vaultDoc = exactTree(context, vaultDocUri) ?: return null
         val uniqueName = pickUniqueDocName(vaultDoc, suggestedFilename)
         val targetDoc = vaultDoc.createFile(mimeType.ifBlank { "application/octet-stream" }, uniqueName) ?: return null
         val ok = context.contentResolver.openOutputStream(targetDoc.uri)?.use { out ->
@@ -134,7 +135,7 @@ internal object LibrarySaveHelpers {
             true
         } ?: false
         if (!ok) {
-            targetDoc.delete()
+            if (targetDoc.isFile) targetDoc.delete()
             return null
         }
         cacheFile.delete()

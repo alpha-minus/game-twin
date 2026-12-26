@@ -407,12 +407,31 @@ private fun SettingsScreenContent(
     // ── Storage section state ──
     // Storage folder picker. Picking a new tree either loads an existing
     // library snapshot (newest, when multiple devices' files coexist) or
-    // moves the current data into the new folder.
+    // copies the current data into the new folder.
     var storageMigrationProgress by remember {
         mutableStateOf<com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress?>(null)
     }
     var storageMigrating by remember { mutableStateOf(false) }
     var pendingLibrarySwitch by remember { mutableStateOf<LibrarySwitchPending?>(null) }
+    suspend fun prepareLibrarySwitch(uri: Uri) {
+        val oldUri = settingsViewModel.homeFolderUri.first()?.let(Uri::parse)
+        if (oldUri != null) {
+            runCatching { settingsViewModel.exportLibraryNow() }
+        }
+        val snapshotCount = settingsViewModel.findLibrarySnapshot(uri)
+        val tooNewVersion = if (snapshotCount > 0) {
+            val v = settingsViewModel.newestSnapshotSchemaVersion(uri)
+            if (v != null && v > com.twinlore.app.data.local.SCHEMA_VERSION) v else null
+        } else null
+        pendingLibrarySwitch = LibrarySwitchPending(
+            newUri = uri,
+            oldUri = oldUri,
+            newHasLibrary = snapshotCount > 0,
+            newSnapshotCount = snapshotCount,
+            tooNewVersion = tooNewVersion
+        )
+    }
+
     val homeFolderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
@@ -432,22 +451,13 @@ private fun SettingsScreenContent(
                 return@rememberLauncherForActivityResult
             }
             coroutineScope.launch {
-                val oldUri = settingsViewModel.homeFolderUri.first()?.let(Uri::parse)
-                if (oldUri != null) {
-                    runCatching { settingsViewModel.exportLibraryNow() }
+                val uri = try {
+                    settingsViewModel.customHome(uri)
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(context, "Cannot open GameTwin folder. Choose another location.", android.widget.Toast.LENGTH_LONG).show()
+                    return@launch
                 }
-                val snapshotCount = settingsViewModel.findLibrarySnapshot(uri)
-                val tooNewVersion = if (snapshotCount > 0) {
-                    val v = settingsViewModel.newestSnapshotSchemaVersion(uri)
-                    if (v != null && v > com.twinlore.app.data.local.SCHEMA_VERSION) v else null
-                } else null
-                pendingLibrarySwitch = LibrarySwitchPending(
-                    newUri = uri,
-                    oldUri = oldUri,
-                    newHasLibrary = snapshotCount > 0,
-                    newSnapshotCount = snapshotCount,
-                    tooNewVersion = tooNewVersion
-                )
+                prepareLibrarySwitch(uri)
             }
         }
     }
@@ -1336,7 +1346,7 @@ private fun SettingsScreenContent(
                 content = {
                     Column {
                         Text(
-                            "Library folder",
+                            "Library folder • Choose a parent for GameTwin or open an existing library",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -1355,6 +1365,28 @@ private fun SettingsScreenContent(
                 },
                 focusId = "settings_storage_folder"
             )
+            if (homeFolderUri?.startsWith("file:") != true) {
+                NavigableMenuItem(
+                    content = {
+                        Column {
+                            Text("Use app storage", color = MaterialTheme.colorScheme.onSurface)
+                            Text("Removed on uninstall. Keep a separate backup.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = {
+                        coroutineScope.launch {
+                            try {
+                                prepareLibrarySwitch(settingsViewModel.defaultHome())
+                            } catch (e: Exception) {
+                                android.widget.Toast.makeText(context, "App storage unavailable.", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    focusId = "settings_storage_default"
+                )
+            }
             // Storage migration progress dialog
             if (storageMigrating) {
                 val migProgressFocus by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
@@ -1363,7 +1395,7 @@ private fun SettingsScreenContent(
                     onDismissRequest = { /* non-dismissable */ },
                     title = {
                         Text(
-                            text = "Moving files…",
+                            text = "Copying files…",
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     },
@@ -1387,7 +1419,7 @@ private fun SettingsScreenContent(
                             }
                             is com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress.Failed -> {
                                 Text(
-                                    text = "A file failed to copy: ${p.cause.message ?: "unknown error"}. Continuing…",
+                                    text = "A file failed to copy: ${p.cause.message ?: "unknown error"}. Originals kept.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error
                                 )
@@ -1412,8 +1444,8 @@ private fun SettingsScreenContent(
                 if (p is com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress.Done) {
                     val msg = when {
                         p.failed == 0 && p.migrated == 0 -> "Library folder switched."
-                        p.failed == 0 -> "Moved ${p.migrated} file(s) to the new library folder."
-                        else -> "Moved ${p.migrated} file(s); ${p.failed} failed."
+                        p.failed == 0 -> "Verified ${p.migrated} file(s) in the new library folder."
+                        else -> "Could not verify ${p.failed} file(s)."
                     }
                     android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
                     storageMigrationProgress = null
@@ -1473,6 +1505,8 @@ private fun SettingsScreenContent(
             } else if (switchPending != null) {
                 val switchFocus by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
                 val switchAccent = switchFocus.color
+                val moving = !switchPending.newHasLibrary &&
+                    switchPending.oldUri?.let { settingsViewModel.isDefaultHome(it) } == true
                 val oldLabel = remember(switchPending.oldUri) {
                     displayNameForUri(switchPending.oldUri?.toString())
                 }
@@ -1482,6 +1516,7 @@ private fun SettingsScreenContent(
                         Text(
                             text = if (switchPending.newHasLibrary)
                                 "Load library from this folder?"
+                            else if (moving) "Move library files to GameTwin?"
                             else
                                 "Use this folder as your library folder?",
                             color = MaterialTheme.colorScheme.onSurface
@@ -1489,15 +1524,16 @@ private fun SettingsScreenContent(
                     },
                     text = {
                         val savedClause = if (switchPending.oldUri != null && oldLabel.isNotBlank())
-                            "Your current library has been saved to \"$oldLabel\"; pick that folder again to return to it. "
+                            "Your current library is in \"$oldLabel\"; pick that folder again to return to it. "
                         else ""
                         val message = when {
+                            moving -> "Game Twin will verify the new copies before removing its downloads from app storage. Linked files stay in place. The app will restart."
                             switchPending.newSnapshotCount > 1 ->
                                 savedClause + "This folder has ${switchPending.newSnapshotCount} library snapshots. The most recent one will be loaded. The app will restart."
                             switchPending.newHasLibrary ->
                                 savedClause + "The app will restart."
                             else ->
-                                savedClause + "Your files will be moved into this folder."
+                                savedClause + "Copy library files here and keep the originals in place."
                         }
                         Text(text = message, color = MaterialTheme.colorScheme.onSurface)
                     },
@@ -1526,9 +1562,7 @@ private fun SettingsScreenContent(
                                             ).show()
                                         }
                                     } else {
-                                        val migratable = if (pending.oldUri != null)
-                                            settingsViewModel.countMigratableFiles() else 0
-                                        if (pending.oldUri == null || migratable == 0) {
+                                        if (pending.oldUri == null) {
                                             settingsViewModel.switchStorageWithoutMigration(pending.newUri)
                                         } else {
                                             storageMigrating = true
@@ -1544,11 +1578,12 @@ private fun SettingsScreenContent(
                                                     "Migration failed: ${e.message ?: "unknown error"}",
                                                     android.widget.Toast.LENGTH_LONG
                                                 ).show()
+                                                return@launch
                                             } finally {
                                                 storageMigrating = false
                                             }
                                         }
-                                        runCatching { settingsViewModel.exportLibraryNow() }
+                                        if (pending.oldUri == null) settingsViewModel.exportLibraryNow()
                                         // Restart so the UI re-reads from the new storage folder,
                                         // matching the load-existing-library path's behaviour.
                                         com.twinlore.app.ui.utils.restartApp(context)
@@ -1557,7 +1592,7 @@ private fun SettingsScreenContent(
                             },
                             colors = ButtonDefaults.textButtonColors(contentColor = switchAccent)
                         ) {
-                            Text(if (switchPending.newHasLibrary) "Load" else "Move")
+                            Text(if (switchPending.newHasLibrary) "Load" else if (moving) "Move" else "Copy")
                         }
                     },
                     dismissButton = {
@@ -2063,13 +2098,13 @@ private fun SettingsScreenContent(
                     },
                     title = {
                         Text(
-                            text = "Also delete files?",
+                            text = "Remove Game Twin downloads?",
                             color = MaterialTheme.colorScheme.error
                         )
                     },
                     text = {
                         Text(
-                            text = "Library metadata is gone. Do you also want to permanently delete every file inside your library folder? Linked files in other folders are not affected. This cannot be undone.",
+                            text = "Remove verified downloads and copies created by Game Twin on this device? Original files, unverified files and folders will stay in place. This cannot be undone.",
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     },
@@ -2081,10 +2116,10 @@ private fun SettingsScreenContent(
                                 resetWorking.value = true
                                 coroutineScope.launch {
                                     try {
-                                        val n = settingsViewModel.deleteAllFilesInStorageFolder()
+                                        val n = settingsViewModel.deleteResetDownloads()
                                         android.widget.Toast.makeText(
                                             context,
-                                            "Library reset and $n storage entries deleted.",
+                                            "Library reset and $n verified files removed.",
                                             android.widget.Toast.LENGTH_LONG
                                         ).show()
                                     } catch (e: Exception) {

@@ -118,7 +118,7 @@ class MediaSearchPathRepository(
             "content" -> {
                 val ctx = context ?: return com.twinlore.app.domain.MediaSearchPathStatus.Missing
                 val doc = try {
-                    DocumentFile.fromTreeUri(ctx, uri)
+                    exactTree(ctx, uri)
                 } catch (_: Exception) {
                     return com.twinlore.app.domain.MediaSearchPathStatus.Missing
                 }
@@ -255,7 +255,7 @@ class MediaSearchPathRepository(
             }
             "content" -> {
                 val ctx = context ?: return null
-                val tree = DocumentFile.fromTreeUri(ctx, parentUri) ?: return null
+                val tree = exactTree(ctx, parentUri) ?: return null
                 tree.findFile("downloaded_media")?.takeIf { it.isDirectory }?.uri?.toString()
             }
             else -> null

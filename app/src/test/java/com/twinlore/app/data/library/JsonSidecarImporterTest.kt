@@ -47,7 +47,7 @@ class JsonSidecarImporterTest {
         assertEquals(2, rows.size)
         assertEquals("rf-1", rows[0].resourceFileId)
         assertEquals(0.25f, rows[0].xNorm, 0.001f)
-        assertEquals(false, markersFile.exists()) // deleted after import
+        assertEquals(true, markersFile.exists()) // preserve legacy originals
     }
 
     @Test

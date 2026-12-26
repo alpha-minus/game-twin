@@ -23,7 +23,6 @@ import javax.inject.Inject
 class TwinLoreApplication : Application() {
     companion object {
         private const val TAG = "TwinLoreApp"
-        private val IMAGE_EXTS = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
 
         /**
          * Cold-start trim threshold for the Chromium WebView HTTP cache. The
@@ -126,14 +125,8 @@ class TwinLoreApplication : Application() {
                     File(cacheDir, "guide_html_stripped").deleteRecursively()
                 }.onFailure { Log.w(TAG, "guide_html_stripped wipe failed", it) }
 
-                // One-time sweep of map-assign leftovers from older builds.
-                // MapViewerScreenViewModel.assignMapFile used to write a temp PNG
-                // named after the map title (e.g. "Zebes.png") at cacheDir/ and never
-                // delete it on the success path. The success-path delete is fixed now,
-                // but pre-fix devices can still have tens of MB of these stranded.
-                cacheDir.listFiles { f ->
-                    f.isFile && f.extension.lowercase() in IMAGE_EXTS
-                }?.forEach { it.delete() }
+                // Image writers own their temporary files. Startup runs concurrently
+                // with decoding and cannot distinguish active images by extension.
 
                 // Wipe the Chromium WebView HTTP cache on every cold start.
                 // Threshold is 0 so this is unconditional — see
