@@ -1213,6 +1213,7 @@ class FoldGuidePanelPresenter @Inject constructor(
             -> FoldGuide.Web(tab)
 
             GuideFileType.PDF -> FoldGuide.Pdf(tab)
+            GuideFileType.CBZ -> FoldGuide.Cbz(tab)
 
             // Most guides are groups, so this one is rendered rather than
             // named. The app's group viewer resolves its own chapters.
@@ -1221,7 +1222,6 @@ class FoldGuidePanelPresenter @Inject constructor(
             // These have their own whole screen with its own navigation, and
             // HTMLZIP belongs here rather than with the web types: the app
             // routes it to the code-wheel viewer, not a WebView.
-            GuideFileType.CBZ,
             GuideFileType.WHEEL,
             GuideFileType.HTMLZIP,
             GuideFileType.LINK,

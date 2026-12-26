@@ -457,9 +457,10 @@ fun GuideScreen(
     // hidden tabs don't recompose on every controllerAction emission.
     val urlFieldFocusRequester = remember { FocusRequester() }
     val zoomControlsFocusRequester = remember { FocusRequester() }
-    val pdfActive = state.activePdfGuide.value != null
-    LaunchedEffect(isTabVisible, pdfActive) {
-        if (!isTabVisible || pdfActive) return@LaunchedEffect
+    val readingCbz = state.activeWheelGuide.value?.fileType == "cbz"
+    val pagedReaderActive = state.activePdfGuide.value != null || readingCbz
+    LaunchedEffect(isTabVisible, pagedReaderActive) {
+        if (!isTabVisible || pagedReaderActive) return@LaunchedEffect
         mainViewModel.controllerAction.collect { action ->
         when (action) {
             MainViewModel.ControllerAction.TOGGLE_MAP_BROWSER -> {
@@ -859,7 +860,8 @@ fun GuideScreen(
     // Reader-mode chrome: tap (in WebView onTouch) toggles, button presses show,
     // and a 5-second inactivity timer auto-hides when chrome is visible.
     // Don't hide while the search field is focused or the guide picker is open.
-    LaunchedEffect(state.showTopBar.value, state.lastInteractionTime.value, state.isUrlFieldFocused.value, state.showGuidePicker.value) {
+    LaunchedEffect(readingCbz, state.showTopBar.value, state.lastInteractionTime.value, state.isUrlFieldFocused.value, state.showGuidePicker.value) {
+        if (readingCbz) return@LaunchedEffect // The reader pauses its timer during scrubbing and page selection.
         if (state.showTopBar.value && !state.isUrlFieldFocused.value && !state.showGuidePicker.value) {
             delay(5000)
             val currentTime = System.currentTimeMillis()
@@ -1695,8 +1697,8 @@ fun GuideScreen(
     }
     
     // L1/R1 browser back/forward and other controller actions
-    LaunchedEffect(isTabVisible, pdfActive) {
-        if (!isTabVisible || pdfActive) return@LaunchedEffect
+    LaunchedEffect(isTabVisible, pagedReaderActive) {
+        if (!isTabVisible || pagedReaderActive) return@LaunchedEffect
         mainViewModel.controllerAction.collect { action ->
         when (action) {
             MainViewModel.ControllerAction.BROWSER_BACK -> {
@@ -1787,7 +1789,7 @@ fun GuideScreen(
                             savedTabRepository.updateBookmarkScrollRestore(vaultId, bookmarkWeAreLeaving.id, scrollData)
                         }
                     }
-                    loadGuideBookmark(wv ?: state.webView.value!!, target)
+                    loadGuideBookmark(wv, target)
                 } else {
                     // LaunchedEffect on currentBookmark.id will fire the title overlay once
                     // loadGuideBookmark updates currentBookmark.
@@ -2627,11 +2629,22 @@ fun GuideScreen(
             ) {
                 if (wheelGuide.fileType == "cbz") {
                     androidx.compose.runtime.key(wheelGuide.id) {
-                        CbzViewer(wheelGuide, resourceResolver, savedTabRepository) {
-                            state.activeWheelGuide.value = null
-                            state.showGuidePicker.value = true
-                            updateInteraction()
-                        }
+                        CbzViewer(
+                            guide = wheelGuide,
+                            resolver = resourceResolver,
+                            tabs = savedTabRepository,
+                            chromeVisible = state.showTopBar.value,
+                            onChromeChange = { if (it) updateInteraction() else state.showTopBar.value = false },
+                            isActive = isTabVisible,
+                            hostInteraction = state.lastInteractionTime.value,
+                            controllerActions = mainViewModel.controllerAction,
+                            contentFocusRequester = contentFocusRequester,
+                            onShowGuidePicker = {
+                                state.activeWheelGuide.value = null
+                                state.showGuidePicker.value = true
+                                updateInteraction()
+                            },
+                        )
                     }
                 } else CodeWheelViewerScreen(
                     guide = wheelGuide,
@@ -2660,7 +2673,7 @@ fun GuideScreen(
         // guide chrome (matches the top bar's predicate at the next block).
         val isArrowsLandingPage = currentUrl.orEmpty().contains("landing.html") ||
             state.webView.value?.url.orEmpty().contains("landing.html")
-        if (!isArrowsLandingPage && navigableBookmarks.size >= 2) {
+        if (!readingCbz && !isArrowsLandingPage && navigableBookmarks.size >= 2) {
             val arrowsChromeVisible = state.showTopBar.value &&
                 !state.showFindOnPage.value &&
                 !state.showTocDrawer.value &&
@@ -2683,7 +2696,7 @@ fun GuideScreen(
                             )
                         }
                     }
-                    loadGuideBookmark(wv ?: state.webView.value!!, target)
+                    loadGuideBookmark(wv, target)
                 }
                 updateInteraction()
             }
@@ -2837,7 +2850,7 @@ fun GuideScreen(
 
         // Top bar visibility: 5 s auto-hide timer + tap toggle + scroll-down hide. Always hidden while Find on Page or the Guide Picker is shown.
         AnimatedVisibility(
-            visible = state.showTopBar.value && !state.showFindOnPage.value &&
+            visible = !readingCbz && state.showTopBar.value && !state.showFindOnPage.value &&
                 !state.showGuidePicker.value &&
                 !state.showTocDrawer.value &&
                 state.activePdfGuide.value == null,
