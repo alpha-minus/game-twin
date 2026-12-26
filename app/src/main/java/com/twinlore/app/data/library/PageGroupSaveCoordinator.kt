@@ -60,6 +60,21 @@ class PageGroupSaveCoordinator(
     var lastGroupTabId: String? = null
         private set
 
+    private data class Request(
+        val vaultId: String, val indexUrl: String, val title: String, val toc: List<TocEntry>
+    )
+
+    // Keep the original ToC for stable page numbers, never the Activity's WebView.
+    private var pending: Request? = null
+
+    fun retryFailed(driverFactory: () -> PageGroupSaveDriver) {
+        val request = pending ?: return
+        val groupId = lastGroupTabId ?: return
+        val done = state.value as? BulkSaveState.Done ?: return
+        if (job?.isActive == true || done.failed.isEmpty()) return
+        launchQueue(request, groupId, done.failed.map { it.url }.toSet(), driverFactory)
+    }
+
     fun start(
         vaultId: String,
         indexUrl: String,
@@ -70,31 +85,44 @@ class PageGroupSaveCoordinator(
         if (job?.isActive == true) return
         cacheDir.mkdirs()
         lastGroupTabId = null
+        pending = null
+        launchQueue(Request(vaultId, indexUrl, indexPageTitle, toc), UUID.randomUUID().toString(), null, driverFactory)
+    }
+
+    private fun launchQueue(
+        request: Request,
+        groupTabId: String,
+        retryUrls: Set<String>?,
+        driverFactory: () -> PageGroupSaveDriver
+    ) {
         val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
         job = scope.launch {
-            val groupTabId = UUID.randomUUID().toString()
+            val pages = mutableMapOf<String, PreparedEntry>()
             try {
-                runQueue(vaultId, indexUrl, indexPageTitle, toc, groupTabId, driverFactory)
+                if (retryUrls != null) save.beginRetry(groupTabId)
+                val failed = try {
+                    runQueue(request, groupTabId, retryUrls, pages, driverFactory)
+                } finally {
+                    // A retry only adds resources. Keep completed pages even on cancellation.
+                    if (retryUrls != null) withContext(NonCancellable) {
+                        save.finishRetry(groupTabId, pages.values.toList())
+                    }
+                }
                 lastGroupTabId = groupTabId
-            } catch (ce: CancellationException) {
-                _state.value = BulkSaveState.Cancelled(savedSoFar = 0)
-                // Rollback the on-disk group folder + orphan resource_files
-                // rows under NonCancellable. The catch body already runs in
-                // a cancelled coroutine, and both rollbackGroupArtifacts and
-                // sidecarCache.clear are suspend funs whose `withContext`
-                // blocks would otherwise re-throw CancellationException
-                // before doing any work — leaving the partial save on disk.
-                // NonCancellable suppresses that re-throw for the duration
-                // of the cleanup. The outer `throw ce` below still surfaces
-                // the cancellation to the caller.
-                withContext(NonCancellable) {
+                pending = request.takeIf { failed.isNotEmpty() }
+                _state.value = BulkSaveState.Done(
+                    saved = request.toc.distinctBy { it.savedHref }.size - failed.size,
+                    skipped = 0,
+                    failed = failed
+                )
+            } catch (e: Exception) {
+                _state.value = BulkSaveState.Cancelled(savedSoFar = if (retryUrls == null) 0 else pages.size)
+                if (retryUrls == null) withContext(NonCancellable) {
                     save.rollbackGroupArtifacts(groupTabId)
-                    // Any sidecar .txt files we wrote during the cancelled
-                    // run are orphans now (no group row will reference them)
-                    // — drop the whole per-group cache dir.
                     sidecarCache?.clear(groupTabId)
                 }
-                throw ce
+                if (e is CancellationException) throw e
+                android.util.Log.w("PageGroupSaveCoordinator", "Save failed", e)
             } finally {
                 driver?.destroy(); driver = null
                 stagedFiles.forEach { runCatching { it.delete() } }
@@ -106,60 +134,61 @@ class PageGroupSaveCoordinator(
     fun cancel() { job?.cancel() }
 
     private suspend fun runQueue(
-        vaultId: String,
-        indexUrl: String,
-        indexPageTitle: String,
-        toc: List<TocEntry>,
+        request: Request,
         groupTabId: String,
+        retryUrls: Set<String>?,
+        pages: MutableMap<String, PreparedEntry>,
         driverFactory: () -> PageGroupSaveDriver
-    ) {
-        val saveTargets = toc.distinctBy { it.savedHref }.map { it.savedHref }
+    ): List<ChapterResult> {
+        val (vaultId, indexUrl, indexPageTitle, toc) = request
+        val saveTargets = toc.distinctBy { it.savedHref }.withIndex()
+            .filter { retryUrls == null || it.value.savedHref in retryUrls }
         _state.value = BulkSaveState.Preparing(total = saveTargets.size)
         yield()
         driver = withContext(mainDispatcher) { driverFactory() }
         val d = driver!!
 
         val completed = mutableListOf<ChapterResult>()
-        // savedHref → resourceId (null if save failed for this target)
-        val resourceIdByUrl = mutableMapOf<String, String?>()
-        val anchorsByUrl = mutableMapOf<String, List<RawAnchor>>()
-        val prepared = mutableListOf<PreparedEntry>()
 
-        for ((i, url) in saveTargets.withIndex()) {
-            val tocLabel = toc.first { it.savedHref == url }.label
+        for ((i, target) in saveTargets.withIndex()) {
+            val (pageIndex, entry) = target
+            val url = entry.savedHref
+            val tocLabel = entry.label
             _state.value = BulkSaveState.Saving(i, saveTargets.size, currentTitle = tocLabel, completed = completed.toList())
 
             val loadOk = withTimeoutOrNull(loadTimeoutMs) { d.loadAndAwait(url) } ?: false
             if (!loadOk) {
                 completed += ChapterResult(url, tocLabel, Outcome.FAILED_LOAD_TIMEOUT, failureReason = "load failed or timed out")
-                resourceIdByUrl[url] = null
                 continue
             }
             val tmp = File(cacheDir, "pg_${groupTabId}_${i}.mht").also { stagedFiles += it }
             val archived = withTimeoutOrNull(30_000L) { d.saveWebArchive(tmp.absolutePath) } ?: false
             if (!archived) {
                 completed += ChapterResult(url, tocLabel, Outcome.FAILED_HTTP, failureReason = "saveWebArchive returned null or timed out")
-                resourceIdByUrl[url] = null
                 continue
             }
 
             // Capture byte count before stageSavedPage moves/renames the temp file.
             val byteCount = tmp.length()
-            val resourceId = save.stageSavedPage(
-                groupTabId = groupTabId,
-                vaultId = vaultId,
-                groupTitle = indexPageTitle,
-                savedHref = url,
-                tempMht = tmp,
-                pageIndex = i
-            )
+            val resourceId = withContext(if (retryUrls != null) NonCancellable else mainDispatcher) {
+                save.stageSavedPage(
+                    groupTabId = groupTabId,
+                    vaultId = vaultId,
+                    groupTitle = indexPageTitle,
+                    savedHref = url,
+                    tempMht = tmp,
+                    pageIndex = pageIndex
+                ).also { id ->
+                    if (id != null) {
+                        pages[url] = PreparedEntry(tocLabel, url, entry.fragment, id, synthetic = entry.synthetic)
+                    }
+                }
+            }
             if (resourceId == null) {
                 completed += ChapterResult(url, tocLabel, Outcome.FAILED_HTTP, failureReason = "storage write failed")
-                resourceIdByUrl[url] = null
                 if (i < saveTargets.lastIndex) delay(politenessDelayMs())
                 continue
             }
-            resourceIdByUrl[url] = resourceId
             completed += ChapterResult(url, tocLabel, Outcome.SAVED, bytes = byteCount)
             // MHT is now owned by the repository; drop it from the cleanup list.
             stagedFiles.remove(tmp)
@@ -186,23 +215,23 @@ class PageGroupSaveCoordinator(
             anchorsResult.exceptionOrNull()?.let {
                 android.util.Log.w("PageGroupSaveCoordinator", "extractAnchors failed for $url", it)
             }
-            anchorsByUrl[url] = anchorsResult.getOrDefault(emptyList())
+            pages[url] = pages.getValue(url).copy(anchors = anchorsResult.getOrDefault(emptyList()))
 
             if (i < saveTargets.lastIndex) delay(politenessDelayMs())
         }
 
-        toc.forEach { e ->
-            prepared += PreparedEntry(
-                label = e.label,
-                savedHref = e.savedHref,
-                fragment = e.fragment,
-                mhtResourceId = resourceIdByUrl[e.savedHref],
-                anchors = anchorsByUrl[e.savedHref].orEmpty(),
-                synthetic = e.synthetic
-            )
-        }
-
-        try {
+        if (retryUrls == null) {
+            val prepared = toc.map { e ->
+                val page = pages[e.savedHref]
+                PreparedEntry(
+                    label = e.label,
+                    savedHref = e.savedHref,
+                    fragment = e.fragment,
+                    mhtResourceId = page?.mhtResourceId,
+                    anchors = page?.anchors.orEmpty(),
+                    synthetic = e.synthetic
+                )
+            }
             save.commitGroup(
                 groupTabId = groupTabId,
                 vaultId = vaultId,
@@ -211,22 +240,8 @@ class PageGroupSaveCoordinator(
                 indexPageTitle = indexPageTitle,
                 entries = prepared
             )
-        } catch (e: Exception) {
-            // Commit failure: roll back any staged on-disk artifacts; surface as
-            // Cancelled so the UI exits the Saving state.
-            save.rollbackGroupArtifacts(groupTabId)
-            sidecarCache?.clear(groupTabId)
-            _state.value = BulkSaveState.Cancelled(
-                savedSoFar = completed.count { it.outcome == Outcome.SAVED }
-            )
-            return
         }
-
-        _state.value = BulkSaveState.Done(
-            saved = completed.count { it.outcome == Outcome.SAVED },
-            skipped = 0,
-            failed = completed.filter { it.outcome.isFailure() }
-        )
+        return completed.filter { it.outcome.isFailure() }
     }
 
     /** Stable handoff shape; consumed by the prod sink to build NewEntry list. */
@@ -282,6 +297,12 @@ class PageGroupSaveCoordinator(
             indexPageTitle: String,
             entries: List<PreparedEntry>
         )
+
+        /** Stage into the original folder. Never roll back the existing group on cancellation. */
+        suspend fun beginRetry(groupTabId: String) {}
+        suspend fun finishRetry(groupTabId: String, recovered: List<PreparedEntry>) {
+            error("Retry unsupported")
+        }
 
         /** Cancel / fatal: delete every staged file and any in-flight folder. */
         suspend fun rollbackGroupArtifacts(groupTabId: String) {}
