@@ -517,7 +517,9 @@ fun BrowserScreen(
                 IMAGE_DOWNLOAD_EXTENSIONS.any { dispoLower.contains(it) }
             )
         val isBundle = !isPdf && !isImage && (
-            mimetype.equals("application/zip", ignoreCase = true) ||
+            com.twinlore.app.data.CbzArchive.matches(urlPathLower, mimetype) ||
+                dispoLower.contains(".cbz") ||
+                mimetype.equals("application/zip", ignoreCase = true) ||
                 mimetype.equals("application/x-zip-compressed", ignoreCase = true) ||
                 urlPathLower.endsWith(".zip") ||
                 dispoLower.contains(".zip")
@@ -1931,6 +1933,7 @@ fun BrowserScreen(
             focusColor = focusColorBrowser,
             downloadingLabel = if (state.downloadIsBundle.value) "Downloading…" else "Downloading PDF…",
             savedLabel = when (state.pdfDownloadDoneBookmark.value?.fileType) {
+                "cbz" -> "CBZ saved"
                 "wheel" -> "Code wheel saved"
                 "htmlzip" -> "HTML page saved"
                 else -> "PDF saved"
@@ -1947,7 +1950,7 @@ fun BrowserScreen(
                 state.pdfDownloadDoneBookmark.value = null
                 // HTML-bundle guides (code wheels / htmlzip) render through
                 // GuideScreen.activeWheelGuide, not the PDF viewer.
-                if (tab.fileType == "wheel" || tab.fileType == "htmlzip") {
+                if (tab.fileType in listOf("wheel", "htmlzip", "cbz")) {
                     mainViewModel.openWheelForVault(vaultId, tab)
                     return@PdfDownloadOverlay
                 }

@@ -78,7 +78,7 @@ class LocalMediaBinder(
         }
     }
 
-    private val guidePreference = listOf("pdf", "mht", "mhtml", "html", "txt")
+    private val guidePreference = listOf("pdf", "cbz", "mht", "mhtml", "html", "txt")
 
     /**
      * @param preserveExistingSlots When true, the artwork/guide slots are

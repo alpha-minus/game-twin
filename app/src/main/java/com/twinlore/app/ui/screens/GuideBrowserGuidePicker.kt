@@ -200,6 +200,19 @@ internal fun GuidePickerContent(
         coroutineScope.launch(Dispatchers.IO) {
             try {
                 when {
+                    com.twinlore.app.data.CbzArchive.matches(displayName, mimeType) -> {
+                        val temp = java.io.File.createTempFile("guide_", ".cbz", context.cacheDir)
+                        try {
+                            withContext(Dispatchers.Main) { toastMessage.value = "Importing CBZ…" }
+                            requireNotNull(context.contentResolver.openInputStream(uri)) {
+                                "Cannot open CBZ"
+                            }.use { input -> temp.outputStream().use { input.copyTo(it) } }
+                            val tab = savedTabRepository.createCbzGuide(vaultId, temp, displayName).getOrThrow()
+                            withContext(Dispatchers.Main) { onOpenBookmark(tab) }
+                        } finally {
+                            temp.delete()
+                        }
+                    }
                     isPdf -> {
                         // Stream PDF to temp file to avoid OOM on large files (no size limit — pdf.js renders on-demand from disk)
                         val tempFile = java.io.File(context.cacheDir, "temp_pdf_import_${System.currentTimeMillis()}.pdf")
@@ -490,7 +503,7 @@ internal fun GuidePickerContent(
                             NavigableButton(
                                 text = "Add File",
                                 onClick = {
-                                    filePickerLauncher.launch(arrayOf("application/pdf", "text/plain", "text/html", "multipart/related", "message/rfc822", "application/x-mimearchive", "application/epub+zip", "application/zip", "application/octet-stream"))
+                                    filePickerLauncher.launch(arrayOf("application/pdf", "application/vnd.comicbook+zip", "application/x-cbz", "application/x-zip-compressed", "text/plain", "text/html", "multipart/related", "message/rfc822", "application/x-mimearchive", "application/epub+zip", "application/zip", "application/octet-stream"))
                                     updateInteraction()
                                 },
                                 modifier = Modifier.fillMaxWidth().fillMaxHeight(),
@@ -705,7 +718,7 @@ internal fun GuidePickerContent(
                         GuideFileType.TXT -> MaterialTheme.colorScheme.onSurfaceVariant
                         GuideFileType.LINK -> MaterialTheme.colorScheme.tertiary
                         GuideFileType.MHT -> focusColor
-                        GuideFileType.EPUB -> focusColor
+                        GuideFileType.CBZ, GuideFileType.EPUB -> focusColor
                         GuideFileType.GROUP -> MaterialTheme.colorScheme.secondary
                         GuideFileType.HTML -> focusColor
                         GuideFileType.WHEEL -> focusColor
@@ -984,7 +997,7 @@ internal fun GuidePickerContent(
                                         GuideFileType.TXT -> MaterialTheme.colorScheme.onSurfaceVariant
                                         GuideFileType.LINK -> MaterialTheme.colorScheme.tertiary
                                         GuideFileType.MHT -> focusColor
-                                        GuideFileType.EPUB -> focusColor
+                                        GuideFileType.CBZ, GuideFileType.EPUB -> focusColor
                                         GuideFileType.GROUP -> MaterialTheme.colorScheme.secondary
                                         GuideFileType.HTML -> focusColor
                                         GuideFileType.WHEEL -> focusColor

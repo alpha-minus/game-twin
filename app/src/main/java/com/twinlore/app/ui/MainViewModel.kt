@@ -1991,7 +1991,7 @@ class MainViewModel @Inject constructor(
             "group" -> navigateToPageGroupViewer(vaultId, doc.id)
             "mht", "html", "txt" -> openSingleGuideForVault(vaultId, doc)
             "pdf" -> openPdfForVault(vaultId, doc)
-            "wheel", "htmlzip" -> openWheelForVault(vaultId, doc)
+            "wheel", "htmlzip", "cbz" -> openWheelForVault(vaultId, doc)
             "link" -> {
                 // LINK docs are external URLs — open them in the Browser tab,
                 // never a guide viewer. Don't touch the guide dispatch maps or

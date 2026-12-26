@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.WebView
 import androidx.documentfile.provider.DocumentFile
+import com.twinlore.app.data.CbzArchive
 import com.twinlore.app.data.codewheel.HtmlZipImporter
 import com.twinlore.app.data.local.ResourceFileDao
 import com.twinlore.app.data.local.ResourceFileEntity
@@ -227,6 +228,21 @@ class BrowserSaveCoordinator @Inject constructor(
                 parseFilename(contentDisposition) ?: url.substringAfterLast('/').substringBefore('?')
             )
             val type = contentType?.lowercase() ?: ""
+            // Android providers often label CBZ as application/zip.
+            if (CbzArchive.matches(filename, type)) {
+                try {
+                    CbzArchive.pages(tmp)
+                    return@withContext LibrarySaveHelpers.moveIntoHomeAndAttach(
+                        context = context, folder = folder, resourceDao = resourceDao,
+                        savedTabDao = savedTabDao, cacheFile = tmp,
+                        suggestedFilename = if (filename.endsWith(".cbz", true)) filename else "$filename.cbz",
+                        vaultId = vault.id, vaultName = LibraryFolderManager.resolveFolderName(vault),
+                        kind = "guide", mimeType = CbzArchive.MIME, webUrl = url, forcedFileType = "cbz"
+                    )
+                } finally {
+                    tmp.delete()
+                }
+            }
             val isZip = type.startsWith("application/zip") ||
                 type == "application/x-zip-compressed" ||
                 filename.endsWith(".zip", ignoreCase = true)
