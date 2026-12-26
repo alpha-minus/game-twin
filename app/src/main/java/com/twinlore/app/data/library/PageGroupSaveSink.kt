@@ -84,7 +84,30 @@ class PageGroupSaveSink @Inject constructor(
         vaultId: String, title: String, indexUrl: String, indexPageTitle: String,
         entries: List<PageGroupSaveCoordinator.PreparedEntry>
     ) {
-        val newEntries = entries.map { e ->
+        pageGroupRepository.createGroup(
+            groupTabId = groupTabId,
+            vaultId = vaultId, title = title,
+            indexUrl = indexUrl, indexPageTitle = indexPageTitle,
+            groupFolderName = lastStagedGroupFolderName,
+            entries = newEntries(entries)
+        )
+        resetStaging()
+    }
+
+    override suspend fun beginRetry(groupTabId: String) {
+        lastStagedGroupFolderName = pageGroupRepository.retryFolder(groupTabId)
+    }
+
+    override suspend fun finishRetry(groupTabId: String, recovered: List<PageGroupSaveCoordinator.PreparedEntry>) {
+        try {
+            pageGroupRepository.restorePages(groupTabId, lastStagedGroupFolderName, newEntries(recovered))
+        } finally {
+            resetStaging()
+        }
+    }
+
+    private fun newEntries(entries: List<PageGroupSaveCoordinator.PreparedEntry>) =
+        entries.map { e ->
             val pageFile = e.mhtResourceId?.let(pageFileByResourceId::get)
             PageGroupRepository.NewEntry(
                 label = e.label, savedHref = e.savedHref, fragment = e.fragment,
@@ -96,13 +119,8 @@ class PageGroupSaveSink @Inject constructor(
                 synthetic = e.synthetic
             )
         }
-        pageGroupRepository.createGroup(
-            groupTabId = groupTabId,
-            vaultId = vaultId, title = title,
-            indexUrl = indexUrl, indexPageTitle = indexPageTitle,
-            groupFolderName = lastStagedGroupFolderName,
-            entries = newEntries
-        )
+
+    private fun resetStaging() {
         pageFileByResourceId.clear()
         lastStagedVaultName = null
         lastStagedGroupFolderName = null

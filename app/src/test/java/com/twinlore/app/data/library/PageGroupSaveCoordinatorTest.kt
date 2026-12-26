@@ -92,6 +92,49 @@ class PageGroupSaveCoordinatorTest {
         assertNotNull(entries.first { it.savedHref == "u3" }.mhtResourceId)
     }
 
+    @Test fun repeated_retries_keep_original_page_numbers_and_skip_successes() = runTest {
+        val sink = FakeGroupRepoSink()
+        val coordinator = newCoordinator(StandardTestDispatcher(testScheduler), sink)
+        val toc = listOf(
+            TocEntry("Start", "a", null), TocEntry("Middle", "b", null),
+            TocEntry("Detail", "b", "#detail"), TocEntry("Later", "c", null),
+            TocEntry("End", "d", null)
+        )
+        coordinator.start("vault", "a", "Guide", toc) { FakePageGroupDriver(setOf("a", "c")) }
+        advanceUntilIdle()
+        val group = coordinator.lastGroupTabId
+        val first = FakePageGroupDriver(setOf("d"))
+        coordinator.retryFailed { first }
+        advanceUntilIdle()
+        assertEquals(listOf("b", "d"), first.loads)
+        assertEquals(3, (coordinator.state.value as BulkSaveState.Done).saved)
+        val second = FakePageGroupDriver(setOf("b"))
+        coordinator.retryFailed { second }
+        advanceUntilIdle()
+        assertEquals(listOf("b"), second.loads)
+        assertEquals(listOf(0, 2, 3, 1), sink.pageIndices)
+        assertEquals(group, coordinator.lastGroupTabId)
+        assertEquals(listOf("d", "b"), sink.recoveredUrls)
+        assertEquals(BulkSaveState.Done(4, 0, emptyList()), coordinator.state.value)
+        coordinator.retryFailed { error("No failures left") }
+        advanceUntilIdle()
+    }
+
+    @Test fun cancelling_retry_keeps_group_and_completed_pages() = runTest {
+        val sink = FakeGroupRepoSink()
+        val coordinator = newCoordinator(StandardTestDispatcher(testScheduler), sink)
+        val toc = listOf("a", "b", "c").map { TocEntry(it, it, null) }
+        coordinator.start("vault", "a", "Guide", toc) { FakePageGroupDriver(setOf("a")) }
+        advanceUntilIdle()
+        coordinator.retryFailed { FakePageGroupDriver(setOf("b"), hangOn = "c") }
+        testScheduler.runCurrent()
+        coordinator.cancel()
+        advanceUntilIdle()
+        assertEquals(listOf("b"), sink.recoveredUrls)
+        assertTrue(!sink.rolledBackFiles)
+        assertEquals(BulkSaveState.Cancelled(1), coordinator.state.value)
+    }
+
     @Test fun storage_failure_records_failed_http() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         // Driver succeeds for all URLs; sink fails to store u2.
@@ -235,9 +278,11 @@ private class FakePageGroupDriver(
     val hangOn: String? = null,
     val anchorsByUrl: Map<String, List<RawAnchor>> = emptyMap()
 ) : PageGroupSaveDriver {
+    val loads = mutableListOf<String>()
     var lastLoadedUrl: String? = null
         private set
     override suspend fun loadAndAwait(url: String): Boolean {
+        loads += url
         lastLoadedUrl = url
         if (url == hangOn) kotlinx.coroutines.awaitCancellation()
         return url in succeed && url !in fail
@@ -266,11 +311,21 @@ private class FakeGroupRepoSink(
      */
     var committedGroupTabId: String? = null
     private var nextRid = 1
+    val pageIndices = mutableListOf<Int>()
+    val recoveredUrls = mutableListOf<String>()
+
+    override suspend fun finishRetry(groupTabId: String, recovered: List<PageGroupSaveCoordinator.PreparedEntry>) {
+        assertEquals(committedGroupTabId, groupTabId)
+        recoveredUrls += recovered.map { it.savedHref }
+    }
 
     override suspend fun stageSavedPage(
         groupTabId: String, vaultId: String, groupTitle: String,
         savedHref: String, tempMht: File, pageIndex: Int
-    ): String? = if (savedHref in failStageFor) null else "r${nextRid++}"
+    ): String? {
+        pageIndices += pageIndex
+        return if (savedHref in failStageFor) null else "r${nextRid++}"
+    }
 
     override suspend fun commitGroup(
         groupTabId: String,

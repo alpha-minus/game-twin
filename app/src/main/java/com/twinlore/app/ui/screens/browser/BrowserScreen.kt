@@ -1851,6 +1851,14 @@ fun BrowserScreen(
         if (state.showBulkSaveProgressSheet.value) {
             BulkSaveProgressBanner(
                 coordinator = pageGroupSaveCoordinator,
+                onRetry = {
+                    state.webView.value?.let { webView ->
+                        val originalUrl = webView.url
+                        pageGroupSaveCoordinator.retryFailed {
+                            com.twinlore.app.data.library.AndroidPageGroupSaveDriver(webView, originalUrl)
+                        }
+                    }
+                },
                 onOpenVault = {
                     state.showBulkSaveProgressSheet.value = false
                     // Route to the new page-group's saved_tabs row (one group
