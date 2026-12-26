@@ -5,12 +5,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FolderOpen
@@ -19,8 +23,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -38,9 +42,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.saket.telephoto.zoomable.ZoomSpec
+import me.saket.telephoto.zoomable.ZoomableState
 import me.saket.telephoto.zoomable.coil.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
 import me.saket.telephoto.zoomable.rememberZoomableState
@@ -58,6 +64,7 @@ internal fun CbzViewer(
     hostInteraction: Long = 0L,
     controllerActions: Flow<ControllerAction>? = null,
     contentFocusRequester: FocusRequester? = null,
+    bottomBarFocusRequester: FocusRequester? = null,
     onShowGuidePicker: (() -> Unit)? = null,
     onWantsKeyboard: (Boolean) -> Unit = {},
 ) {
@@ -175,16 +182,15 @@ internal fun CbzViewer(
         val current = book
         if (current == null) {
             CbzPlaceholder(openError, ::tapPage)
-        } else key(current, page) {
-            CbzPage(
+        } else key(current) {
+            CbzPages(
                 archive = current.first,
-                entry = current.second[page - 1],
-                page = page,
-                onLoaded = { tabs.updatePdfState(guide.id, page, 0f) },
+                entries = current.second,
+                reader = reader,
+                isActive = isActive,
                 onTap = ::tapPage,
-                onSwipe = { dx, dy, threshold ->
-                    if (reader.swipe(dx, dy, threshold) && !chromeVisible) swipePage = reader.page
-                },
+                onSwipe = { if (!chromeVisible) swipePage = reader.page },
+                onPageSettled = { tabs.updatePdfState(guide.id, it, 0f) },
             )
         }
         AnimatedVisibility(
@@ -203,10 +209,20 @@ internal fun CbzViewer(
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize().padding(bottom = chromeBelow),
         ) {
-            Box(Modifier.fillMaxSize()) {
-                Surface(tonalElevation = 4.dp) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val compact = LocalConfiguration.current.screenWidthDp < 600
+                val iconSize = if (compact) 20.dp else 24.dp
+                val iconPadding = if (compact) 4.dp else 12.dp
+                val saved = bookmarks?.firstOrNull { it.pageNumber == page }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                    tonalElevation = 4.dp,
+                ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 48.dp),
+                        Modifier.fillMaxWidth()
+                            .padding(horizontal = if (compact) 6.dp else 10.dp, vertical = 8.dp)
+                            .focusProperties { down = bottomBarFocusRequester ?: FocusRequester.Default },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (onShowGuidePicker != null) {
@@ -215,6 +231,8 @@ internal fun CbzViewer(
                                 contentDescription = "Guide picker",
                                 onClick = onShowGuidePicker,
                                 focusId = "cbz_guide_picker",
+                                iconSize = iconSize,
+                                contentPadding = iconPadding,
                                 externalFocusRequester = contentFocusRequester,
                             )
                         }
@@ -225,6 +243,41 @@ internal fun CbzViewer(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (count > 0) {
+                            NavigableIconButton(
+                                imageVector = Icons.Default.Bookmarks,
+                                contentDescription = "Show bookmarks",
+                                onClick = {
+                                    reader.showPanel(if (panel == CbzPanel.Bookmarks) null else CbzPanel.Bookmarks)
+                                },
+                                iconSize = iconSize,
+                                contentPadding = iconPadding,
+                                enabled = reader.seeking == null,
+                            )
+                            NavigableIconButton(
+                                imageVector = if (saved == null) Icons.Default.BookmarkAdd else Icons.Default.Bookmark,
+                                contentDescription = if (saved == null) "Add bookmark" else "Remove bookmark",
+                                enabled = bookmarks != null && !saving && reader.seeking == null,
+                                focusId = "cbz_bookmark",
+                                iconSize = iconSize,
+                                contentPadding = iconPadding,
+                                onClick = {
+                                    saving = true
+                                    scope.launch {
+                                        try {
+                                            val result = if (saved == null) {
+                                                tabs.addPdfPageBookmark(guide.vaultId, guide.id, "Page $page", page)
+                                            } else {
+                                                tabs.deletePdfPageBookmark(guide.vaultId, guide.id, saved.id)
+                                            }
+                                            if (result.isFailure()) bookmarkError = "Could not update bookmark"
+                                        } finally {
+                                            saving = false
+                                        }
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
                 if (count > 1 && panel == null) {
@@ -240,33 +293,72 @@ internal fun CbzViewer(
                     }
                 }
                 if (count > 0) {
-                    val saved = bookmarks?.firstOrNull { it.pageNumber == page }
                     CbzPageControls(
-                        modifier = Modifier.align(Alignment.BottomCenter),
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .heightIn(max = (maxHeight - 64.dp).coerceAtLeast(0.dp)),
                         reader = reader,
                         bookmarks = bookmarks.orEmpty(),
-                        bookmarked = saved != null,
-                        canToggle = bookmarks != null && !saving && reader.seeking == null,
                         error = bookmarkError,
-                        onToggle = {
-                            saving = true
-                            scope.launch {
-                                try {
-                                    val result = if (saved == null) {
-                                        tabs.addPdfPageBookmark(guide.vaultId, guide.id, "Page $page", page)
-                                    } else {
-                                        tabs.deletePdfPageBookmark(guide.vaultId, guide.id, saved.id)
-                                    }
-                                    if (result.isFailure()) bookmarkError = "Could not update bookmark"
-                                } finally {
-                                    saving = false
-                                }
-                            }
-                        },
                     )
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CbzPages(
+    archive: File,
+    entries: List<String>,
+    reader: CbzReaderState,
+    isActive: Boolean,
+    onTap: () -> Unit,
+    onSwipe: () -> Unit,
+    onPageSettled: suspend (Int) -> Unit,
+) {
+    val pager = rememberPagerState(initialPage = reader.page - 1) { entries.size }
+    val zoomStates = remember { mutableStateMapOf<Int, ZoomableState>() }
+    val swipe by rememberUpdatedState(onSwipe)
+    val persist by rememberUpdatedState(onPageSettled)
+
+    LaunchedEffect(reader.page) {
+        val target = reader.page - 1
+        if (target != pager.settledPage) {
+            if (kotlin.math.abs(target - pager.currentPage) == 1) pager.animateScrollToPage(target)
+            else pager.scrollToPage(target)
+        } else if (pager.isScrollInProgress) {
+            pager.scrollToPage(target)
+        }
+    }
+
+    LaunchedEffect(pager) {
+        var previous = pager.settledPage
+        snapshotFlow { pager.settledPage }.drop(1).collect { settled ->
+            if (reader.page == previous + 1) {
+                reader.navigate(settled + 1)
+                swipe()
+            }
+            previous = settled
+        }
+    }
+    LaunchedEffect(pager.settledPage) {
+        persist(pager.settledPage + 1)
+    }
+
+    HorizontalPager(
+        state = pager,
+        modifier = Modifier.fillMaxSize(),
+        beyondBoundsPageCount = 1,
+        userScrollEnabled = isActive && reader.canAutoHide &&
+            (zoomStates[pager.settledPage]?.zoomFraction ?: 0f) <= 0f,
+    ) { index ->
+        val zoom = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 8f))
+        DisposableEffect(index, zoom) {
+            zoomStates[index] = zoom
+            onDispose { zoomStates.remove(index) }
+        }
+        CbzPage(archive, entries[index], index + 1, zoom, onTap)
     }
 }
 
@@ -275,9 +367,8 @@ private fun CbzPage(
     archive: File,
     entry: String,
     page: Int,
-    onLoaded: suspend () -> Unit,
+    zoom: ZoomableState,
     onTap: () -> Unit,
-    onSwipe: (Float, Float, Float) -> Unit,
 ) {
     val context = LocalContext.current
     var image by remember { mutableStateOf<File?>(null) }
@@ -294,7 +385,6 @@ private fun CbzPage(
                 require(bounds.outWidth > 0 && bounds.outHeight > 0)
                 file
             }
-            onLoaded()
             awaitCancellation()
         } catch (e: CancellationException) {
             throw e
@@ -304,27 +394,7 @@ private fun CbzPage(
             temp?.delete()
         }
     }
-    val zoom = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 8f))
-    val swipe by rememberUpdatedState(onSwipe)
-    // Observe the whole gesture without taking taps or pinch/pan away from Telephoto.
-    val pageModifier = Modifier.fillMaxSize().pointerInput(zoom, failed) {
-        val threshold = maxOf(48.dp.toPx(), viewConfiguration.touchSlop * 3)
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            while (true) {
-                if (!failed && zoom.zoomFraction != 0f) break
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                val change = event.changes.singleOrNull() ?: break
-                if (change.id != down.id) break
-                if (!change.pressed) {
-                    val delta = change.position - down.position
-                    swipe(delta.x, delta.y, threshold)
-                    break
-                }
-            }
-        }
-    }
-    Box(pageModifier) {
+    Box(Modifier.fillMaxSize()) {
         when {
             failed -> CbzPlaceholder("Cannot read page $page", onTap)
             image == null -> CbzPlaceholder(null, onTap)

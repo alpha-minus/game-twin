@@ -20,16 +20,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.twinlore.app.domain.PdfPageBookmark
-import com.twinlore.app.ui.navigation.NavigableIconButton
 
 // All controls use printed (one-based) page numbers. Only the reader indexes the ZIP.
 @Composable
 internal fun CbzPageControls(
     reader: CbzReaderState,
     bookmarks: List<PdfPageBookmark>,
-    bookmarked: Boolean,
-    canToggle: Boolean,
-    onToggle: () -> Unit,
     error: String?,
     modifier: Modifier = Modifier,
 ) {
@@ -40,6 +36,34 @@ internal fun CbzPageControls(
     Surface(modifier.fillMaxWidth().imePadding(), tonalElevation = 4.dp) {
         Column(Modifier.padding(horizontal = 12.dp)) {
             if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = { reader.showPanel(if (reader.panel == CbzPanel.Jump) null else CbzPanel.Jump) },
+                    enabled = count > 1 && seeking == null,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text("$preview / $count", maxLines = 1)
+                    if (count > 1) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Default.Edit, "Jump to page", Modifier.size(16.dp))
+                    }
+                }
+                if (count > 1) {
+                    Slider(
+                        value = seeking ?: page.toFloat(),
+                        onValueChange = reader::seek,
+                        onValueChangeFinished = reader::finishSeek,
+                        valueRange = 1f..count.toFloat(),
+                        modifier = Modifier.weight(1f).semantics {
+                            contentDescription = "Page"
+                            stateDescription = "$preview of $count"
+                        },
+                    )
+                }
+            }
             when (reader.panel) {
                 CbzPanel.Jump -> JumpToPage(reader)
                 CbzPanel.Bookmarks -> {
@@ -68,48 +92,7 @@ internal fun CbzPageControls(
                         }
                     }
                 }
-                null -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            onClick = { reader.showPanel(CbzPanel.Jump) },
-                            enabled = count > 1 && seeking == null,
-                        ) {
-                            Text(
-                                "$preview / $count",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            if (count > 1) Icon(Icons.Default.Edit, "Jump to page", Modifier.size(18.dp))
-                        }
-                        Spacer(Modifier.weight(1f))
-                        NavigableIconButton(
-                            imageVector = if (bookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkAdd,
-                            contentDescription = if (bookmarked) "Remove bookmark" else "Bookmark page",
-                            onClick = onToggle,
-                            enabled = canToggle,
-                            focusId = "cbz_bookmark",
-                        )
-                        NavigableIconButton(
-                            imageVector = Icons.Default.Bookmarks,
-                            contentDescription = "Show bookmarks",
-                            enabled = seeking == null,
-                            onClick = { reader.showPanel(CbzPanel.Bookmarks) },
-                        )
-                    }
-                    if (count > 1) {
-                        Slider(
-                            value = seeking ?: page.toFloat(),
-                            onValueChange = reader::seek,
-                            onValueChangeFinished = reader::finishSeek,
-                            valueRange = 1f..count.toFloat(),
-                            modifier = Modifier.fillMaxWidth().semantics {
-                                contentDescription = "Page"
-                                stateDescription = "$preview of $count"
-                            },
-                        )
-                    }
-                }
+                null -> Unit
             }
         }
     }

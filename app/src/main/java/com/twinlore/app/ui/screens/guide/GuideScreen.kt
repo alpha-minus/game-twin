@@ -69,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
@@ -215,7 +216,8 @@ fun GuideScreen(
      * [com.twinlore.app.ui.screens.pdf.PdfGuideViewer].
      */
     positionSyncKey: Int = 0,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    vaultBottomBarHeight: Dp = 0.dp,
 ) {
     val vm: GuideViewModel = hiltViewModel(key = "vault_session_guide")
     val vaultFlow = guideViewModel.getVault(vaultId)
@@ -2638,6 +2640,8 @@ fun GuideScreen(
                             isActive = isTabVisible,
                             hostInteraction = state.lastInteractionTime.value,
                             controllerActions = mainViewModel.controllerAction,
+                            chromeBelow = vaultBottomBarHeight,
+                            bottomBarFocusRequester = bottomBarFocusRequester,
                             contentFocusRequester = contentFocusRequester,
                             onShowGuidePicker = {
                                 state.activeWheelGuide.value = null

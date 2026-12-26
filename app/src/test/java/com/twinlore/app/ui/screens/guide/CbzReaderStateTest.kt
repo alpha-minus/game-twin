@@ -38,27 +38,6 @@ class CbzReaderStateTest {
         assertTrue(reader.interaction > before)
     }
 
-    @Test fun horizontalSwipesTurnOnePageAndStopAtEachEnd() {
-        val reader = CbzReaderState(2, 1)
-        assertFalse(reader.swipe(90f, 0f, 48f))
-        assertTrue(reader.swipe(-180f, 10f, 48f))
-        assertEquals(2, reader.page)
-        assertFalse(reader.swipe(-70f, 0f, 48f))
-        assertTrue(reader.swipe(60f, -10f, 48f))
-        assertEquals(1, reader.page)
-    }
-
-    @Test fun shortDragsDiagonalGesturesAndOpenControlsDoNotTurnPages() {
-        val reader = CbzReaderState(4, 2)
-        assertFalse(reader.swipe(40f, 0f, 48f))
-        assertFalse(reader.swipe(-60f, 50f, 48f))
-        reader.seek(3f)
-        assertFalse(reader.swipe(-60f, 0f, 48f))
-        reader.showPanel(CbzPanel.Bookmarks)
-        assertFalse(reader.swipe(-60f, 0f, 48f))
-        assertEquals(2, reader.page)
-    }
-
     @Test fun restoreAndArrowsRespectArchiveBounds() {
         val reader = CbzReaderState(3, 40)
         assertEquals(3, reader.page)
