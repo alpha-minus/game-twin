@@ -48,7 +48,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.VisibilityOff
+import com.twinlore.app.ui.screens.HideTabButton
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -743,9 +743,7 @@ private fun AiKeyEntry(
             )
         }
         if (onHide != null) {
-            TextButton(onClick = onHide) {
-                Text("Hide AI tab", color = palette.foreground.copy(alpha = 0.8f))
-            }
+            HideTabButton("Hide AI tab", palette.foreground, onHide)
             Text(
                 "You can turn it back on in Settings.",
                 color = palette.foreground.copy(alpha = 0.55f),
