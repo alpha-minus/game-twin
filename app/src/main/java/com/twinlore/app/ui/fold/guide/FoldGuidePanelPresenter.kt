@@ -1221,6 +1221,7 @@ class FoldGuidePanelPresenter @Inject constructor(
             // These have their own whole screen with its own navigation, and
             // HTMLZIP belongs here rather than with the web types: the app
             // routes it to the code-wheel viewer, not a WebView.
+            GuideFileType.CBZ,
             GuideFileType.WHEEL,
             GuideFileType.HTMLZIP,
             GuideFileType.LINK,

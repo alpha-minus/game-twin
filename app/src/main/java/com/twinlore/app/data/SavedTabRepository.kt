@@ -228,6 +228,16 @@ class SavedTabRepository @Inject constructor(
         }
     }
 
+    suspend fun createCbzGuide(vaultId: String, source: File, name: String): Result<SavedTab> =
+        withContext(Dispatchers.IO) {
+            CbzArchive.pages(source)
+            createGuideFromSourceFile(
+                vaultId = vaultId, source = source,
+                originalFileName = if (name.endsWith(".cbz", true)) name else "$name.cbz",
+                fileType = "cbz", mimeType = CbzArchive.MIME, url = ""
+            )
+        }
+
     /** Store an already-slimmed HTML-bundle zip (code wheel or generic) as a
      *  guide. [fileType] is "wheel" or "htmlzip" (resolved by HtmlZipImporter). */
     suspend fun createHtmlZipGuide(
