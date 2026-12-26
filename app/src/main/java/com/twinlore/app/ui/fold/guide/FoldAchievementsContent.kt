@@ -14,7 +14,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.DisposableEffect
 import com.twinlore.app.domain.RaAchievementSearch
-import androidx.compose.foundation.horizontalScroll
+import com.twinlore.app.ui.screens.AchievementFilterRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -273,6 +272,7 @@ fun FoldAchievementsContent(
                     }
                     item(key = "filters") {
                         AwardFilters(
+                            shownCount = shownCount,
                             showTypeFilter = !isSteam,
                             sortLabel = if (isSteam) steamSortField.label else sortField.label,
                             typeFilter = typeFilter,
@@ -734,6 +734,7 @@ internal fun foldSteamAwardsShown(
  */
 @Composable
 private fun AwardFilters(
+    shownCount: Int,
     showTypeFilter: Boolean,
     sortLabel: String,
     typeFilter: RaAchievementTypeFilter,
@@ -745,13 +746,10 @@ private fun AwardFilters(
     onToggleSortDirection: () -> Unit,
     colors: ColorScheme,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    AchievementFilterRow(
+        shownCount = shownCount,
+        textColor = colors.onSurface,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         // Sort leads. It is the control that decides what the top of the list
         // is, and the top of the list is what a glance mid-game actually reads;

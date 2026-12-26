@@ -1,0 +1,92 @@
+name: Android
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      build_only:
+        description: Build APK without unit tests
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Compile debug APK
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+      - name: Save handheld APK
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Game-Twin-Debug-${{ github.sha }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  tests:
+    name: Unit tests (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [isolated, remaining]
+    if: github.event_name != 'workflow_dispatch' || !inputs.build_only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Run unit tests
+        run: ./gradlew --no-daemon --stacktrace -PciTestGroup=${{ matrix.group }} :app:testDebugUnitTest
+      - name: Save failure details
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-reports-${{ matrix.group }}
+          path: app/build/reports/tests/testDebugUnitTest/
+          retention-days: 3
+
+  verify:
+    # Never report the required check name for a test-free run, even as skipped.
+    name: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only && 'Manual APK only' || 'Android build and tests' }}
+    needs: [apk, tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require successful jobs
+        env:
+          APK: ${{ needs.apk.result }}
+          TESTS: ${{ needs.tests.result }}
+          QUICK: ${{ github.event_name == 'workflow_dispatch' && inputs.build_only }}
+        run: |
+          test "$APK" = success
+          if [[ "$QUICK" != true ]]; then
+            test "$TESTS" = success
+          fi

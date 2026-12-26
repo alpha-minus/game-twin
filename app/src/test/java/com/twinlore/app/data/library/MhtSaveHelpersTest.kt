@@ -22,13 +22,13 @@ class MhtSaveHelpersTest {
     }
 
     @Test
-    fun stripLazyAndRearmJs_strips_lazy_and_reassigns_src_on_incomplete_images() {
-        val js = MhtSaveHelpers.STRIP_LAZY_AND_REARM_JS
-        assertTrue("Expected img selector", js.contains("querySelectorAll('img')"))
-        assertTrue("Expected loading=lazy strip", js.contains("removeAttribute('loading')"))
-        assertTrue("Expected eager re-arm", js.contains("loading = 'eager'") || js.contains("loading=\"eager\""))
-        assertTrue("Expected !img.complete guard", js.contains("!img.complete") || js.contains("img.complete"))
-        assertTrue("Expected src re-assignment", js.contains("img.src ="))
+    fun preloadImages_batches_lazy_requests_without_restarting_active_downloads() {
+        val js = MhtSaveHelpers.PRELOAD_IMAGES_JS
+        assertTrue(js.contains("img[loading="))
+        assertTrue(js.contains("!image.complete"))
+        assertTrue(js.contains("image.loading = 'eager'"))
+        assertTrue(js.contains("setTimeout(requestBatch"))
+        assertTrue(!js.contains(".src ="))
     }
 
     @Test

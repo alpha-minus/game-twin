@@ -796,11 +796,9 @@ fun VaultSessionScreen(
                             Button(onClick = { mainViewModel.navigateToSettings(expandAchievements = true) }) {
                                 Text("Add account")
                             }
-                            TextButton(onClick = {
+                            HideTabButton("Hide Achievements tab", MaterialTheme.colorScheme.onBackground) {
                                 settingsViewModel.setAchievementsTabVisible(false)
                                 mainViewModel.setVaultSessionTab(vaultId, VaultTab.Guide)
-                            }) {
-                                Text("Hide Achievements tab")
                             }
                             Text(
                                 "You can turn it back on in Settings.",

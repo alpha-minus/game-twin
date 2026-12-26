@@ -269,14 +269,7 @@ class LocalMediaBinder(
         if (canAutoBindArtwork && !preferScraper) {
             val assetType = settingsRepository.defaultAssetType.first()
             val targetRatio = settingsRepository.gridDisplayRatio.first().aspectRatio
-            // Tag still filters out clearly off-target categories (e.g. backcover/screenshot for GRID),
-            // but within the eligible set the candidate whose aspect ratio is closest to the user's
-            // grid display ratio wins. Filenames are the final tiebreak.
-            val pick = artworkMatches.minWithOrNull(
-                compareBy<LocalMediaMatch> { priorityFor(it.artworkTag, assetType) }
-                    .thenBy { ratioDistance(it, targetRatio) }
-                    .thenBy { it.filename }
-            )
+            val pick = pickArtwork(artworkMatches, assetType, targetRatio)
             if (pick == null && currentArtworkSource == ResourceSource.LOCAL_LINK.raw) {
                 // Loose match from the old algorithm no longer holds under strict equality.
                 vaultRepo.updateArtworkResourceId(vault.id, null)
@@ -426,20 +419,29 @@ class LocalMediaBinder(
         )
     }
 
-    /**
-     * Aspect-ratio distance for a local match. Reads image dimensions on demand
-     * via BitmapFactory.Options(inJustDecodeBounds=true) — fast (no decode) and
-     * cached implicitly by the OS page cache. Returns Float.MAX_VALUE for files
-     * we can't read so they sort after candidates with a known ratio.
-     */
-    private fun ratioDistance(m: LocalMediaMatch, target: Float): Float {
-        val (w, h) = readImageDimensions(m) ?: return Float.MAX_VALUE
-        if (w <= 0 || h <= 0) return Float.MAX_VALUE
-        return kotlin.math.abs(w.toFloat() / h - target)
+    internal fun pickArtwork(
+        matches: List<LocalMediaMatch>,
+        assetType: com.twinlore.app.data.DefaultAssetType,
+        targetRatio: Float,
+        dimensions: (LocalMediaMatch) -> Pair<Int, Int>? = ::readImageDimensions,
+    ): LocalMediaMatch? {
+        if (matches.size < 2) return matches.firstOrNull()
+        // Read bounds once per candidate, even when the current best wins repeatedly.
+        return matches.map { match ->
+            val size = dimensions(match)
+            val distance = if (size != null && size.first > 0 && size.second > 0) {
+                kotlin.math.abs(size.first.toFloat() / size.second - targetRatio)
+            } else Float.MAX_VALUE
+            match to distance
+        }.minWithOrNull(
+            compareBy<Pair<LocalMediaMatch, Float>> { it.second }
+                .thenBy { priorityFor(it.first.artworkTag, assetType) }
+                .thenBy { it.first.filename }
+        )?.first
     }
 
     private fun readImageDimensions(m: LocalMediaMatch): Pair<Int, Int>? {
-        val path = m.absolutePath ?: return null
+        val path = m.absolutePath ?: m.contentUriString ?: return null
         return try {
             val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             when {

@@ -31,7 +31,8 @@ class ArtworkThumbnailCacheTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         cache = ArtworkThumbnailCache(context)
-        sourceFile = File.createTempFile("art-source", ".png", context.cacheDir)
+        // Startup cleanup removes loose images in cacheDir asynchronously.
+        sourceFile = File.createTempFile("art-source", ".png", context.filesDir)
         val bitmap = Bitmap.createBitmap(2048, 2048, Bitmap.Config.ARGB_8888)
         sourceFile.outputStream().use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
@@ -149,7 +150,7 @@ class ArtworkThumbnailCacheTest {
         // BitmapFactory.decodeStream returns null because there are no
         // valid image bytes. This exercises the silent-null path that
         // skips the outer catch.
-        val emptyFile = File.createTempFile("empty-art", ".png", context.cacheDir)
+        val emptyFile = File.createTempFile("empty-art", ".png", context.filesDir)
         try {
             val result = cache.generate("vault-42", Uri.fromFile(emptyFile))
             assertNull(result)
