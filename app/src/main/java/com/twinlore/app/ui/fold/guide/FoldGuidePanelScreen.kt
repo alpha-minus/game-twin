@@ -11,6 +11,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -350,6 +351,27 @@ fun FoldGuidePanelScreen(
                     scroll = state.awardScroll,
                     onScrollChanged = actions.onAwardScrollChanged,
                 )
+            }
+
+            // Loading a checklist can create the first tab. Only do that on a visit.
+            key(state.vaultId) {
+                val checklistActive = state.surface == FoldPanelSurface.CHECKLIST
+                var visited by remember { mutableStateOf(false) }
+                LaunchedEffect(checklistActive) {
+                    if (checklistActive) visited = true
+                }
+                if (visited || checklistActive) {
+                    FocusableTabContainer(isActive = checklistActive, modifier = belowTopBar) {
+                        FoldChecklistContent(
+                            vaultId = state.vaultId,
+                            onWantsKeyboard = actions.onWantsKeyboard,
+                            active = checklistActive,
+                            modifier = Modifier.padding(
+                                bottom = if (keyboardVisible || state.barCollapsed) 0.dp else bottomBarHeight,
+                            ),
+                        )
+                    }
+                }
             }
 
             // A surface of its own, kept composed like the rest. It was a

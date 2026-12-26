@@ -673,6 +673,23 @@ class FoldGuidePanelPresenterTest {
         assertNotNull(presenter.state.value.commentsFor)
     }
 
+    @Test
+    fun `the app opens on the checklist tab from the checklist surface`() = runTest(dispatcher) {
+        data.guide = tab()
+        val presenter = presenter()
+        stateManager.setState(AppState.VaultSession(VAULT, VaultTab.Guide))
+        presenter.onPanelOpened()
+        advanceUntilIdle()
+
+        presenter.selectSurface(FoldPanelSurface.CHECKLIST)
+        presenter.openAppOnCurrentGuide {}
+        advanceUntilIdle()
+        assertEquals(
+            VaultTab.Checklist,
+            (stateManager.currentState.value as AppState.VaultSession).activeTab,
+        )
+    }
+
     // App from the achievements surface lands on the achievements tab, the way
     // it lands on the map tab from the images.
     @Test
@@ -1022,12 +1039,28 @@ class FoldGuidePanelPresenterTest {
         verify(settings).setFoldPanelSurface(FoldPanelSurface.IMAGE.name)
     }
 
+    @Test
+    fun `a saved checklist opens on the checklist surface`() = runTest(dispatcher) {
+        val settings = foldSettings()
+        whenever(settings.foldPanelSurface).thenReturn(flowOf("CHECKLIST"))
+        val presenter = FoldGuidePanelPresenter(
+            stateManager, data, settings, systemMetrics(), FoldHandover(), FakeLicense(), mock(),
+            TestScope(dispatcher),
+        )
+        advanceUntilIdle()
+        stateManager.setState(AppState.VaultSession(VAULT, VaultTab.Guide))
+        presenter.onPanelOpened()
+        advanceUntilIdle()
+
+        assertEquals(FoldPanelSurface.CHECKLIST, presenter.state.value.surface)
+    }
+
     // A name that no longer matches any case - an enum that lost one, or a
     // store written by an older build - falls back rather than throwing.
     @Test
     fun `an unknown stored surface falls back to the guide`() = runTest(dispatcher) {
         val settings = foldSettings()
-        whenever(settings.foldPanelSurface).thenReturn(flowOf("CHECKLIST"))
+        whenever(settings.foldPanelSurface).thenReturn(flowOf("UNKNOWN_SURFACE"))
         val presenter = FoldGuidePanelPresenter(
             stateManager, data, settings, systemMetrics(), FoldHandover(), FakeLicense(), mock(),
             TestScope(dispatcher),
