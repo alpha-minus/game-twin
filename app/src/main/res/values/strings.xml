@@ -76,6 +76,11 @@
     <string name="settings_show_library_item_names">Show Game Titles: %s</string>
     <string name="settings_show_library_item_names_on">ON</string>
     <string name="settings_show_library_item_names_off">OFF</string>
+    <string name="display_screenshot_service">Game Twin screenshots</string>
+    <string name="display_screenshot_service_description">Lets Game Twin capture the other screen for screenshots, including automatic AI attachments if enabled.</string>
+    <string name="display_screenshot_permission">Game Twin uses Android Accessibility to capture the other screen. Enable Game Twin screenshots in Accessibility settings, then return and try again.</string>
+    <string name="display_screenshot_open_settings">Open Accessibility settings</string>
+    <string name="display_screenshot_failed">Could not capture the other screen.</string>
 </resources>
 
 

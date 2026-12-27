@@ -31,13 +31,15 @@ Requires **Android 13 or newer**. Built with AI assistance.
 - **Achievements.** RetroAchievements and Steam in one view, with missable and unlocked filters and offline caching. Unlocks replay as an animated timeline, and you can put other players on it to compare.
 - **Checklists.** Collectibles, side quests and boss strategies, color-tagged, reorderable, importable from markdown.
 - **Search that already knows the game.** The game's name is added to your query automatically, so something vague like "third heart piece" lands on the right page the first time instead of the wrong game's wiki. Your last ten searches, your open tabs and your saved pages all stay attached to that game, so picking a run back up is picking up the thread, not retyping it. Multi-tab browser with reader mode and optional ad, tracker and cookie-banner blocking.
-- **AI assistant.** Optional, and off until you enter your own Google Gemini key. Ask about the spot you are stuck on, with a screenshot of the top screen if you want one attached.
+- **AI assistant.** Optional, and off until you enter your own Google Gemini key. Ask about the spot you are stuck on, with a screenshot of the game display if you want one attached.
 - **Library and sync.** Artwork-rich grid and list views, external storage, and sync through Syncthing, DriveSync or any folder-sync app.
 - **Apps.** Install emulators and companion apps directly or through Obtainium, arranged for the second screen.
 
 ### Devices
 
 Works on any Android 13+ phone or tablet. On handhelds it picks up your recent games from ES-DE, Cocoon, RetroArch, RetroAchievements and Steam, with full controller support. On dual-screen handhelds such as the AYN Thor the companion panel lives on the second screen while you play on the first, which is what the app was built around.
+
+On dual-screen devices, Game Twin captures the screen opposite its window. The first shot prompts you to enable **Game Twin screenshots** in Android Accessibility settings. Return to Game Twin and press the screenshot button again after enabling it.
 
 ---
 

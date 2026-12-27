@@ -1,16 +1,13 @@
 package com.twinlore.app.ui.screens.ai
 
-import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
+import android.view.Display
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -79,6 +76,7 @@ import coil.compose.AsyncImage
 import com.twinlore.app.data.ai.AiMessage
 import com.twinlore.app.data.ai.AiRole
 import com.twinlore.app.domain.SavedMap
+import com.twinlore.app.services.ScreenCaptureConsentActivity
 import com.twinlore.app.services.ScreenCaptureService
 import com.twinlore.app.ui.LocalThemePalette
 import com.twinlore.app.ui.screens.browser.BrowserUndoBanner
@@ -258,30 +256,6 @@ fun AiAssistantScreen(
     // Pick from images already saved to this vault (the Image tab), not the file system.
     var showVaultImagePicker by remember { mutableStateOf(false) }
 
-    // Capture the display the APP'S WINDOW is on, resolved fresh at capture time via
-    // the root view's attached display (same approach as the Map/Image tab). On a
-    // dual-screen handheld this is the screen Game Twin is on; reliably detecting and
-    // capturing the *other* (game) screen has never worked, so we don't attempt it here.
-    val resolveDisplayId: () -> Int = {
-        rootView.display?.displayId ?: android.view.Display.DEFAULT_DISPLAY
-    }
-    // MediaProjection — service stays alive so the permission dialog only shows once
-    // per session; subsequent taps send ACTION_CAPTURE to the running service.
-    val screenshotPermission = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            val saveDir = File(context.cacheDir, "screenshots").absolutePath
-            val intent = Intent(context, ScreenCaptureService::class.java).apply {
-                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
-                putExtra(ScreenCaptureService.EXTRA_DATA, result.data)
-                putExtra(ScreenCaptureService.EXTRA_SAVE_DIR, saveDir)
-                putExtra(ScreenCaptureService.EXTRA_DISPLAY_ID, resolveDisplayId())
-                putExtra(ScreenCaptureService.EXTRA_REQUEST_TAG, SCREENSHOT_TAG_AI)
-            }
-            context.startForegroundService(intent)
-        }
-    }
     DisposableEffect(Unit) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -309,18 +283,9 @@ fun AiAssistantScreen(
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
     val onTakeScreenshot: () -> Unit = {
-        if (ScreenCaptureService.isRunning) {
-            val intent = Intent(context, ScreenCaptureService::class.java).apply {
-                action = ScreenCaptureService.ACTION_CAPTURE
-                putExtra(ScreenCaptureService.EXTRA_SAVE_DIR, File(context.cacheDir, "screenshots").absolutePath)
-                putExtra(ScreenCaptureService.EXTRA_DISPLAY_ID, resolveDisplayId())
-                putExtra(ScreenCaptureService.EXTRA_REQUEST_TAG, SCREENSHOT_TAG_AI)
-            }
-            context.startForegroundService(intent)
-        } else {
-            val mpm = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            screenshotPermission.launch(mpm.createScreenCaptureIntent())
-        }
+        ScreenCaptureConsentActivity.capture(
+            context, rootView.display?.displayId ?: Display.DEFAULT_DISPLAY, SCREENSHOT_TAG_AI,
+        )
     }
 
     var showTemplateEditor by remember { mutableStateOf(false) }
