@@ -267,6 +267,7 @@ fun FoldGuidePanelScreen(
             ) {
                 FoldGuideContent(
                     guide = state.guide,
+                    isActive = state.surface == FoldPanelSurface.GUIDE,
                     loading = state.loading,
                     onOpenApp = actions.onOpenApp,
                     // A tap on the page hides the reader's chrome; the bar goes

@@ -1549,6 +1549,11 @@ class FoldGuidePanelPresenterTest {
         data.guide = tab(fileType = "pdf")
         presenter().apply { onPanelOpened() }.also { advanceUntilIdle() }
             .let { assertTrue(it.state.value.guide is FoldGuide.Pdf) }
+
+        inVault()
+        data.guide = tab(fileType = "cbz")
+        presenter().apply { onPanelOpened() }.also { advanceUntilIdle() }
+            .let { assertTrue(it.state.value.guide is FoldGuide.Cbz) }
     }
 
     // Code wheels, HTMLZIP bundles and links are whole screens with their own
