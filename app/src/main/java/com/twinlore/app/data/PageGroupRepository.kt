@@ -180,6 +180,39 @@ class PageGroupRepository(
         groupTabId
     }
 
+    suspend fun retryFolder(groupTabId: String): String? =
+        checkNotNull(savedTabDao.getTabById(groupTabId)).groupFolderName
+
+    /** Fill placeholders in place, including every fragment sharing the recovered page. */
+    suspend fun restorePages(groupTabId: String, folderName: String?, pages: List<NewEntry>) =
+        withContext(Dispatchers.IO) {
+            if (pages.isEmpty()) return@withContext
+            database.withTransaction {
+                val parent = checkNotNull(savedTabDao.getTabById(groupTabId))
+                val byUrl = pages.associateBy { it.savedHref }
+                var activeId = parent.groupActiveEntryId
+                val anchors = mutableListOf<PageGroupEntryAnchorEntity>()
+                for (row in pageGroupEntryDao.getForGroup(groupTabId)) {
+                    if (row.mhtResourceId != null) continue
+                    val page = byUrl[row.savedHref] ?: continue
+                    val resource = page.mhtResourceId ?: continue
+                    if (pageGroupEntryDao.attachMissingResource(row.id, resource) == 0) continue
+                    if (activeId == null) activeId = row.id
+                    anchors += page.anchors.mapIndexed { index, anchor ->
+                        PageGroupEntryAnchorEntity(
+                            id = UUID.randomUUID().toString(), pageGroupEntryId = row.id,
+                            position = index, label = anchor.label, scrollPosition = anchor.scrollPosition
+                        )
+                    }
+                }
+                if (anchors.isNotEmpty()) pageGroupEntryAnchorDao.insertAll(anchors)
+                if (parent.groupFolderName == null || parent.groupActiveEntryId == null) {
+                    savedTabDao.updateTab(parent.copy(groupFolderName = folderName, groupActiveEntryId = activeId))
+                }
+            }
+            rewriteManifestFromRoom(groupTabId)
+        }
+
     /** Renames the group's title and rewrites the manifest. */
     suspend fun renameGroup(groupTabId: String, newTitle: String) = withContext(Dispatchers.IO) {
         val parent = savedTabDao.getTabById(groupTabId) ?: return@withContext

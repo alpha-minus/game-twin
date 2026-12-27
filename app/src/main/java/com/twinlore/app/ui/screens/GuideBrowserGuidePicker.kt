@@ -135,6 +135,22 @@ internal fun GuidePickerContent(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+
+    @Composable
+    fun OriginalPageItem(type: GuideFileType, url: String, dismiss: () -> Unit) {
+        if (type == GuideFileType.LINK || !android.webkit.URLUtil.isNetworkUrl(url)) return
+        DropdownMenuItem(
+            text = { Text("Visit original page") },
+            onClick = {
+                FeedbackManager.play(view, FeedbackEvent.CONFIRM)
+                dismiss()
+                mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
+                mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                updateInteraction()
+            }
+        )
+    }
+
     val pageGroupEntryDao = remember {
         EntryPoints.get(context.applicationContext, PageGroupEntryDaoEntryPoint::class.java).pageGroupEntryDao()
     }
@@ -969,6 +985,7 @@ internal fun GuidePickerContent(
                                     expanded = kebabMenuExpanded,
                                     onDismissRequest = { kebabMenuExpanded = false }
                                 ) {
+                                    OriginalPageItem(fileType, bookmark.url) { kebabMenuExpanded = false }
                                     DropdownMenuItem(
                                         text = { Text("Rename") },
                                         onClick = {
@@ -1181,6 +1198,7 @@ internal fun GuidePickerContent(
                                                                 expanded = gridKebabExpanded,
                                                                 onDismissRequest = { gridKebabExpanded = false }
                                                             ) {
+                                                                OriginalPageItem(fileType, bookmark.url) { gridKebabExpanded = false }
                                                                 DropdownMenuItem(
                                                                     text = { Text("Rename") },
                                                                     onClick = {
