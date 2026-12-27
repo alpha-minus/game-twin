@@ -459,6 +459,11 @@ fun GuideScreen(
     // hidden tabs don't recompose on every controllerAction emission.
     val urlFieldFocusRequester = remember { FocusRequester() }
     val zoomControlsFocusRequester = remember { FocusRequester() }
+    var cbzImportInProgress by remember(vaultId) { mutableStateOf(false) }
+    var importedCbzId by remember(vaultId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(importedCbzId, state.activeWheelGuide.value?.id) {
+        if (importedCbzId != state.activeWheelGuide.value?.id) importedCbzId = null
+    }
     val readingCbz = state.activeWheelGuide.value?.fileType == "cbz"
     val pagedReaderActive = state.activePdfGuide.value != null || readingCbz
     LaunchedEffect(isTabVisible, pagedReaderActive) {
@@ -2475,6 +2480,19 @@ fun GuideScreen(
                 showGuidePicker = state.showGuidePicker,
                 coroutineScope = coroutineScope,
                 updateInteraction = { updateInteraction() },
+                onCbzImportStarted = { cbzImportInProgress = true },
+                onCbzImportFinished = { tab ->
+                    cbzImportInProgress = false
+                    if (tab != null) {
+                        activeGuideLoadJob?.cancel()
+                        importedCbzId = tab.id
+                        state.activeWheelGuide.value = tab
+                        state.activePdfGuide.value = null
+                        state.currentBookmark.value = null
+                        state.showGuidePicker.value = false
+                        updateInteraction()
+                    }
+                },
                 onOpenBookmark = { bookmark ->
                     // pdf doesn't need a WebView; html/txt do. LINK entries point
                     // at external URLs — open them in the Browser tab.
@@ -2643,6 +2661,12 @@ fun GuideScreen(
                             chromeBelow = vaultBottomBarHeight,
                             bottomBarFocusRequester = bottomBarFocusRequester,
                             contentFocusRequester = contentFocusRequester,
+                            onInitialPageResolved = {
+                                if (importedCbzId == wheelGuide.id) {
+                                    importedCbzId = null
+                                    updateInteraction()
+                                }
+                            },
                             onShowGuidePicker = {
                                 state.activeWheelGuide.value = null
                                 state.showGuidePicker.value = true
@@ -3346,6 +3370,16 @@ fun GuideScreen(
                     mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
                     updateInteraction()
                 }
+            )
+        }
+
+        if (isTabVisible && (cbzImportInProgress || importedCbzId != null)) {
+            AlertDialog(
+                onDismissRequest = {},
+                properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+                title = { Text(if (cbzImportInProgress) "Importing CBZ…" else "Opening CBZ…") },
+                text = { CircularProgressIndicator() },
+                confirmButton = {},
             )
         }
 

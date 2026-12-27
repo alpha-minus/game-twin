@@ -124,6 +124,8 @@ internal fun GuidePickerContent(
     coroutineScope: kotlinx.coroutines.CoroutineScope,
     updateInteraction: () -> Unit,
     onOpenBookmark: (SavedTab) -> Unit,
+    onCbzImportStarted: () -> Unit,
+    onCbzImportFinished: (SavedTab?) -> Unit,
     onRename: (SavedTab, String) -> Unit,
     onDelete: (SavedTab) -> Unit,
     onDismiss: () -> Unit,
@@ -191,6 +193,31 @@ internal fun GuidePickerContent(
             if (cursor.moveToFirst()) cursor.getString(0) else null
         } ?: uri.lastPathSegment ?: "guide"
         val mimeType = context.contentResolver.getType(uri) ?: ""
+        if (com.twinlore.app.data.CbzArchive.matches(displayName, mimeType)) {
+            onCbzImportStarted()
+            coroutineScope.launch {
+                val tab = try {
+                    withContext(Dispatchers.IO) {
+                        val temp = java.io.File.createTempFile("guide_", ".cbz", context.cacheDir)
+                        try {
+                            requireNotNull(context.contentResolver.openInputStream(uri)) {
+                                "Cannot open CBZ"
+                            }.use { input -> temp.outputStream().buffered().use { input.copyTo(it) } }
+                            savedTabRepository.createCbzGuide(vaultId, temp, displayName).getOrThrow()
+                        } finally {
+                            temp.delete()
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    toastMessage.value = e.message ?: "Failed to import CBZ"
+                    null
+                }
+                onCbzImportFinished(tab)
+            }
+            return@rememberLauncherForActivityResult
+        }
         val isPdf = displayName.endsWith(".pdf", ignoreCase = true) || mimeType == "application/pdf"
         val isTxt = displayName.endsWith(".txt", ignoreCase = true) || mimeType == "text/plain"
         val isMht = displayName.endsWith(".mht", ignoreCase = true) || displayName.endsWith(".mhtml", ignoreCase = true) || mimeType == "multipart/related" || mimeType == "message/rfc822" || mimeType == "application/x-mimearchive"
@@ -200,19 +227,6 @@ internal fun GuidePickerContent(
         coroutineScope.launch(Dispatchers.IO) {
             try {
                 when {
-                    com.twinlore.app.data.CbzArchive.matches(displayName, mimeType) -> {
-                        val temp = java.io.File.createTempFile("guide_", ".cbz", context.cacheDir)
-                        try {
-                            withContext(Dispatchers.Main) { toastMessage.value = "Importing CBZ…" }
-                            requireNotNull(context.contentResolver.openInputStream(uri)) {
-                                "Cannot open CBZ"
-                            }.use { input -> temp.outputStream().use { input.copyTo(it) } }
-                            val tab = savedTabRepository.createCbzGuide(vaultId, temp, displayName).getOrThrow()
-                            withContext(Dispatchers.Main) { onOpenBookmark(tab) }
-                        } finally {
-                            temp.delete()
-                        }
-                    }
                     isPdf -> {
                         // Stream PDF to temp file to avoid OOM on large files (no size limit — pdf.js renders on-demand from disk)
                         val tempFile = java.io.File(context.cacheDir, "temp_pdf_import_${System.currentTimeMillis()}.pdf")

@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.request.ImageRequest
 import com.twinlore.app.data.CbzArchive
 import com.twinlore.app.data.SavedTabRepository
 import com.twinlore.app.data.library.ResourceResolver
@@ -41,6 +42,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -67,6 +69,7 @@ internal fun CbzViewer(
     bottomBarFocusRequester: FocusRequester? = null,
     onShowGuidePicker: (() -> Unit)? = null,
     onWantsKeyboard: (Boolean) -> Unit = {},
+    onInitialPageResolved: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var book by remember { mutableStateOf<Pair<File, List<String>>?>(null) }
@@ -97,6 +100,11 @@ internal fun CbzViewer(
         } finally {
             copy?.delete()
         }
+    }
+
+    val initialPageResolved by rememberUpdatedState(onInitialPageResolved)
+    LaunchedEffect(openError) {
+        if (openError != null) initialPageResolved()
     }
 
     val count = book?.second?.size ?: 0
@@ -191,6 +199,7 @@ internal fun CbzViewer(
                 onTap = ::tapPage,
                 onSwipe = { if (!chromeVisible) swipePage = reader.page },
                 onPageSettled = { tabs.updatePdfState(guide.id, it, 0f) },
+                onInitialPageResolved = { initialPageResolved() },
             )
         }
         AnimatedVisibility(
@@ -316,14 +325,21 @@ private fun CbzPages(
     onTap: () -> Unit,
     onSwipe: () -> Unit,
     onPageSettled: suspend (Int) -> Unit,
+    onInitialPageResolved: () -> Unit,
 ) {
     val pager = rememberPagerState(initialPage = reader.page - 1) { entries.size }
     val zoomStates = remember { mutableStateMapOf<Int, ZoomableState>() }
     val swipe by rememberUpdatedState(onSwipe)
     val persist by rememberUpdatedState(onPageSettled)
 
-    LaunchedEffect(reader.page) {
-        val target = reader.page - 1
+    val initialPage = remember { reader.page - 1 }
+    val target = reader.preview - 1
+    val scrubbing = reader.seeking != null
+    LaunchedEffect(target, scrubbing) {
+        if (scrubbing) {
+            pager.scrollToPage(target)
+            return@LaunchedEffect
+        }
         if (target != pager.settledPage) {
             if (kotlin.math.abs(target - pager.currentPage) == 1) pager.animateScrollToPage(target)
             else pager.scrollToPage(target)
@@ -335,15 +351,15 @@ private fun CbzPages(
     LaunchedEffect(pager) {
         var previous = pager.settledPage
         snapshotFlow { pager.settledPage }.drop(1).collect { settled ->
-            if (reader.page == previous + 1) {
+            if (reader.seeking == null && reader.page == previous + 1) {
                 reader.navigate(settled + 1)
                 swipe()
             }
             previous = settled
         }
     }
-    LaunchedEffect(pager.settledPage) {
-        persist(pager.settledPage + 1)
+    LaunchedEffect(reader.page, pager.settledPage, scrubbing) {
+        if (!scrubbing && pager.settledPage == reader.page - 1) persist(reader.page)
     }
 
     HorizontalPager(
@@ -358,7 +374,10 @@ private fun CbzPages(
             zoomStates[index] = zoom
             onDispose { zoomStates.remove(index) }
         }
-        CbzPage(archive, entries[index], index + 1, zoom, onTap)
+        CbzPage(
+            archive, entries[index], index + 1, zoom, onTap,
+            onResolved = if (index == initialPage) onInitialPageResolved else null,
+        )
     }
 }
 
@@ -369,6 +388,7 @@ private fun CbzPage(
     page: Int,
     zoom: ZoomableState,
     onTap: () -> Unit,
+    onResolved: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     var image by remember { mutableStateOf<File?>(null) }
@@ -379,7 +399,7 @@ private fun CbzPage(
             image = withContext(Dispatchers.IO) {
                 val file = File.createTempFile("page_", "." + entry.substringAfterLast('.'), context.cacheDir)
                 temp = file
-                CbzArchive.extractPage(archive, entry, file)
+                CbzArchive.extractPage(archive, entry, file) { ensureActive() }
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(file.path, bounds)
                 require(bounds.outWidth > 0 && bounds.outHeight > 0)
@@ -394,16 +414,32 @@ private fun CbzPage(
             temp?.delete()
         }
     }
+    val imageState = rememberZoomableImageState(zoom)
+    val resolved by rememberUpdatedState(onResolved)
+    var reported by remember { mutableStateOf(false) }
+    LaunchedEffect(failed, imageState.isImageDisplayed) {
+        if (!reported && (failed || imageState.isImageDisplayed)) {
+            reported = true
+            resolved?.invoke()
+        }
+    }
+    val request = remember(context, image) {
+        image?.let {
+            ImageRequest.Builder(context).data(it)
+                .listener(onError = { _, _ -> failed = true })
+                .build()
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         when {
             failed -> CbzPlaceholder("Cannot read page $page", onTap)
             image == null -> CbzPlaceholder(null, onTap)
             else -> ZoomableAsyncImage(
-                model = image,
+                model = request,
                 contentDescription = "Page $page",
                 modifier = Modifier.fillMaxSize(),
                 onClick = { onTap() },
-                state = rememberZoomableImageState(zoom),
+                state = imageState,
             )
         }
     }

@@ -32,7 +32,7 @@ internal object CbzArchive {
             }.toList().also { require(it.isNotEmpty()) { "No supported images in CBZ" } }
     }
 
-    fun extractPage(file: File, name: String, output: File) {
+    fun extractPage(file: File, name: String, output: File, checkCancelled: () -> Unit = {}) {
         ZipFile(file).use { zip ->
             val entry = requireNotNull(zip.getEntry(name)) { "Page missing" }
             require(entry.size in 1..MAX_PAGE_BYTES) { "Empty or oversized CBZ page" }
@@ -41,6 +41,7 @@ internal object CbzArchive {
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                     var total = 0L
                     while (true) {
+                        checkCancelled()
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
