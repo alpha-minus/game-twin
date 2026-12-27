@@ -6,7 +6,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.*
@@ -22,6 +24,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalConfiguration
@@ -40,6 +47,8 @@ import com.twinlore.app.ui.navigation.NavigableIconButton
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -122,13 +131,25 @@ internal fun CbzViewer(
     var bookmarkError by remember { mutableStateOf<String?>(null) }
 
     fun tapPage() {
-        if (panel != null) {
-            reader.showPanel(null)
-        } else changeChrome(!chromeVisible)
+        reader.showPanel(null)
+        changeChrome(!chromeVisible)
+    }
+
+    fun updateBookmark(update: suspend () -> Boolean) {
+        if (saving) return
+        bookmarkError = null
+        saving = true
+        scope.launch {
+            try {
+                if (!update()) bookmarkError = "Could not update bookmark"
+            } finally {
+                saving = false
+            }
+        }
     }
 
     if (onShowGuidePicker != null) {
-        BackHandler(enabled = isActive && panel != null) { tapPage() }
+        BackHandler(enabled = isActive && panel != null) { reader.showPanel(null) }
     }
     LaunchedEffect(isActive, reader, controllerActions) {
         if (!isActive || count == 0) return@LaunchedEffect
@@ -187,20 +208,30 @@ internal fun CbzViewer(
     }
 
     Box(modifier.fillMaxSize()) {
-        val current = book
-        if (current == null) {
-            CbzPlaceholder(openError, ::tapPage)
-        } else key(current) {
-            CbzPages(
-                archive = current.first,
-                entries = current.second,
-                reader = reader,
-                isActive = isActive,
-                onTap = ::tapPage,
-                onSwipe = { if (!chromeVisible) swipePage = reader.page },
-                onPageSettled = { tabs.updatePdfState(guide.id, it, 0f) },
-                onInitialPageResolved = { initialPageResolved() },
-            )
+        Box(
+            Modifier.fillMaxSize()
+                .cbzPageTaps(enabled = isActive, onTap = ::tapPage)
+                .semantics {
+                    onClick(label = if (chromeVisible) "Hide reader controls" else "Show reader controls") {
+                        if (isActive) tapPage()
+                        isActive
+                    }
+                }
+        ) {
+            val current = book
+            if (current == null) {
+                CbzPlaceholder(openError)
+            } else key(current) {
+                CbzPages(
+                    archive = current.first,
+                    entries = current.second,
+                    reader = reader,
+                    isActive = isActive,
+                    onSwipe = { if (!chromeVisible) swipePage = reader.page },
+                    onPageSettled = { tabs.updatePdfState(guide.id, it, 0f) },
+                    onInitialPageResolved = { initialPageResolved() },
+                )
+            }
         }
         AnimatedVisibility(
             visible = swipePage != null && !chromeVisible,
@@ -208,9 +239,12 @@ internal fun CbzViewer(
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
         ) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface) {
-                Text("$page / $count", Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            }
+            Text(
+                "$page / $count",
+                modifier = Modifier.background(MaterialTheme.colorScheme.inverseSurface, CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                color = MaterialTheme.colorScheme.inverseOnSurface,
+            )
         }
         AnimatedVisibility(
             visible = chromeVisible,
@@ -271,18 +305,13 @@ internal fun CbzViewer(
                                 iconSize = iconSize,
                                 contentPadding = iconPadding,
                                 onClick = {
-                                    saving = true
-                                    scope.launch {
-                                        try {
-                                            val result = if (saved == null) {
-                                                tabs.addPdfPageBookmark(guide.vaultId, guide.id, "Page $page", page)
-                                            } else {
-                                                tabs.deletePdfPageBookmark(guide.vaultId, guide.id, saved.id)
-                                            }
-                                            if (result.isFailure()) bookmarkError = "Could not update bookmark"
-                                        } finally {
-                                            saving = false
+                                    updateBookmark {
+                                        val result = if (saved == null) {
+                                            tabs.addPdfPageBookmark(guide.vaultId, guide.id, "Page $page", page)
+                                        } else {
+                                            tabs.deletePdfPageBookmark(guide.vaultId, guide.id, saved.id)
                                         }
+                                        !result.isFailure()
                                     }
                                 },
                             )
@@ -308,6 +337,12 @@ internal fun CbzViewer(
                         reader = reader,
                         bookmarks = bookmarks.orEmpty(),
                         error = bookmarkError,
+                        canDeleteBookmark = !saving,
+                        onDeleteBookmark = { bookmark ->
+                            updateBookmark {
+                                !tabs.deletePdfPageBookmark(guide.vaultId, guide.id, bookmark.id).isFailure()
+                            }
+                        },
                     )
                 }
             }
@@ -322,7 +357,6 @@ private fun CbzPages(
     entries: List<String>,
     reader: CbzReaderState,
     isActive: Boolean,
-    onTap: () -> Unit,
     onSwipe: () -> Unit,
     onPageSettled: suspend (Int) -> Unit,
     onInitialPageResolved: () -> Unit,
@@ -375,7 +409,7 @@ private fun CbzPages(
             onDispose { zoomStates.remove(index) }
         }
         CbzPage(
-            archive, entries[index], index + 1, zoom, onTap,
+            archive, entries[index], index + 1, zoom,
             onResolved = if (index == initialPage) onInitialPageResolved else null,
         )
     }
@@ -387,7 +421,6 @@ private fun CbzPage(
     entry: String,
     page: Int,
     zoom: ZoomableState,
-    onTap: () -> Unit,
     onResolved: (() -> Unit)?,
 ) {
     val context = LocalContext.current
@@ -432,13 +465,12 @@ private fun CbzPage(
     }
     Box(Modifier.fillMaxSize()) {
         when {
-            failed -> CbzPlaceholder("Cannot read page $page", onTap)
-            image == null -> CbzPlaceholder(null, onTap)
+            failed -> CbzPlaceholder("Cannot read page $page")
+            image == null -> CbzPlaceholder(null)
             else -> ZoomableAsyncImage(
                 model = request,
                 contentDescription = "Page $page",
                 modifier = Modifier.fillMaxSize(),
-                onClick = { onTap() },
                 state = imageState,
             )
         }
@@ -446,8 +478,51 @@ private fun CbzPage(
 }
 
 @Composable
-private fun CbzPlaceholder(error: String?, onTap: () -> Unit) {
-    Box(Modifier.fillMaxSize().clickable(onClick = onTap), contentAlignment = Alignment.Center) {
+private fun CbzPlaceholder(error: String?) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (error == null) CircularProgressIndicator() else Text(error, Modifier.padding(16.dp))
+    }
+}
+
+// Observe taps on the whole page, including its margins and loading state.
+// The image and pager still own double-tap zoom, pinch, pan and swipes.
+@Composable
+private fun Modifier.cbzPageTaps(enabled: Boolean, onTap: () -> Unit): Modifier {
+    val tap by rememberUpdatedState(onTap)
+    return pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        val slop = viewConfiguration.touchSlop
+        val doubleTapTimeout = viewConfiguration.doubleTapTimeoutMillis
+        val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+        coroutineScope {
+            var pendingTap: Job? = null
+            var lastUpTime = 0L
+            var lastUpPosition = Offset.Zero
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val isSecondTap = pendingTap?.isActive == true &&
+                    down.uptimeMillis - lastUpTime < doubleTapTimeout &&
+                    (down.position - lastUpPosition).getDistance() <= slop
+                if (isSecondTap) pendingTap?.cancel()
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+                    if (change.id != down.id ||
+                        (change.position - down.position).getDistance() > slop ||
+                        change.uptimeMillis - down.uptimeMillis >= longPressTimeout
+                    ) break
+                    if (!change.pressed) {
+                        if (!isSecondTap) {
+                            lastUpTime = change.uptimeMillis
+                            lastUpPosition = change.position
+                            pendingTap = launch {
+                                delay(doubleTapTimeout)
+                                tap()
+                            }
+                        }
+                        break
+                    }
+                }
+            }
+        }
     }
 }

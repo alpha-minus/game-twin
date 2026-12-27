@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import com.twinlore.app.domain.PdfPageBookmark
 
 // All controls use printed (one-based) page numbers. Only the reader indexes the ZIP.
@@ -27,6 +28,8 @@ internal fun CbzPageControls(
     reader: CbzReaderState,
     bookmarks: List<PdfPageBookmark>,
     error: String?,
+    canDeleteBookmark: Boolean,
+    onDeleteBookmark: (PdfPageBookmark) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val page = reader.page
@@ -81,12 +84,20 @@ internal fun CbzPageControls(
                     } else {
                         LazyColumn(Modifier.heightIn(max = 224.dp)) {
                             items(pages, key = { it.id }) { item ->
-                                TextButton(
-                                    onClick = { reader.navigate(item.pageNumber) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(item.name, Modifier.weight(1f))
-                                    if (item.pageNumber == page) Icon(Icons.Default.Check, "Current page")
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(
+                                        onClick = { reader.navigate(item.pageNumber) },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(item.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        if (item.pageNumber == page) Icon(Icons.Default.Check, "Current page")
+                                    }
+                                    IconButton(
+                                        onClick = { onDeleteBookmark(item) },
+                                        enabled = canDeleteBookmark,
+                                    ) {
+                                        Icon(Icons.Default.DeleteOutline, "Delete bookmark ${item.name}")
+                                    }
                                 }
                             }
                         }
