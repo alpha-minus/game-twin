@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
@@ -135,14 +136,17 @@ fun FoldGuideBottomBar(
     ) {
     // The bar no longer scrolls, so it has to fit. Entries are their full
     // width where there is room and shrink together where there is not,
-    // down to the platform's touch floor; a way out that sits off the end of
+    // even on narrow panels with Swap. A way out that sits off the end of
     // a scrolling bar is what the scroll was removed to prevent.
     // The surfaces, Settings among them, plus Swap where there is another
     // screen. Return used to be counted here; it lives in the top bar now.
     val entryCount = 1 + FoldPanelSurface.entries.size + (if (swapAvailable) 1 else 0)
     val dividerRoom = if (swapAvailable) DIVIDER_WIDTH else 0.dp
-    val room = (maxWidth - ROW_PADDING - dividerRoom) / entryCount
-    val entryWidth = if (room >= ENTRY_WIDTH) ENTRY_WIDTH else maxOf(room, MIN_ENTRY_WIDTH)
+    // Reserve the handle's 48dp on both sides when the entries still fit.
+    // The outer box already contributes 12dp per side.
+    val available = maxWidth - ROW_PADDING - dividerRoom
+    val handleRoom = (available - 48.dp * entryCount).coerceIn(0.dp, 72.dp)
+    val entryWidth = ((available - handleRoom) / entryCount).coerceIn(0.dp, ENTRY_WIDTH)
     val density = LocalDensity.current
     Row(
         modifier = Modifier
@@ -221,6 +225,7 @@ private fun FoldPanelSurface.icon(): ImageVector = when (this) {
     FoldPanelSurface.GUIDE -> Icons.Default.MenuBook
     FoldPanelSurface.IMAGE -> Icons.Default.Image
     FoldPanelSurface.AWARDS -> Icons.Default.EmojiEvents
+    FoldPanelSurface.CHECKLIST -> Icons.Default.Checklist
     FoldPanelSurface.SETTINGS -> Icons.Default.Settings
 }
 
@@ -281,7 +286,13 @@ private fun BarEntry(
             )
         }
         if (label != null) {
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = labelColor)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = labelColor,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -321,9 +332,6 @@ private val ENTRY_WIDTH = 64.dp
  * pill's bottom edge, which the app's bar pads separately.
  */
 private val ENTRY_VERTICAL_PADDING = 4.dp
-
-/** The platform's minimum touch target: the floor an entry may shrink to. */
-private val MIN_ENTRY_WIDTH = 44.dp
 
 /** The row's own horizontal padding, both sides. */
 private val ROW_PADDING = 8.dp

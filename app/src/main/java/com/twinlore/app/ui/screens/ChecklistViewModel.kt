@@ -240,7 +240,16 @@ class ChecklistViewModel @Inject constructor(
             // Tab starts with zero sections — the empty-state card will
             // prompt the user to name their first section instead of being
             // pre-polluted with a generic "General" bucket.
-            _activeTabId.value = tab.id
+            selectTab(tab.id)
+        }
+    }
+
+    // Both repository operations read and update the entire row. Serialize
+    // them when a single editor saves a new name and color together.
+    fun editTab(tabId: String, name: String, colorIndex: Int) {
+        viewModelScope.launch {
+            repo.renameTab(tabId, name)
+            repo.setTabColor(tabId, colorIndex)
         }
     }
 
@@ -263,11 +272,12 @@ class ChecklistViewModel @Inject constructor(
         viewModelScope.launch { repo.reorderTabs(vid, orderedIds) }
     }
 
-    fun createSection(name: String) {
+    fun createSection(name: String, onCreated: ((String) -> Unit)? = null) {
         val vid = vaultIdFlow.value ?: return
         viewModelScope.launch {
             val tabId = ensureActiveTabId() ?: return@launch
-            repo.createSection(vid, tabId, name, expanded = true)
+            val created = repo.createSection(vid, tabId, name, expanded = true)
+            onCreated?.invoke(created.id)
         }
     }
 
@@ -297,10 +307,13 @@ class ChecklistViewModel @Inject constructor(
         viewModelScope.launch { repo.reorderSections(tabId, orderedIds) }
     }
 
-    fun addItem(sectionId: String, title: String) {
+    fun addItem(sectionId: String, title: String, onCreated: ((String) -> Unit)? = null) {
         val vid = vaultIdFlow.value ?: return
         if (title.isBlank()) return
-        viewModelScope.launch { repo.createItemInSection(vid, sectionId, title.trim()) }
+        viewModelScope.launch {
+            val created = repo.createItemInSection(vid, sectionId, title.trim())
+            onCreated?.invoke(created.id)
+        }
     }
 
     fun toggleItem(itemId: String) { viewModelScope.launch { repo.toggleItemCompletion(itemId) } }
