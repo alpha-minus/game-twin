@@ -46,6 +46,7 @@ import com.twinlore.app.ui.screens.SettingsViewModel
 @Composable
 internal fun BulkSaveProgressBanner(
     coordinator: com.twinlore.app.data.library.PageGroupSaveCoordinator,
+    onRetry: () -> Unit,
     onOpenVault: () -> Unit,
     onComplete: () -> Unit,
     // Vault box art + id for the blurred mask shown while the set downloads.
@@ -152,7 +153,7 @@ internal fun BulkSaveProgressBanner(
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
                     when (val s = state) {
                         is BulkSaveState.Done ->
-                            DoneRow(s, focusColor, secondaryTextColor, onOpenVault, onComplete)
+                            DoneRow(s, focusColor, secondaryTextColor, onRetry, onOpenVault, onComplete)
                         is BulkSaveState.Cancelled ->
                             CancelledRow(s, focusColor, secondaryTextColor, onComplete)
                         else -> Unit
@@ -226,30 +227,33 @@ private fun ActiveBelowRing(
 private fun DoneRow(
     state: com.twinlore.app.ui.screens.browser.BulkSaveState.Done,
     focusColor: Color, secondaryTextColor: Color,
+    onRetry: () -> Unit,
     onOpenVault: () -> Unit, onComplete: () -> Unit
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                "Done: ${state.saved} saved",
-                style = MaterialTheme.typography.bodyLarge,
-                color = focusColor,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                "${state.failed.size} failed",
-                color = secondaryTextColor,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-        }
-        OutlinedButton(onClick = onOpenVault,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = focusColor)) {
-            Text("Open")
-        }
-        TextButton(onClick = onComplete,
-            colors = ButtonDefaults.textButtonColors(contentColor = secondaryTextColor)) {
-            Text("Done")
+    Column {
+        Text(
+            "${state.saved} saved · ${state.failed.size} failed",
+            style = MaterialTheme.typography.bodyLarge,
+            color = focusColor
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (state.failed.isNotEmpty()) {
+                TextButton(onClick = onRetry, colors = ButtonDefaults.textButtonColors(contentColor = focusColor)) {
+                    Text("Retry")
+                }
+            }
+            OutlinedButton(onClick = onOpenVault,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = focusColor)) {
+                Text("Open")
+            }
+            TextButton(onClick = onComplete,
+                colors = ButtonDefaults.textButtonColors(contentColor = secondaryTextColor)) {
+                Text("Done")
+            }
         }
     }
 }
