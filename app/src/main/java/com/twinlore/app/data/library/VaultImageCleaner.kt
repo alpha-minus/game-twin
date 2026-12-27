@@ -71,19 +71,16 @@ class VaultImageCleaner @Inject constructor(
             savedTabDao.getTabsForVaultSync(vaultId).mapNotNullTo(this) { it.resourceId }
             vault?.artworkResourceId?.let(::add)
         }
-        val removed = mutableSetOf<String>()
         for (id in resourceIds) {
             if (id in inUse) continue
             runCatching {
-                resolver.resolve(id)?.let { libraryFolderManager.deleteFileUnderHome(it) }
+                if (vault?.mapResourceId == id) vaultDao.updateMapResourceId(vaultId, null)
+                if (resourceFileDao.isReferenced(id)) return@runCatching
+                resourceFileDao.getById(id)?.let { libraryFolderManager.removeOwned(listOf(it), resourceFileDao) }
                 resolver.invalidate(id)
                 resourceFileDao.deleteById(id)
                 mapThumbnailCache.invalidate(id)
-                removed += id
             }.onFailure { Log.w(TAG, "Could not remove image file $id", it) }
-        }
-        if (vault?.mapResourceId?.let { it in removed } == true) {
-            vaultDao.updateMapResourceId(vaultId, null)
         }
     }
 

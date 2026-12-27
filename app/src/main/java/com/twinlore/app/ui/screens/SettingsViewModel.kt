@@ -1126,22 +1126,34 @@ class SettingsViewModel @Inject constructor(
     }
 
     /** Persist a SAF tree URI as the storage folder and take persistable permission. */
+    suspend fun defaultHome() = homeFolderSetupCoordinator.defaultHome()
+
+    suspend fun customHome(parent: Uri) = homeFolderSetupCoordinator.customHome(parent)
+
+    suspend fun useDefaultHome(): Boolean {
+        if (settingsRepository.homeFolderUri.first() != null || countMigratableFiles() != 0) return false
+        val home = homeFolderSetupCoordinator.defaultHome()
+        if (findLibrarySnapshot(home) != 0) return false
+        switchStorageWithoutMigration(home)
+        return true
+    }
+
     suspend fun pickHomeFolder(uri: Uri) = homeFolderSetupCoordinator.useSafTree(uri)
 
     /** Number of resource_files rows that would be migrated (homeRelativePath set). */
     suspend fun countMigratableFiles(): Int = storageFolderMigrationCoordinator.countMigratableFiles()
 
-    /**
-     * Copy every storage-rooted file from [oldTreeUri] to [newTreeUri], updating
-     * `resource_files` rows to point at their new location, and persist [newTreeUri]
-     * as the active storage folder. The caller must have already taken persistable
-     * permission for [newTreeUri] (the SAF picker callback does this).
-     */
+    fun isDefaultHome(uri: Uri) = libraryFolderManager.isDefaultHome(uri)
+
+    /** Caller holds the destination grant. Keep paths stable across the switch. */
     suspend fun migrateStorageFolder(
         oldTreeUri: Uri,
         newTreeUri: Uri,
         progress: (com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress) -> Unit
-    ): Int = storageFolderMigrationCoordinator.migrate(oldTreeUri, newTreeUri, progress)
+    ): Int = libraryAutoSaveObserver.exclusive {
+        storageFolderMigrationCoordinator.migrate(oldTreeUri, newTreeUri,
+            persist = { libraryAutoSaveObserver.saveLocked(newTreeUri) }, progress = progress)
+    }
 
     /**
      * Switch the active storage folder to [newTreeUri] without copying any files.
@@ -1157,10 +1169,13 @@ class SettingsViewModel @Inject constructor(
      * snapshot from the library folder so the storage folder reflects the
      * cleared state immediately. Other devices' snapshots in the same folder
      * are not ours to touch. Per-vault file folders are NOT touched — call
-     * [deleteAllFilesInStorageFolder] separately if the user also asked to
+     * [deleteResetDownloads] separately if the user also asked to
      * delete the on-disk content.
      */
+    private var resetCandidates = emptyList<com.twinlore.app.data.local.ResourceFileEntity>()
+
     suspend fun resetLibraryMetadata() {
+        resetCandidates = vaultRepository.storageResources()
         vaultRepository.deleteAllVaults()
         runCatching {
             val deviceId = settingsRepository.getOrCreateDeviceId()
@@ -1169,15 +1184,10 @@ class SettingsViewModel @Inject constructor(
         com.twinlore.app.ui.utils.ImagePathUtils.invalidateAllCache()
     }
 
-    /**
-     * Delete every immediate child of the current storage folder (file://
-     * tree or content:// SAF tree). The folder itself is preserved so the
-     * persistable SAF permission survives. Returns the number of children
-     * deleted. Returns 0 silently if no storage folder is configured.
-     */
-    suspend fun deleteAllFilesInStorageFolder(): Int {
-        val uri = settingsRepository.homeFolderUri.first()?.let(Uri::parse) ?: return 0
-        return libraryFolderManager.deleteAllChildrenIn(uri)
+    suspend fun deleteResetDownloads(): Int {
+        val candidates = resetCandidates
+        resetCandidates = emptyList()
+        return vaultRepository.removeResetFiles(candidates)
     }
 
     /**

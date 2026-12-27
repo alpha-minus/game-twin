@@ -114,11 +114,11 @@ class LibraryFileStoreTest {
     }
 
     @Test
-    fun save_promotes_bare_to_per_device_when_it_was_ours() = runTest {
+    fun save_preserves_unverified_bare_backup_with_matching_device_id() = runTest {
         writeFakeBare(deviceUuid)
         val source = tempFolder.newFile("db.db").apply { writeBytes(ByteArray(16) { 0x77 }) }
         store.save(source, deviceUuid)
-        assertFalse("bare file moved away", File(home, "library.gametwin").exists())
+        assertTrue("original backup preserved", File(home, "library.gametwin").exists())
         val target = File(home, expectedName)
         assertTrue(target.isFile)
         assertEquals("contents are the latest save, not the renamed bare", 16L, target.length())
@@ -127,10 +127,10 @@ class LibraryFileStoreTest {
     @Test
     fun save_does_not_promote_bare_when_per_device_already_exists() = runTest {
         writeFakeBare(deviceUuid)
-        File(home, expectedName).writeBytes(ByteArray(8) { 0xAA.toByte() })
+        store.save(tempFolder.newFile("old.db").apply { writeBytes(ByteArray(8)) }, deviceUuid)
         val source = tempFolder.newFile("db.db").apply { writeBytes(ByteArray(16) { 0x77 }) }
         store.save(source, deviceUuid)
-        assertFalse("bare deleted as redundant", File(home, "library.gametwin").exists())
+        assertTrue("matching metadata does not authorize deletion", File(home, "library.gametwin").exists())
         assertEquals("per-device overwritten by save", 16L, File(home, expectedName).length())
     }
 
@@ -154,7 +154,7 @@ class LibraryFileStoreTest {
 
     @Test
     fun deleteIfPresent_targets_per_device_file_only() = runTest {
-        File(home, expectedName).writeBytes(ByteArray(8))
+        store.save(tempFolder.newFile("db.db").apply { writeBytes(ByteArray(8)) }, deviceUuid)
         File(home, "library.bbbbbbbb.gametwin").writeBytes(ByteArray(8))
         File(home, "library.gametwin").writeBytes(ByteArray(8))
 

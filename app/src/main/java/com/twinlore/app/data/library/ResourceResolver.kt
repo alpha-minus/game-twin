@@ -164,7 +164,7 @@ class ResourceResolver(
         val rel = row.homeRelativePath ?: return null
         if (!isPlainRelativePath(rel)) return null
         val file = File(root, rel)
-        if (!file.exists()) return null
+        if (!file.isFile || !file.canRead()) return null
         maybeTouchLastSeen(row.id)
         return Uri.fromFile(file)
     }
@@ -330,9 +330,9 @@ class ResourceResolver(
         row.homeRelativePath?.takeIf(::isPlainRelativePath)?.let { rel ->
             val home = folder.homeFolderUri() ?: return@let
             return when (home.scheme) {
-                "file" -> Uri.parse("$home/$rel")
+                "file" -> home.path?.let { Uri.fromFile(java.io.File(it, rel)) }
                 "content" -> {
-                    val root = DocumentFile.fromTreeUri(context, home) ?: return@let null
+                    val root = exactTree(context, home) ?: return@let null
                     val segments = rel.split('/').filter { it.isNotEmpty() }
                     // No row carries an empty relative path, and one that did would
                     // otherwise resolve to the home directory itself, i.e. a folder
@@ -346,7 +346,7 @@ class ResourceResolver(
             }
         }
         row.absolutePath?.let {
-            return Uri.parse(if (it.startsWith("content://")) it else "file://$it")
+            return if (it.startsWith("content://") || it.startsWith("file://")) Uri.parse(it) else Uri.fromFile(File(it))
         }
         return null
     }

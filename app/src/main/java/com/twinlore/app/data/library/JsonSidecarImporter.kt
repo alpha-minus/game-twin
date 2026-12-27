@@ -39,7 +39,6 @@ class JsonSidecarImporter @Inject constructor(
         if (rows.isNotEmpty()) {
             mapMarkerDao.insertAll(rows)
         }
-        file.delete()
         rows.size
     }
 
@@ -59,7 +58,6 @@ class JsonSidecarImporter @Inject constructor(
             )
         }
         if (rows.isNotEmpty()) pageBookmarkDao.insertAll(rows)
-        file.delete()
         rows.size
     }
 

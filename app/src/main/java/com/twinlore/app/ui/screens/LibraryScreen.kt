@@ -1401,6 +1401,12 @@ fun LibraryScreen(
             return@rememberLauncherForActivityResult
         }
         homeFolderPickScope.launch {
+                val uri = try {
+                    settingsViewModel.customHome(uri)
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(context, "Cannot open GameTwin folder. Choose another location.", android.widget.Toast.LENGTH_LONG).show()
+                    return@launch
+                }
             // If the picked folder already has a library snapshot (bare or per-device),
             // surface the load-instead-of-overwrite dialog. Otherwise proceed with the
             // original pending action (Add Game / Refresh) as before.
@@ -1417,7 +1423,7 @@ fun LibraryScreen(
                 val oldUri = settingsViewModel.homeFolderUri.first()?.let(Uri::parse)
                 val migratable = if (oldUri != null) settingsViewModel.countMigratableFiles() else 0
                 val movesFiles = oldUri != null && migratable > 0
-                if (oldUri != null && movesFiles) {
+                if (oldUri != null) {
                     libScreenStorageMigrating = true
                     libScreenStorageMigrationProgress = null
                     try {
@@ -1431,13 +1437,15 @@ fun LibraryScreen(
                             "Migration failed: ${e.message ?: "unknown error"}",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
+                        pendingActionAfterFolderPick = null
+                        return@launch
                     } finally {
                         libScreenStorageMigrating = false
                     }
                 } else {
                     settingsViewModel.switchStorageWithoutMigration(uri)
                 }
-                runCatching { settingsViewModel.exportLibraryNow() }
+                if (oldUri == null) settingsViewModel.exportLibraryNow()
                 // Confirm the folder before going on. When files were moved in, the
                 // dialog restarts the app so the UI re-reads them from the new folder,
                 // matching the load-existing-library path (the pending action is
@@ -2633,6 +2641,18 @@ fun LibraryScreen(
 
         if (showHomeFolderRequiredDialog) {
             HomeFolderRequiredDialog(
+                onDefault = {
+                    homeFolderPickScope.launch {
+                        if (runCatching { settingsViewModel.useDefaultHome() }.getOrDefault(false)) {
+                            showHomeFolderRequiredDialog = false
+                            mainViewModel.consumeHomeFolderSetupRequest()
+                            storageFolderSet = StorageFolderSet(false, pendingActionAfterFolderPick)
+                            pendingActionAfterFolderPick = null
+                        } else {
+                            android.widget.Toast.makeText(context, "Reconnect your library or choose a custom folder.", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
                 onPickFolder = {
                     showHomeFolderRequiredDialog = false
                     mainViewModel.consumeHomeFolderSetupRequest()
@@ -2756,7 +2776,7 @@ fun LibraryScreen(
                 onDismissRequest = { /* non-dismissable */ },
                 title = {
                     Text(
-                        text = "Moving files…",
+                        text = "Copying files…",
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 },
@@ -2780,7 +2800,7 @@ fun LibraryScreen(
                         }
                         is com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress.Failed -> {
                             Text(
-                                text = "A file failed to copy: ${p.cause.message ?: "unknown error"}. Continuing…",
+                                text = "A file failed to copy: ${p.cause.message ?: "unknown error"}. Originals kept.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -2805,8 +2825,8 @@ fun LibraryScreen(
             if (p is com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress.Done) {
                 val msg = when {
                     p.failed == 0 && p.migrated == 0 -> "Library folder switched."
-                    p.failed == 0 -> "Moved ${p.migrated} file(s) to the new library folder."
-                    else -> "Moved ${p.migrated} file(s); ${p.failed} failed."
+                    p.failed == 0 -> "Verified ${p.migrated} file(s) in the new library folder."
+                    else -> "Could not verify ${p.failed} file(s)."
                 }
                 android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
                 libScreenStorageMigrationProgress = null
@@ -5832,8 +5852,12 @@ private fun LauncherModeContent(
     ) { uri ->
         if (uri != null) {
             launcherHomeFolderPickScope.launch {
-                settingsViewModel.pickHomeFolder(uri)
-                showCreateVaultDialog = true
+                try {
+                    settingsViewModel.pickHomeFolder(uri)
+                    showCreateVaultDialog = true
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(context, "Cannot open GameTwin folder.", android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -6861,6 +6885,16 @@ private fun LauncherModeContent(
     // Home folder required dialog (launcher mode)
     if (showLauncherHomeFolderDialog) {
         HomeFolderRequiredDialog(
+            onDefault = {
+                    launcherHomeFolderPickScope.launch {
+                        if (runCatching { settingsViewModel.useDefaultHome() }.getOrDefault(false)) {
+                            showLauncherHomeFolderDialog = false
+                            showCreateVaultDialog = true
+                        } else {
+                            android.widget.Toast.makeText(context, "Reconnect your library or choose a custom folder.", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
             onPickFolder = {
                 showLauncherHomeFolderDialog = false
                 launcherHomeFolderPickerLauncher.launch(null)
@@ -7384,6 +7418,7 @@ private fun SearchVaultModal(
 
 @Composable
 private fun HomeFolderRequiredDialog(
+    onDefault: () -> Unit,
     onPickFolder: () -> Unit,
     onCancel: () -> Unit,
     focusColor: Color
@@ -7418,7 +7453,7 @@ private fun HomeFolderRequiredDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Storage Folder Required",
+                    text = "Where should Game Twin save files?",
                     style = MaterialTheme.typography.headlineSmall,
                     color = textColor,
                     modifier = Modifier
@@ -7427,7 +7462,7 @@ private fun HomeFolderRequiredDialog(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Game Twin needs a storage folder for your library data (artwork, downloads, backups).",
+                    text = "App storage is removed on uninstall. For backups or sync, choose a parent folder for GameTwin or open an existing library. ROMs are not needed.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = textColor.copy(alpha = 0.87f),
                     modifier = Modifier
@@ -7436,15 +7471,16 @@ private fun HomeFolderRequiredDialog(
                     textAlign = TextAlign.Center
                 )
                 Button(
-                    onClick = onPickFolder,
+                    onClick = onDefault,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = focusColor)
                 ) {
                     Text(
-                        text = "Pick a folder",
+                        text = "Use app storage",
                         color = focusColor.getContrastingTextColor()
                     )
                 }
+                TextButton(onClick = onPickFolder) { Text("Choose custom folder", color = textColor) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End

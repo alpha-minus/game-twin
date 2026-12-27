@@ -130,10 +130,8 @@ class MigrationCoordinator(
                 allRelocated = false
             }
 
-            // Per-vault cleanup: drop legacy directories if everything moved cleanly.
-            if (allRelocated) {
-                legacyVaultDirs.forEach { it.deleteRecursively() }
-            }
+            // Preserve legacy originals even after every copy succeeds.
+            if (!allRelocated) android.util.Log.w("Migration", "Some resources were not copied")
         }
         // Persist the populated library to the new home folder immediately,
         // so `library.gametwin` is there as soon as the user lands on the main

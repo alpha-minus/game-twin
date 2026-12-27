@@ -115,8 +115,8 @@ android {
         applicationId = "com.twinlore.app"
         minSdk = 33  // Android 13+ (API 33)
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.3.0"
+        versionCode = 27
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -334,7 +334,7 @@ dependencies {
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     
     // DocumentFile for SAF (Storage Access Framework)
-    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.documentfile:documentfile:1.1.0")
     
     // HTML parsing for offline page saving
     implementation("org.jsoup:jsoup:1.17.2")

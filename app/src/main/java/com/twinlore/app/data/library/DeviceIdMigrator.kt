@@ -47,9 +47,7 @@ class DeviceIdMigrator @Inject constructor(
 
 /**
  * Renames library.<old8>.gametwin to library.<new8>.gametwin when its
- * embedded lastWrittenDeviceId matches [oldDeviceId]; deletes it instead if
- * the new name already exists; leaves foreign files alone. Mirrors
- * LibraryFileStore.cleanupBareIfOurs (file:// + SAF branches).
+ * embedded writer matches and the destination is free. Preserve both on conflict.
  */
 internal suspend fun migrateSnapshotFileName(
     context: Context,
@@ -67,8 +65,7 @@ internal suspend fun migrateSnapshotFileName(
             val writer = readSnapshotShortDeviceId(context, Uri.fromFile(old)) ?: return@withContext
             if (writer != LibraryFileStore.shortDeviceId(oldDeviceId)) return@withContext
             val target = File(home, newName)
-            if (target.exists()) old.delete()
-            else runCatching {
+            if (!target.exists()) runCatching {
                 java.nio.file.Files.move(
                     old.toPath(), target.toPath(),
                     java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -76,12 +73,11 @@ internal suspend fun migrateSnapshotFileName(
             }
         }
         "content" -> {
-            val tree = DocumentFile.fromTreeUri(context, homeUri) ?: return@withContext
+            val tree = exactTree(context, homeUri) ?: return@withContext
             val old = tree.findFile(oldName)?.takeIf { it.isFile } ?: return@withContext
             val writer = readSnapshotShortDeviceId(context, old.uri) ?: return@withContext
             if (writer != LibraryFileStore.shortDeviceId(oldDeviceId)) return@withContext
-            if (tree.findFile(newName) != null) old.delete()
-            else runCatching {
+            if (tree.findFile(newName) == null) runCatching {
                 android.provider.DocumentsContract.renameDocument(
                     context.contentResolver, old.uri, newName
                 )

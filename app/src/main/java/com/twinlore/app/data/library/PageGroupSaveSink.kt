@@ -62,6 +62,7 @@ class PageGroupSaveSink @Inject constructor(
             tempMht = tempMht
         ) ?: return null
         val rid = UUID.randomUUID().toString()
+        folder.recordCreated(outcome.uri, rid)
         val now = System.currentTimeMillis()
         // Map inserted FIRST so the rollback path can clean up even if the DB
         // insert is interrupted mid-coroutine (cancel between map+DB would cause
@@ -127,15 +128,9 @@ class PageGroupSaveSink @Inject constructor(
     }
 
     override suspend fun rollbackGroupArtifacts(groupTabId: String) {
-        // If no page was staged (lastStaged* both null), there's nothing on disk yet.
-        val vaultName = lastStagedVaultName
-        val folderName = lastStagedGroupFolderName
-        runCatching {
-            PageGroupSaveTargets.deleteGroupFolder(context, folder, vaultName, folderName)
-        }
-        // Also delete the resource_files rows we inserted before rollback
-        // (these are orphans without page_group_entries pointing at them).
         if (pageFileByResourceId.isNotEmpty()) {
+            val rows = resourceDao.getByIds(pageFileByResourceId.keys.toList())
+            folder.removeOwned(rows, resourceDao)
             resourceDao.deleteByIds(pageFileByResourceId.keys.toList())
             pageFileByResourceId.clear()
         }

@@ -66,12 +66,14 @@ class SavedTabRepositoryDeleteTest {
     fun `deleting a file-backed guide takes the file and its resource row with it`() = runTest {
         whenever(savedTabDao.getTabById("t1")).thenReturn(fileTab())
         whenever(resourceResolver.resolve("rf-1")).thenReturn(fileUri)
-        whenever(libraryFolderManager.deleteFileUnderHome(any())).thenReturn(true)
+        whenever(resourceFileDao.isReferenced(any())).thenReturn(false)
+        whenever(libraryFolderManager.removeOwned(any(), any())).thenReturn(1)
+        whenever(resourceFileDao.getById(any())).thenAnswer { mock<com.twinlore.app.data.local.ResourceFileEntity>() }
         whenever(vaultDao.getVaultById("v1")).thenReturn(vault(guideResourceId = null))
 
         repo.deleteTab("t1")
 
-        verify(libraryFolderManager).deleteFileUnderHome(eq(fileUri))
+        verify(libraryFolderManager).removeOwned(any(), eq(resourceFileDao))
         verify(resourceFileDao).deleteById(eq("rf-1"))
         verify(savedTabDao).deleteTabById(eq("t1"))
     }
@@ -85,7 +87,9 @@ class SavedTabRepositoryDeleteTest {
     fun `the vault's guide slot is cleared when it pointed at the deleted file`() = runTest {
         whenever(savedTabDao.getTabById("t1")).thenReturn(fileTab())
         whenever(resourceResolver.resolve("rf-1")).thenReturn(fileUri)
-        whenever(libraryFolderManager.deleteFileUnderHome(any())).thenReturn(true)
+        whenever(resourceFileDao.isReferenced(any())).thenReturn(false)
+        whenever(libraryFolderManager.removeOwned(any(), any())).thenReturn(1)
+        whenever(resourceFileDao.getById(any())).thenAnswer { mock<com.twinlore.app.data.local.ResourceFileEntity>() }
         whenever(vaultDao.getVaultById("v1")).thenReturn(vault(guideResourceId = "rf-1"))
 
         repo.deleteTab("t1")
@@ -100,7 +104,7 @@ class SavedTabRepositoryDeleteTest {
 
         repo.deleteTab("t2")
 
-        verify(libraryFolderManager, never()).deleteFileUnderHome(any())
+        verify(libraryFolderManager, never()).removeOwned(any(), eq(resourceFileDao))
         verify(resourceFileDao, never()).deleteById(any())
         verify(savedTabDao).deleteTabById(eq("t2"))
     }
@@ -113,7 +117,7 @@ class SavedTabRepositoryDeleteTest {
         repo.deleteTab("g1")
 
         verify(pageGroupRepository).deleteGroup(eq("g1"))
-        verify(libraryFolderManager, never()).deleteFileUnderHome(any())
+        verify(libraryFolderManager, never()).removeOwned(any(), eq(resourceFileDao))
     }
 
     /**
@@ -137,12 +141,14 @@ class SavedTabRepositoryDeleteTest {
         )
         whenever(savedTabDao.getTabById("t1")).thenReturn(fileTab())
         whenever(resourceResolver.resolve("rf-1")).thenReturn(treeDocUri)
-        whenever(libraryFolderManager.deleteFileUnderHome(any())).thenReturn(true)
+        whenever(resourceFileDao.isReferenced(any())).thenReturn(false)
+        whenever(libraryFolderManager.removeOwned(any(), any())).thenReturn(1)
+        whenever(resourceFileDao.getById(any())).thenAnswer { mock<com.twinlore.app.data.local.ResourceFileEntity>() }
         whenever(vaultDao.getVaultById("v1")).thenReturn(vault(guideResourceId = null))
 
         repo.deleteBookmark("t1")
 
-        verify(libraryFolderManager).deleteFileUnderHome(eq(treeDocUri))
+        verify(libraryFolderManager).removeOwned(any(), eq(resourceFileDao))
         verify(resourceFileDao).deleteById(eq("rf-1"))
         verify(savedTabDao).deleteTabById(eq("t1"))
     }
@@ -152,7 +158,9 @@ class SavedTabRepositoryDeleteTest {
     fun `deleting a bookmark clears the vault's guide slot`() = runTest {
         whenever(savedTabDao.getTabById("t1")).thenReturn(fileTab())
         whenever(resourceResolver.resolve("rf-1")).thenReturn(fileUri)
-        whenever(libraryFolderManager.deleteFileUnderHome(any())).thenReturn(true)
+        whenever(resourceFileDao.isReferenced(any())).thenReturn(false)
+        whenever(libraryFolderManager.removeOwned(any(), any())).thenReturn(1)
+        whenever(resourceFileDao.getById(any())).thenAnswer { mock<com.twinlore.app.data.local.ResourceFileEntity>() }
         whenever(vaultDao.getVaultById("v1")).thenReturn(vault(guideResourceId = "rf-1"))
 
         repo.deleteBookmark("t1")
@@ -212,7 +220,9 @@ class SavedTabRepositoryDeleteTest {
         )
         whenever(resourceResolver.resolve("rf-1")).thenReturn(fileUri)
         whenever(resourceResolver.resolve("rf-stray")).thenReturn(strayUri)
-        whenever(libraryFolderManager.deleteFileUnderHome(any())).thenReturn(true)
+        whenever(resourceFileDao.isReferenced(any())).thenReturn(false)
+        whenever(libraryFolderManager.removeOwned(any(), any())).thenReturn(1)
+        whenever(resourceFileDao.getById(any())).thenAnswer { mock<com.twinlore.app.data.local.ResourceFileEntity>() }
         whenever(vaultDao.getVaultById("v1")).thenReturn(vault(guideResourceId = null))
 
         val removed = repo.deleteAllGuidesForVault("v1")
@@ -221,11 +231,20 @@ class SavedTabRepositoryDeleteTest {
         verify(savedTabDao).deleteTabById(eq("t1"))
         verify(savedTabDao).deleteTabById(eq("t2"))
         verify(savedTabDao, never()).deleteTabById(eq("m1"))
-        verify(libraryFolderManager).deleteFileUnderHome(eq(fileUri))
-        verify(libraryFolderManager).deleteFileUnderHome(eq(strayUri))
+        verify(libraryFolderManager, org.mockito.kotlin.times(2)).removeOwned(any(), eq(resourceFileDao))
         verify(resourceFileDao).deleteById(eq("rf-stray"))
         verify(resourceFileDao, never()).deleteById(eq("rf-map"))
         verify(vaultDao, never()).deleteVaultById(any())
+    }
+
+    @Test
+    fun sharedGuideKeepsItsResourceAndFile() = runTest {
+        whenever(savedTabDao.getTabById("t1")).thenReturn(fileTab())
+        whenever(resourceFileDao.isReferenced("rf-1")).thenReturn(true)
+        repo.deleteTab("t1")
+        verify(savedTabDao).deleteTabById("t1")
+        verify(resourceFileDao, never()).deleteById(any())
+        verify(libraryFolderManager, never()).removeOwned(any(), any())
     }
 
     private fun fileTab(

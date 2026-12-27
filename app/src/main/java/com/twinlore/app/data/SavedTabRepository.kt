@@ -336,11 +336,8 @@ class SavedTabRepository @Inject constructor(
             if (existing?.fileType.equals("group", ignoreCase = true)) {
                 pageGroupRepository.deleteGroup(tabId)
             } else {
-                // On disk first, for the same reason the group path does it
-                // first: resolving a resource reads its row, and after the
-                // delete there is nothing left to resolve it from.
-                existing?.resourceId?.let { deleteBackingFile(it, existing.vaultId) }
                 savedTabDao.deleteTabById(tabId)
+                existing?.resourceId?.let { deleteBackingFile(it, existing.vaultId) }
             }
             Result.success(Unit)
         } catch (e: Exception) {
@@ -348,30 +345,15 @@ class SavedTabRepository @Inject constructor(
         }
     }
 
-    /**
-     * Takes the file off disk, drops its `resource_files` row, and clears the
-     * vault slot that pointed at it.
-     *
-     * The slot matters as much as the file: a vault's guideResourceId naming a
-     * row that no longer exists is a vault claiming a guide it cannot open.
-     * The resolver caches URIs by resource id, so its entry goes too, or the
-     * next lookup answers with the path of a file that is gone.
-     *
-     * Deletion goes through [LibraryFolderManager.deleteFileUnderHome] and nowhere else.
-     * This used to be a local helper that called
-     * `DocumentFile.fromSingleUri(context, uri).delete()`, which silently does
-     * nothing on the tree-document URIs [ResourceResolver] returns and hands
-     * back a false that nobody read. On a SAF library folder the row went and
-     * the file stayed, and the next rescan registered the guide again. The
-     * same trap is written up at `PageGroupSaveTargets.kt:95`.
-     */
     private suspend fun deleteBackingFile(resourceId: String, vaultId: String) {
-        resourceResolver.resolve(resourceId)?.let { libraryFolderManager.deleteFileUnderHome(it) }
-        resourceResolver.invalidate(resourceId)
-        resourceFileDao.deleteById(resourceId)
         if (vaultDao.getVaultById(vaultId)?.guideResourceId == resourceId) {
             vaultDao.updateGuideResourceId(vaultId, null)
         }
+        if (resourceFileDao.isReferenced(resourceId)) return
+        val row = resourceFileDao.getById(resourceId)
+        resourceResolver.invalidate(resourceId)
+        resourceFileDao.deleteById(resourceId)
+        if (row != null) libraryFolderManager.removeOwned(listOf(row), resourceFileDao)
     }
 
     /**
@@ -506,9 +488,8 @@ class SavedTabRepository @Inject constructor(
                 return@withContext Result.success(Unit)
             }
 
-            bookmark.resourceId?.let { deleteBackingFile(it, bookmark.vaultId) }
-
             savedTabDao.deleteTabById(bookmarkId)
+            bookmark.resourceId?.let { deleteBackingFile(it, bookmark.vaultId) }
 
             Log.d(TAG, "Deleted bookmark: $bookmarkId")
             Result.success(Unit)
@@ -804,6 +785,7 @@ class SavedTabRepository @Inject constructor(
         } ?: return Result.failure(Exception("Failed to write into home folder"))
 
         val resourceId = UUID.randomUUID().toString()
+        libraryFolderManager.recordCreated(outcome.uri, resourceId)
         resourceFileDao.insert(
             ResourceFileEntity(
                 id = resourceId,
@@ -890,7 +872,7 @@ class SavedTabRepository @Inject constructor(
         cacheFile: File
     ): SaveOutcome? {
         val vaultDocUri = libraryFolderManager.findOrCreateChildDir(homeUri, vaultName) ?: return null
-        val vaultDoc = DocumentFile.fromTreeUri(context, vaultDocUri) ?: return null
+        val vaultDoc = com.twinlore.app.data.library.exactTree(context, vaultDocUri) ?: return null
         val uniqueName = pickUniqueDocName(vaultDoc, suggestedFilename)
         val targetDoc = vaultDoc.createFile(mimeType.ifBlank { "application/octet-stream" }, uniqueName) ?: return null
         val ok = context.contentResolver.openOutputStream(targetDoc.uri)?.use { out ->
@@ -898,7 +880,7 @@ class SavedTabRepository @Inject constructor(
             true
         } ?: false
         if (!ok) {
-            targetDoc.delete()
+            if (targetDoc.isFile) targetDoc.delete()
             return null
         }
         cacheFile.delete()
