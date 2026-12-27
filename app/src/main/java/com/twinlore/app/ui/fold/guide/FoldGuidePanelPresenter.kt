@@ -11,6 +11,7 @@ import com.twinlore.app.data.retroachievements.RaAchievementDisplay
 import com.twinlore.app.domain.RaAchievementSortField
 import com.twinlore.app.domain.RaAchievementTypeFilter
 import com.twinlore.app.domain.SortDirection
+import com.twinlore.app.services.ScreenCaptureAccessibilityService
 import com.twinlore.app.services.ScreenCaptureConsentActivity
 import com.twinlore.app.services.ScreenCaptureService
 import com.twinlore.app.ui.fold.FoldHandover
@@ -538,27 +539,14 @@ class FoldGuidePanelPresenter @Inject constructor(
 
     // ----- Screenshots -----
 
-    /**
-     * Takes a screenshot of [displayId] and files it into the vault.
-     *
-     * The consent sheet is the one thing this window cannot ask for: an
-     * overlay has no activity to return a result to. What it does NOT need is
-     * the app - [ScreenCaptureConsentActivity] is a translucent trampoline that
-     * hosts the sheet over whatever is on screen and finishes, so the panel
-     * never moves. And it is asked for once: the service keeps the projection,
-     * so later shots go straight to a capture with no sheet at all.
-     *
-     * [displayId] is a parameter because a two-screen device has no single
-     * right answer, and the caller is the only thing that knows which screen
-     * the panel is on.
-     */
-    fun takeScreenshot(displayId: Int) {
+    /** Captures the game display relative to the panel's current window and files it into the vault. */
+    fun takeScreenshot(sourceDisplayId: Int) {
         val vault = vaultId ?: return
         if (_state.value.capturing) return
         registerCaptureReceiver()
         captureVault = vault
         _state.update { it.copy(capturing = true) }
-        ScreenCaptureConsentActivity.capture(context, displayId, SCREENSHOT_TAG_PANEL)
+        ScreenCaptureConsentActivity.capture(context, sourceDisplayId, SCREENSHOT_TAG_PANEL)
         // A refused consent sends no broadcast at all, and a spinner that can
         // only be cleared by success is a spinner that stays forever.
         captureWatchdog?.cancel()
@@ -613,6 +601,11 @@ class FoldGuidePanelPresenter @Inject constructor(
                             .getStringExtra(ScreenCaptureService.EXTRA_FILE_PATH) ?: return
                         onScreenshotTaken(java.io.File(path))
                     }
+                    ScreenCaptureAccessibilityService.ACTION_CAPTURE_FAILED -> {
+                        if (intent.getStringExtra(ScreenCaptureService.EXTRA_REQUEST_TAG) == SCREENSHOT_TAG_PANEL) {
+                            captureSettled()
+                        }
+                    }
                     ScreenCaptureService.ACTION_PROJECTION_LOST -> {
                         // Android 15 stops the projection when the device
                         // locks. Nothing to repair: the next shot asks again.
@@ -626,6 +619,7 @@ class FoldGuidePanelPresenter @Inject constructor(
         }
         val filter = IntentFilter().apply {
             addAction(ScreenCaptureService.ACTION_SCREENSHOT_TAKEN)
+            addAction(ScreenCaptureAccessibilityService.ACTION_CAPTURE_FAILED)
             addAction(ScreenCaptureService.ACTION_PROJECTION_LOST)
         }
         runCatching {
