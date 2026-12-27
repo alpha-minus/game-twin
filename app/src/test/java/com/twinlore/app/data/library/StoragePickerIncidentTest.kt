@@ -8,7 +8,16 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import androidx.room.Room
 import com.twinlore.app.data.CocoonLogParser
+import com.twinlore.app.data.SettingsRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.mockito.kotlin.whenever
+import com.twinlore.app.data.local.MediaSearchPathEntity
+import com.twinlore.app.data.local.VaultDatabase
+import com.twinlore.app.data.scraping.GameNameSanitizer
+import com.twinlore.app.domain.LibraryIntegrityState
+import com.twinlore.app.domain.MediaSearchPath
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -38,6 +47,7 @@ class IncidentProvider : ContentProvider() {
     val files = mutableMapOf<String, java.io.File>()
     override fun openFile(uri: Uri, mode: String): android.os.ParcelFileDescriptor {
         if (disconnected) throw SecurityException("Card disconnected")
+        if (mode != "r") mutations.add("open $mode $uri")
         val file = files[DocumentsContract.getDocumentId(uri)] ?: throw java.io.FileNotFoundException()
         return android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.parseMode(mode))
     }
@@ -155,5 +165,78 @@ class StoragePickerIncidentTest {
         assertEquals("GameTwin", first.lastPathSegment)
         assertEquals(first, setup.defaultHome())
         assertTrue(provider.mutations.isEmpty())
+    }
+
+    @Test fun repeatedSdPicksAndInternalCocoonScansLeaveGameTreeAlone() = runTest {
+        val games = tree("Games")
+        val cocoon = DocumentsContract.buildTreeDocumentUri("test.card", "primary:Cocoon")
+        val logId = "primary:Cocoon/assets/launch_debug.log"
+        val log = DocumentsContract.buildDocumentUriUsingTree(cocoon, logId)
+        provider.entries.keys.removeAll { it.startsWith("card:Cocoon") }
+        provider.entries.remove("card:Games/GameTwin")
+        provider.entries["primary:Cocoon"] = Document.MIME_TYPE_DIR
+        provider.entries["primary:Cocoon/assets"] = Document.MIME_TYPE_DIR
+        provider.entries[logId] = "text/plain"
+        provider.entries["primary:Cocoon/assets/Last.png"] = "image/png"
+        provider.entries["card:Games/PSP"] = Document.MIME_TYPE_DIR
+        provider.entries["card:Games/PSP/Last.iso"] = "application/octet-stream"
+        provider.entries["card:Games/PSP/Last.sav"] = "application/octet-stream"
+        provider.entries["card:Games/PSP/Last.png"] = "image/png"
+        val before = provider.entries.toMap()
+        provider.writeDir = context.cacheDir
+        val home = setup.customHome(games)
+        repeat(2) { assertEquals(home, setup.customHome(games)) }
+        assertEquals("card:Games/GameTwin", documentId(home))
+        val parser = CocoonLogParser(context)
+        val launches = listOf("NES/First.nes", "PSP/Last.iso").joinToString("\n") { rel ->
+            val file = rel.substringAfter('/')
+            val name = file.substringBefore('.')
+            """
+                [2026-05-16 07:03:22.117] [----] ══════ Launch: $name ══════
+                [2026-05-16 07:03:22.118] [INFO] Game: $name | File: $file
+                [2026-05-16 07:03:22.124] [INFO] Resolved file: /storage/card/Games/$rel (exists=true, hasRealPath=true)
+                [2026-05-16 07:03:22.162] [INFO] Launch SUCCESS — taskId=null
+            """.trimIndent()
+        }
+        val db = Room.inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val paths = db.mediaSearchPathDao()
+            val index = db.mediaSearchIndexDao()
+            val scanner = MediaIndexer(context, paths, index, db.mediaSearchDirDao(),
+                GameNameSanitizer(), backgroundScope)
+            val settings = mock<SettingsRepository>()
+            whenever(settings.homeFolderUri).thenReturn(MutableStateFlow<String?>(home.toString()))
+            val manager = LibraryFolderManager(context, settings)
+            val checker = LibraryIntegrityChecker(db.resourceFileDao(), db.vaultDao(), db.savedTabDao(),
+                db.savedMapDao(), ResourceResolver(context, db.resourceFileDao(), db.vaultDao(), manager),
+                manager, index, mock(), mock(), mock())
+            for ((origin, uri) in listOf(MediaSearchPath.Origin.AUTO_COCOON to cocoon,
+                MediaSearchPath.Origin.AUTO_HOME to home, MediaSearchPath.Origin.MANUAL to games)) {
+                paths.upsert(MediaSearchPathEntity(origin.raw, uri.toString(), origin.raw, origin.raw, null, 0))
+            }
+            repeat(2) {
+                assertEquals(CocoonLogParser.CocoonFolderState.Valid, parser.checkLogFolder(cocoon))
+                scanner.scanDelta(MediaSearchPath.Origin.AUTO_COCOON.raw)
+                repeat(3) {
+                    shadowOf(context.contentResolver).registerInputStream(log, launches.byteInputStream())
+                    val last = requireNotNull(parser.findLastLaunchedGame(cocoon))
+                    assertEquals("Last", last.gameName)
+                    assertEquals("/storage/card/Games/PSP/Last.iso", last.romPath)
+                    scanner.scanDelta(MediaSearchPath.Origin.AUTO_HOME.raw)
+                    scanner.scanDelta(MediaSearchPath.Origin.MANUAL.raw)
+                    checker.runCheck()
+                    // Healthy describes tracked resources only, even when there are no rows.
+                    assertEquals(LibraryIntegrityState.Healthy, checker.state.value)
+                }
+            }
+            assertTrue(index.getForPath(MediaSearchPath.Origin.AUTO_HOME.raw).isEmpty())
+            assertEquals(listOf("PSP/Last.png"), index.getForPath(MediaSearchPath.Origin.MANUAL.raw).map { it.relativePath })
+            assertEquals(listOf("assets/Last.png"), index.getForPath(MediaSearchPath.Origin.AUTO_COCOON.raw).map { it.relativePath })
+            assertEquals(before + ("card:Games/GameTwin" to Document.MIME_TYPE_DIR), provider.entries)
+            assertEquals(listOf("android:createDocument"), provider.mutations)
+        } finally {
+            db.close()
+        }
     }
 }

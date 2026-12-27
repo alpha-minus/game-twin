@@ -16,7 +16,7 @@ Repeat on app storage, primary SAF and removable SD SAF with All Files access on
 
 | Scenario | Actions and required result |
 |---|---|
-| Reported sequence | Select a synthetic Games tree with 1,000+ ROMs across systems, hidden files, saves and nested directories. Pick Cocoon, refresh twice, cancel a picker, force stop and repeat. No game changes. The launcher log stays untouched. |
+| Separate volumes and repeated picks | Put 1,000+ synthetic games, hidden files, cover images and saves under Games on removable SD. Keep Cocoon on internal storage. Record two successful launches ending with an SD PSP game. Select Games three times and Cocoon twice. Try both repeated successful picks and a cancelled or denied attempt followed by retry. Refresh, rescan media and run Rescan storage three times. Force stop and reopen. Only the last launch should drive detection. Compare inventories including the launcher log after every step. |
 | Parent and child | Pick Games twice, then reopen its existing GameTwin library. Confirm only the child receives new data. Try a regular file named GameTwin, read-only media and revoked grants. Fail safely. |
 | Render before and after Move | Use a real multi-page PDF with outline and saved page, HTML with assets, MHT with images, text, EPUB, map, cover and grouped offline pages. Open each before Move, after restart in airplane mode, and after reboot with caches cleared. Inspect actual text, images, navigation, page, zoom and markers. Resolve links from a second vault. |
 | File identity | Include spaces, #, %, Unicode, similar names, identical bytes in another folder and a replaced download with restored timestamp. Delete a tab, a group and one shared vault. The remaining vault opens. External originals and replacements survive. |
@@ -26,3 +26,9 @@ Repeat on app storage, primary SAF and removable SD SAF with All Files access on
 | Writes after switching | Add a guide, save a new group page, edit a bookmark and save the library. Restart twice and check the new snapshot and all resources under the selected child. Remove the card, verify errors are visible, restore access and reopen. |
 
 Robolectric covers storage logic and byte access with temporary files and a simulated provider. Real rendering, USB or SD faults, Android grant persistence and process death require the device checks above.
+
+## If a folder appears empty
+
+Stop writes to the test card. Record the last action, exact prompt or success message, selected folder, volume ID, free space and whether the system file manager can list the same path. Compare against the original inventory on a separate machine with read-only access. Preserve logs before uninstalling. Redact personal paths before sharing.
+
+Cocoon reads the most recent successful launch. Media indexing covers supported local assets. Rescan storage checks registered library resources and can report no missing files even with an empty resource table. None of those results verifies the ROM inventory.
