@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.twinlore.app.domain.Vault
 import com.twinlore.app.domain.VaultTab
@@ -48,7 +49,8 @@ fun GuideTabContent(
      * where it got to. See [com.twinlore.app.ui.fold.FoldController.overlayReturns].
      */
     positionSyncKey: Int = 0,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    vaultBottomBarHeight: Dp = 0.dp,
 ) {
     // Auto-resume: on first vault entry within this process, if the vault's
     // persisted active bookmark is a page-group, surface the group viewer
@@ -129,6 +131,7 @@ fun GuideTabContent(
                 contentFocusRequester = contentFocusRequester,
                 bottomBarFocusRequester = bottomBarFocusRequester,
                 positionSyncKey = positionSyncKey,
+                vaultBottomBarHeight = vaultBottomBarHeight,
             )
         }
     }
@@ -229,6 +232,7 @@ private fun GuideTabScreen(
     contentFocusRequester: FocusRequester?,
     bottomBarFocusRequester: FocusRequester?,
     positionSyncKey: Int,
+    vaultBottomBarHeight: Dp,
 ) {
     // Wait for both restores to complete before mounting GuideScreen.
     // Without this gate, vault entry briefly mounts GuideScreen with the
@@ -263,6 +267,7 @@ private fun GuideTabScreen(
             contentFocusRequester = contentFocusRequester,
             bottomBarFocusRequester = bottomBarFocusRequester,
             positionSyncKey = positionSyncKey,
+            vaultBottomBarHeight = vaultBottomBarHeight,
             modifier = Modifier.fillMaxSize()
         )
         // Overlay shown after openPdfForVault's eager tab switch, until

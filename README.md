@@ -26,7 +26,7 @@ Requires **Android 13 or newer**. Built with AI assistance.
 
 ## What you get
 
-- **Guides.** One tap to a walkthrough for the game you are on, from StrategyWiki, GameFAQs, IGN, Neoseeker and Steam Community. Where a series has a better home than the general sites, it goes there instead: Metroid to Omega Metroid, Zelda to Zelda Dungeon, Pokémon to Bulbapedia, Fire Emblem to Fire Emblem WoD, curated title by title rather than guessed from a search. Reader mode, offline saving, PDF, TXT, EPUB, HTML and MHT, bookmarks, find-in-page and automatic table of contents.
+- **Guides.** One tap to a walkthrough for the game you are on, from StrategyWiki, GameFAQs, IGN, Neoseeker and Steam Community. Where a series has a better home than the general sites, it goes there instead: Metroid to Omega Metroid, Zelda to Zelda Dungeon, Pokémon to Bulbapedia, Fire Emblem to Fire Emblem WoD, curated title by title rather than guessed from a search. Reader mode, offline saving, PDF, CBZ, TXT, EPUB, HTML and MHT, bookmarks, find-in-page and automatic table of contents.
 - **Images and maps.** Maps from VGMaps, from the series sites that publish their own, and from image search. Add your own markers, and the app remembers pan and zoom per image. Screenshot capture saves straight into the vault.
 - **Achievements.** RetroAchievements and Steam in one view, with missable and unlocked filters and offline caching. Unlocks replay as an animated timeline, and you can put other players on it to compare.
 - **Checklists.** Collectibles, side quests and boss strategies, color-tagged, reorderable, importable from markdown.

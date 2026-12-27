@@ -124,6 +124,8 @@ internal fun GuidePickerContent(
     coroutineScope: kotlinx.coroutines.CoroutineScope,
     updateInteraction: () -> Unit,
     onOpenBookmark: (SavedTab) -> Unit,
+    onCbzImportStarted: () -> Unit,
+    onCbzImportFinished: (SavedTab?) -> Unit,
     onRename: (SavedTab, String) -> Unit,
     onDelete: (SavedTab) -> Unit,
     onDismiss: () -> Unit,
@@ -207,6 +209,31 @@ internal fun GuidePickerContent(
             if (cursor.moveToFirst()) cursor.getString(0) else null
         } ?: uri.lastPathSegment ?: "guide"
         val mimeType = context.contentResolver.getType(uri) ?: ""
+        if (com.twinlore.app.data.CbzArchive.matches(displayName, mimeType)) {
+            onCbzImportStarted()
+            coroutineScope.launch {
+                val tab = try {
+                    withContext(Dispatchers.IO) {
+                        val temp = java.io.File.createTempFile("guide_", ".cbz", context.cacheDir)
+                        try {
+                            requireNotNull(context.contentResolver.openInputStream(uri)) {
+                                "Cannot open CBZ"
+                            }.use { input -> temp.outputStream().buffered().use { input.copyTo(it) } }
+                            savedTabRepository.createCbzGuide(vaultId, temp, displayName).getOrThrow()
+                        } finally {
+                            temp.delete()
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    toastMessage.value = e.message ?: "Failed to import CBZ"
+                    null
+                }
+                onCbzImportFinished(tab)
+            }
+            return@rememberLauncherForActivityResult
+        }
         val isPdf = displayName.endsWith(".pdf", ignoreCase = true) || mimeType == "application/pdf"
         val isTxt = displayName.endsWith(".txt", ignoreCase = true) || mimeType == "text/plain"
         val isMht = displayName.endsWith(".mht", ignoreCase = true) || displayName.endsWith(".mhtml", ignoreCase = true) || mimeType == "multipart/related" || mimeType == "message/rfc822" || mimeType == "application/x-mimearchive"
@@ -506,7 +533,7 @@ internal fun GuidePickerContent(
                             NavigableButton(
                                 text = "Add File",
                                 onClick = {
-                                    filePickerLauncher.launch(arrayOf("application/pdf", "text/plain", "text/html", "multipart/related", "message/rfc822", "application/x-mimearchive", "application/epub+zip", "application/zip", "application/octet-stream"))
+                                    filePickerLauncher.launch(arrayOf("application/pdf", "application/vnd.comicbook+zip", "application/x-cbz", "application/x-zip-compressed", "text/plain", "text/html", "multipart/related", "message/rfc822", "application/x-mimearchive", "application/epub+zip", "application/zip", "application/octet-stream"))
                                     updateInteraction()
                                 },
                                 modifier = Modifier.fillMaxWidth().fillMaxHeight(),
@@ -721,7 +748,7 @@ internal fun GuidePickerContent(
                         GuideFileType.TXT -> MaterialTheme.colorScheme.onSurfaceVariant
                         GuideFileType.LINK -> MaterialTheme.colorScheme.tertiary
                         GuideFileType.MHT -> focusColor
-                        GuideFileType.EPUB -> focusColor
+                        GuideFileType.CBZ, GuideFileType.EPUB -> focusColor
                         GuideFileType.GROUP -> MaterialTheme.colorScheme.secondary
                         GuideFileType.HTML -> focusColor
                         GuideFileType.WHEEL -> focusColor
@@ -1001,7 +1028,7 @@ internal fun GuidePickerContent(
                                         GuideFileType.TXT -> MaterialTheme.colorScheme.onSurfaceVariant
                                         GuideFileType.LINK -> MaterialTheme.colorScheme.tertiary
                                         GuideFileType.MHT -> focusColor
-                                        GuideFileType.EPUB -> focusColor
+                                        GuideFileType.CBZ, GuideFileType.EPUB -> focusColor
                                         GuideFileType.GROUP -> MaterialTheme.colorScheme.secondary
                                         GuideFileType.HTML -> focusColor
                                         GuideFileType.WHEEL -> focusColor

@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.twinlore.app.domain.SavedTab
 import com.twinlore.app.ui.screens.group.PageGroupViewerScreen
 import com.twinlore.app.ui.screens.group.PageGroupViewerViewModel
+import com.twinlore.app.ui.screens.guide.CbzViewer
 import com.twinlore.app.ui.screens.guide.GuideViewerCapabilities
 import com.twinlore.app.ui.screens.guide.SingleGuideViewerScreen
 import com.twinlore.app.ui.screens.guide.SingleGuideViewerViewModel
@@ -33,9 +35,9 @@ const val FOLD_GUIDE_OPEN_IN_APP = "Open the app"
 /**
  * The guide, in the one window an emulator's presentation cannot cover.
  *
- * All three surfaces are the app's own viewers, not copies of them: a single
- * guide goes to [SingleGuideViewerScreen], a page group to
- * [PageGroupViewerScreen], a PDF to [PdfGuideViewer]. The panel had its own
+ * The panel hosts [SingleGuideViewerScreen], [PageGroupViewerScreen],
+ * [PdfGuideViewer] and [CbzViewer]. CBZ page jumps and bookmarks render
+ * inline so they also work here. The panel had its own
  * WebView once, and it re-earned every feature the app already had, badly, one
  * complaint at a time: the reading position, the spacing, the advertisement
  * cleanup, image zoom, search, the chapter buttons. Hosting the real reader is
@@ -101,6 +103,7 @@ fun FoldGuideContent(
      */
     chromeBelow: Dp = 0.dp,
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
 ) {
     // A surface with no reader on it has nothing that takes a touch, so the
     // panel's bar could not be brought back from any of the screens below -
@@ -145,6 +148,21 @@ fun FoldGuideContent(
             chromeBelow = chromeBelow,
             modifier = modifier,
         )
+
+        guide is FoldGuide.Cbz -> key(guide.tab.id) {
+            val dependencies = rememberPanelViewerDependencies()
+            CbzViewer(
+                guide = guide.tab,
+                resolver = dependencies.resourceResolver(),
+                tabs = dependencies.savedTabRepository(),
+                chromeVisible = chromeVisible,
+                onChromeChange = onSetChrome,
+                isActive = isActive,
+                onWantsKeyboard = onWantsKeyboard,
+                chromeBelow = chromeBelow,
+                modifier = modifier,
+            )
+        }
 
         guide is FoldGuide.Pdf ->
             if (guide.tab.resourceId == null) {

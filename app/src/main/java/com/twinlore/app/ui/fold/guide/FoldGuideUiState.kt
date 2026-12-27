@@ -57,6 +57,7 @@ sealed interface FoldGuide {
 
     /** A PDF, opened by the app's PDF viewer, which owns the page it is on. */
     data class Pdf(val tab: SavedTab) : FoldGuide
+    data class Cbz(val tab: SavedTab) : FoldGuide
 
     /**
      * A code wheel, an HTMLZIP or a link. Whole screens with their own

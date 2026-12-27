@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Spacer
@@ -257,6 +258,7 @@ fun VaultSessionScreen(
 
     // Measured height of VaultSessionTopBar so tab content can offset itself to avoid overlap.
     val density = LocalDensity.current
+    var bottomBarHeightDp by remember { mutableStateOf(0.dp) }
     var topBarHeightDp by remember { mutableStateOf(0.dp) }
 
     // Content focus requester: each tab's primary focusable element can attach this.
@@ -621,6 +623,7 @@ fun VaultSessionScreen(
                     contentFocusRequester = if (isGuide) contentFocusRequester else null,
                     bottomBarFocusRequester = if (isGuide) activeTabButtonRequester else null,
                     positionSyncKey = positionSyncKey,
+                    vaultBottomBarHeight = if (isKeyboardVisible) 0.dp else bottomBarHeightDp,
                     modifier = Modifier.fillMaxSize().padding(top = guideTopPad)
                 )
             }
@@ -1084,7 +1087,10 @@ fun VaultSessionScreen(
         CompactBottomBar(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .zIndex(24f),
+                .zIndex(24f)
+                .onSizeChanged { size ->
+                    if (size.height > 0) with(density) { bottomBarHeightDp = size.height.toDp() }
+                },
             items = items,
             visible = !isKeyboardVisible &&
                 !(activeTab == VaultTab.Achievements && anyWallpaperView) &&

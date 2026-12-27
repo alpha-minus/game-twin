@@ -69,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
@@ -215,7 +216,8 @@ fun GuideScreen(
      * [com.twinlore.app.ui.screens.pdf.PdfGuideViewer].
      */
     positionSyncKey: Int = 0,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    vaultBottomBarHeight: Dp = 0.dp,
 ) {
     val vm: GuideViewModel = hiltViewModel(key = "vault_session_guide")
     val vaultFlow = guideViewModel.getVault(vaultId)
@@ -290,9 +292,9 @@ fun GuideScreen(
     // next vault entry. Skip the write while a group occupies the slot.
     val openPageGroupForVault = mainViewModel.openPageGroupByVault
         .collectAsState().value[vaultId]
-    LaunchedEffect(state.activePdfGuide.value, state.currentBookmark.value) {
+    LaunchedEffect(state.activePdfGuide.value, state.activeWheelGuide.value, state.currentBookmark.value) {
         if (openPageGroupForVault != null) return@LaunchedEffect
-        val id = state.activePdfGuide.value?.id ?: state.currentBookmark.value?.id
+        val id = state.activePdfGuide.value?.id ?: state.activeWheelGuide.value?.id ?: state.currentBookmark.value?.id
         if (id != null) {
             vm.setActiveBookmark(vaultId, id)
         }
@@ -457,9 +459,15 @@ fun GuideScreen(
     // hidden tabs don't recompose on every controllerAction emission.
     val urlFieldFocusRequester = remember { FocusRequester() }
     val zoomControlsFocusRequester = remember { FocusRequester() }
-    val pdfActive = state.activePdfGuide.value != null
-    LaunchedEffect(isTabVisible, pdfActive) {
-        if (!isTabVisible || pdfActive) return@LaunchedEffect
+    var cbzImportInProgress by remember(vaultId) { mutableStateOf(false) }
+    var importedCbzId by remember(vaultId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(importedCbzId, state.activeWheelGuide.value?.id) {
+        if (importedCbzId != state.activeWheelGuide.value?.id) importedCbzId = null
+    }
+    val readingCbz = state.activeWheelGuide.value?.fileType == "cbz"
+    val pagedReaderActive = state.activePdfGuide.value != null || readingCbz
+    LaunchedEffect(isTabVisible, pagedReaderActive) {
+        if (!isTabVisible || pagedReaderActive) return@LaunchedEffect
         mainViewModel.controllerAction.collect { action ->
         when (action) {
             MainViewModel.ControllerAction.TOGGLE_MAP_BROWSER -> {
@@ -588,7 +596,7 @@ fun GuideScreen(
                                 state.currentBookmark.value = null
                                 state.showGuidePicker.value = false
                             }
-                            "wheel", "htmlzip" -> {
+                            "wheel", "htmlzip", "cbz" -> {
                                 state.activePdfGuide.value = null
                                 state.activeWheelGuide.value = lastAccessed
                                 state.currentBookmark.value = null
@@ -859,7 +867,8 @@ fun GuideScreen(
     // Reader-mode chrome: tap (in WebView onTouch) toggles, button presses show,
     // and a 5-second inactivity timer auto-hides when chrome is visible.
     // Don't hide while the search field is focused or the guide picker is open.
-    LaunchedEffect(state.showTopBar.value, state.lastInteractionTime.value, state.isUrlFieldFocused.value, state.showGuidePicker.value) {
+    LaunchedEffect(readingCbz, state.showTopBar.value, state.lastInteractionTime.value, state.isUrlFieldFocused.value, state.showGuidePicker.value) {
+        if (readingCbz) return@LaunchedEffect // The reader pauses its timer during scrubbing and page selection.
         if (state.showTopBar.value && !state.isUrlFieldFocused.value && !state.showGuidePicker.value) {
             delay(5000)
             val currentTime = System.currentTimeMillis()
@@ -1118,7 +1127,7 @@ fun GuideScreen(
                     }
                 }
             }
-            "wheel", "htmlzip" -> {
+            "wheel", "htmlzip", "cbz" -> {
                 // Code wheel: uses its own viewer. Pre-flight resolve to show a
                 // toast (and keep the picker) if the underlying file is missing.
                 val rid = bookmark.resourceId
@@ -1510,7 +1519,7 @@ fun GuideScreen(
         val bookmarkId = withContext(Dispatchers.IO) {
             vm.stateManager.getActiveBookmarkId(vaultId)
         }
-        if (bookmarkId != null && state.activePdfGuide.value == null && state.currentBookmark.value == null) {
+        if (bookmarkId != null && state.activePdfGuide.value == null && state.activeWheelGuide.value == null && state.currentBookmark.value == null) {
             val bookmark = withContext(Dispatchers.IO) { savedTabRepository.getTabById(bookmarkId) }
             if (bookmark != null) {
                 if (bookmark.fileType.equals("link", ignoreCase = true)) {
@@ -1535,7 +1544,9 @@ fun GuideScreen(
                     return@LaunchedEffect
                 }
                 state.showGuidePicker.value = false
-                if (bookmark.fileType == "pdf") {
+                if (bookmark.fileType == "cbz") {
+                    loadGuideBookmark(null, bookmark)
+                } else if (bookmark.fileType == "pdf") {
                     state.activeWheelGuide.value = null
                     state.activePdfGuide.value = bookmark
                 } else {
@@ -1549,7 +1560,7 @@ fun GuideScreen(
                 vm.setActiveBookmark(vaultId, null)
                 state.showGuidePicker.value = true
             }
-        } else if (state.activePdfGuide.value == null && state.currentBookmark.value == null) {
+        } else if (state.activePdfGuide.value == null && state.activeWheelGuide.value == null && state.currentBookmark.value == null) {
             state.showGuidePicker.value = true
         }
     }
@@ -1609,6 +1620,12 @@ fun GuideScreen(
             state.showGuidePicker.value = false
             val ft = found.fileType.lowercase()
             when {
+                ft == "cbz" -> {
+                    loadGuideBookmark(null, found)
+                    if (mainViewModel.consumePendingGuideTabSwitch(vaultId)) {
+                        mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Guide)
+                    }
+                }
                 ft == "pdf" -> {
                     state.activeWheelGuide.value = null
                     state.currentBookmark.value = null
@@ -1687,8 +1704,8 @@ fun GuideScreen(
     }
     
     // L1/R1 browser back/forward and other controller actions
-    LaunchedEffect(isTabVisible, pdfActive) {
-        if (!isTabVisible || pdfActive) return@LaunchedEffect
+    LaunchedEffect(isTabVisible, pagedReaderActive) {
+        if (!isTabVisible || pagedReaderActive) return@LaunchedEffect
         mainViewModel.controllerAction.collect { action ->
         when (action) {
             MainViewModel.ControllerAction.BROWSER_BACK -> {
@@ -1770,7 +1787,7 @@ fun GuideScreen(
                 val target = navigableBookmarks[targetIndex]
                 val bookmarkWeAreLeaving = if (idx >= 0) navigableBookmarks[idx] else null
                 val wv = state.webView.value
-                if (wv != null || target.fileType == "pdf") {
+                if (wv != null || target.fileType in listOf("pdf", "cbz")) {
                     // Save scroll state of the bookmark we're leaving
                     if (bookmarkWeAreLeaving != null) {
                         launch(Dispatchers.IO) {
@@ -1779,7 +1796,7 @@ fun GuideScreen(
                             savedTabRepository.updateBookmarkScrollRestore(vaultId, bookmarkWeAreLeaving.id, scrollData)
                         }
                     }
-                    loadGuideBookmark(wv ?: state.webView.value!!, target)
+                    loadGuideBookmark(wv, target)
                 } else {
                     // LaunchedEffect on currentBookmark.id will fire the title overlay once
                     // loadGuideBookmark updates currentBookmark.
@@ -2463,6 +2480,19 @@ fun GuideScreen(
                 showGuidePicker = state.showGuidePicker,
                 coroutineScope = coroutineScope,
                 updateInteraction = { updateInteraction() },
+                onCbzImportStarted = { cbzImportInProgress = true },
+                onCbzImportFinished = { tab ->
+                    cbzImportInProgress = false
+                    if (tab != null) {
+                        activeGuideLoadJob?.cancel()
+                        importedCbzId = tab.id
+                        state.activeWheelGuide.value = tab
+                        state.activePdfGuide.value = null
+                        state.currentBookmark.value = null
+                        state.showGuidePicker.value = false
+                        updateInteraction()
+                    }
+                },
                 onOpenBookmark = { bookmark ->
                     // pdf doesn't need a WebView; html/txt do. LINK entries point
                     // at external URLs — open them in the Browser tab.
@@ -2490,7 +2520,7 @@ fun GuideScreen(
                             // PDF + anything else: existing path (PDF mounts
                             // PdfGuideViewer via state.activePdfGuide).
                             val wv = state.webView.value
-                            if (wv != null || bookmark.fileType == "pdf") {
+                            if (wv != null || bookmark.fileType in listOf("pdf", "cbz")) {
                                 loadGuideBookmark(wv, bookmark)
                             }
                             state.showGuidePicker.value = false
@@ -2617,7 +2647,34 @@ fun GuideScreen(
                     .zIndex(10f)
                     .background(MaterialTheme.colorScheme.surface)
             ) {
-                CodeWheelViewerScreen(
+                if (wheelGuide.fileType == "cbz") {
+                    androidx.compose.runtime.key(wheelGuide.id) {
+                        CbzViewer(
+                            guide = wheelGuide,
+                            resolver = resourceResolver,
+                            tabs = savedTabRepository,
+                            chromeVisible = state.showTopBar.value,
+                            onChromeChange = { if (it) updateInteraction() else state.showTopBar.value = false },
+                            isActive = isTabVisible,
+                            hostInteraction = state.lastInteractionTime.value,
+                            controllerActions = mainViewModel.controllerAction,
+                            chromeBelow = vaultBottomBarHeight,
+                            bottomBarFocusRequester = bottomBarFocusRequester,
+                            contentFocusRequester = contentFocusRequester,
+                            onInitialPageResolved = {
+                                if (importedCbzId == wheelGuide.id) {
+                                    importedCbzId = null
+                                    updateInteraction()
+                                }
+                            },
+                            onShowGuidePicker = {
+                                state.activeWheelGuide.value = null
+                                state.showGuidePicker.value = true
+                                updateInteraction()
+                            },
+                        )
+                    }
+                } else CodeWheelViewerScreen(
                     guide = wheelGuide,
                     vaultId = vaultId,
                     mainViewModel = mainViewModel,
@@ -2644,7 +2701,7 @@ fun GuideScreen(
         // guide chrome (matches the top bar's predicate at the next block).
         val isArrowsLandingPage = currentUrl.orEmpty().contains("landing.html") ||
             state.webView.value?.url.orEmpty().contains("landing.html")
-        if (!isArrowsLandingPage && navigableBookmarks.size >= 2) {
+        if (!readingCbz && !isArrowsLandingPage && navigableBookmarks.size >= 2) {
             val arrowsChromeVisible = state.showTopBar.value &&
                 !state.showFindOnPage.value &&
                 !state.showTocDrawer.value &&
@@ -2657,7 +2714,7 @@ fun GuideScreen(
             val goToBookmark: (com.twinlore.app.domain.SavedTab) -> Unit = { target ->
                 val wv = state.webView.value
                 val bookmarkWeAreLeaving = if (currentIndex >= 0) navigableBookmarks[currentIndex] else null
-                if (wv != null || target.fileType == "pdf") {
+                if (wv != null || target.fileType in listOf("pdf", "cbz")) {
                     if (bookmarkWeAreLeaving != null) {
                         coroutineScope.launch(Dispatchers.IO) {
                             val scrollData = vm.scrollRestoreData.value
@@ -2667,7 +2724,7 @@ fun GuideScreen(
                             )
                         }
                     }
-                    loadGuideBookmark(wv ?: state.webView.value!!, target)
+                    loadGuideBookmark(wv, target)
                 }
                 updateInteraction()
             }
@@ -2821,7 +2878,7 @@ fun GuideScreen(
 
         // Top bar visibility: 5 s auto-hide timer + tap toggle + scroll-down hide. Always hidden while Find on Page or the Guide Picker is shown.
         AnimatedVisibility(
-            visible = state.showTopBar.value && !state.showFindOnPage.value &&
+            visible = !readingCbz && state.showTopBar.value && !state.showFindOnPage.value &&
                 !state.showGuidePicker.value &&
                 !state.showTocDrawer.value &&
                 state.activePdfGuide.value == null,
@@ -3239,7 +3296,7 @@ fun GuideScreen(
                 bookmarksLoading = state.bookmarksForDialog.value == null,
                 onBookmarkClick = { bookmark ->
                     val wv = state.webView.value
-                    if (wv != null || bookmark.fileType == "pdf" || bookmark.fileType == "link") {
+                    if (wv != null || bookmark.fileType in listOf("pdf", "cbz") || bookmark.fileType == "link") {
                         loadGuideBookmark(wv, bookmark)
                     }
                     state.showBookmarkManagementDialog.value = false
@@ -3247,7 +3304,7 @@ fun GuideScreen(
                 },
                 onBookmarkLoadOffline = { bookmark ->
                     val wv = state.webView.value
-                    if (wv != null || bookmark.fileType == "pdf" || bookmark.fileType == "link") {
+                    if (wv != null || bookmark.fileType in listOf("pdf", "cbz") || bookmark.fileType == "link") {
                         loadGuideBookmark(wv, bookmark)
                     }
                     state.showBookmarkManagementDialog.value = false
@@ -3313,6 +3370,16 @@ fun GuideScreen(
                     mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
                     updateInteraction()
                 }
+            )
+        }
+
+        if (isTabVisible && (cbzImportInProgress || importedCbzId != null)) {
+            AlertDialog(
+                onDismissRequest = {},
+                properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+                title = { Text(if (cbzImportInProgress) "Importing CBZ…" else "Opening CBZ…") },
+                text = { CircularProgressIndicator() },
+                confirmButton = {},
             )
         }
 

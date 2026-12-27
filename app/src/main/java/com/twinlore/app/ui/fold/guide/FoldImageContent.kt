@@ -20,17 +20,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.twinlore.app.ui.components.ViewerStepButton
 import com.twinlore.app.ui.screens.MapZoomableImage
 
 const val FOLD_IMAGE_NONE = "No images in this vault. Open the app to add one."
@@ -195,7 +196,7 @@ fun FoldImageContent(
                     .align(Alignment.CenterStart)
                     .padding(start = 4.dp),
             ) {
-                StepButton(
+                ViewerStepButton(
                     icon = Icons.Default.ChevronLeft,
                     description = FOLD_IMAGE_PREVIOUS,
                     enabled = index > 0,
@@ -208,7 +209,7 @@ fun FoldImageContent(
                     .padding(end = 4.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
-                StepButton(
+                ViewerStepButton(
                     icon = Icons.Default.ChevronRight,
                     description = FOLD_IMAGE_NEXT,
                     enabled = index < images.lastIndex,
@@ -316,28 +317,6 @@ private fun ShutterButton(
                 tint = tint,
             )
         }
-    }
-}
-
-@Composable
-private fun StepButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier
-            .size(48.dp)
-            .background(Color.Black.copy(alpha = if (enabled) 0.5f else 0.2f), CircleShapeSmall),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = if (enabled) Color.White else Color.White.copy(alpha = 0.4f),
-        )
     }
 }
 
