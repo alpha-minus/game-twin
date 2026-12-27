@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -33,7 +34,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.twinlore.app.domain.ChecklistItem
 import com.twinlore.app.ui.LocalCachedFocusColor
+import com.twinlore.app.ui.screens.ChecklistViewModel.SectionWithItems
 import com.twinlore.app.ui.screens.ChecklistViewModel
 import com.twinlore.app.ui.screens.checklist.ChecklistProgressRing
 import com.twinlore.app.ui.screens.checklist.ChecklistTabBar
@@ -110,29 +113,58 @@ internal fun ChecklistPanel(
         computeShownSections(sections, hideDone, query.trim())
     }
     // Keep the drop visible until Room emits the persisted order.
-    var pending by remember(shown) { mutableStateOf<ChecklistViewModel.SectionWithItems?>(null) }
-    var drag by remember(list, active) { mutableStateOf<ChecklistDrag?>(null) }
+    var pending by remember(shown) { mutableStateOf<SectionWithItems?>(null) }
+    var drag by remember(list, active) { mutableStateOf<ChecklistDrag<ChecklistItem>?>(null) }
+    var sectionDrag by remember(list, active) { mutableStateOf<ChecklistDrag<SectionWithItems>?>(null) }
+    var pendingSections by remember(shown) { mutableStateOf<List<SectionWithItems>?>(null) }
+    var menuId by remember(tab.id, active) { mutableStateOf<String?>(null) }
+    val savedOrder = pendingSections ?: shown
+    val sectionOrder = sectionDrag?.order ?: savedOrder
     val edge = with(LocalDensity.current) { 24.dp.toPx() }
     LaunchedEffect(drag) { drag?.scrollAtEdge(edge) }
+    LaunchedEffect(sectionDrag) { sectionDrag?.scrollAtEdge(edge) }
     val totals = remember(sections) { sections.associateBy { it.section.id } }
     var scrollTo by remember(tab.id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(shown, scrollTo) {
+    LaunchedEffect(sectionOrder, scrollTo) {
         val id = scrollTo ?: return@LaunchedEffect
         var index = 0
-        for (group in shown) {
+        for (group in sectionOrder) {
             val itemIndex = group.items.indexOfFirst { it.id == id }
             if (group.section.id == id || itemIndex >= 0) {
                 list.scrollToItem(index + itemIndex + 1)
                 scrollTo = null
                 break
             }
-            index += 1 + if (group.section.expanded) group.items.size else 0
+            index += 1 + if (group.section.expanded || query.isNotBlank()) group.items.size else 0
         }
     }
     fun clearFilters() {
         query = ""
         searching = false
         if (hideDone) model.toggleHideCompleted()
+    }
+
+    val menu = totals[menuId]
+    if (menu != null) {
+        val section = menu.section
+        SectionActions(
+            group = menu,
+            modifier = modifier,
+            atTop = sections.first().section.id == section.id,
+            onClose = { menuId = null },
+            onRename = { edit = Edit(Kind.SECTION, section.id, section.name) },
+            onMoveToTop = {
+                pendingSections = shown.sortedBy { it.section.id != section.id }
+                model.reorderSections(listOf(section.id) + sections.map { it.section.id }.filterNot { it == section.id })
+                scrollTo = section.id
+            },
+            onConvert = {
+                clearFilters()
+                model.promoteItemsToSections(section.id)
+            },
+            onDelete = { model.deleteSection(section.id) },
+        )
+        return
     }
 
     Column(modifier.fillMaxSize().padding(horizontal = 8.dp)) {
@@ -238,6 +270,7 @@ internal fun ChecklistPanel(
             }
         }
 
+        val movingSection = sectionDrag
         val dragging = drag
         val dropped = pending
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = 12.dp)) {
@@ -254,16 +287,38 @@ internal fun ChecklistPanel(
                     }
                 }
             }
-            shown.forEach { group ->
+            sectionOrder.forEach { group ->
                 val section = group.section
-                val expanded = section.expanded || query.isNotBlank()
+                // Only headers participate in a section drag. Room keeps the
+                // original expansion flags so dropping restores the items.
+                val expanded = movingSection == null && (section.expanded || query.isNotBlank())
+                val lifting = movingSection?.takeIf { it.rowKey == "section:${section.id}" }
                 val original = totals.getValue(section.id)
                 item("section:${section.id}") {
                     Spacer(Modifier.height(8.dp))
                     Row(
-                        Modifier.fillMaxWidth().background(tint.copy(alpha = 0.13f), RoundedCornerShape(12.dp)),
+                        Modifier.fillMaxWidth()
+                            .zIndex(if (lifting == null) 0f else 1f)
+                            .graphicsLayer { translationY = lifting?.translation ?: 0f }
+                            .background(
+                                if (lifting == null) tint.copy(alpha = 0.13f) else MaterialTheme.colorScheme.surfaceVariant,
+                                RoundedCornerShape(12.dp),
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (shown.size > 1 && target == null && !searching && active) {
+                            ChecklistReorderHandle(
+                                label = "section ${section.name}",
+                                entry = group,
+                                rows = savedOrder,
+                                key = { "section:${it.section.id}" },
+                                list = list,
+                                onDrag = { sectionDrag = it },
+                            ) { ordered ->
+                                pendingSections = ordered
+                                model.reorderSections(reorderedChecklistIds(sections, ordered) { it.section.id })
+                            }
+                        }
                         Row(
                             Modifier.weight(1f).heightIn(min = 48.dp)
                                 .clickable(enabled = query.isBlank()) { model.toggleSectionExpanded(section.id) }
@@ -276,21 +331,21 @@ internal fun ChecklistPanel(
                                 style = MaterialTheme.typography.titleSmall)
                             Text("${original.completedCount}/${original.totalCount}", style = MaterialTheme.typography.labelMedium)
                         }
-                        IconButton({ edit = Edit(Kind.SECTION, section.id, section.name) }, enabled = target == null) {
-                            Icon(Icons.Default.Edit, "Edit section ${section.name}")
-                        }
                         IconButton({
                             if (!section.expanded) model.toggleSectionExpanded(section.id)
                             edit = Edit(Kind.ITEM, sectionId = section.id)
                         }, enabled = target == null) { Icon(Icons.Default.Add, "Add item to ${section.name}") }
+                        IconButton({ menuId = section.id }, enabled = target == null && !searching) {
+                            Icon(Icons.Default.MoreVert, "Section actions for ${section.name}")
+                        }
                     }
                 }
                 if (expanded) {
-                    val rows = dragging?.takeIf { it.sectionId == section.id }?.order
+                    val rows = dragging?.takeIf { it.order.first().sectionId == section.id }?.order
                         ?: dropped?.takeIf { it.section.id == section.id }?.items
                         ?: group.items
                     items(rows, key = { "item:${it.id}" }) { entry ->
-                        val moving = dragging?.takeIf { it.itemId == entry.id }
+                        val moving = dragging?.takeIf { it.rowKey == "item:${entry.id}" }
                         Row(
                             Modifier.fillMaxWidth()
                                 .zIndex(if (moving == null) 0f else 1f)
@@ -299,9 +354,16 @@ internal fun ChecklistPanel(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (group.items.size > 1 && target == null && !searching && active) {
-                                ChecklistReorderHandle(entry, group, list, onDrag = { drag = it }) { ordered ->
+                                ChecklistReorderHandle(
+                                    label = entry.title,
+                                    entry = entry,
+                                    rows = group.items,
+                                    key = { "item:${it.id}" },
+                                    list = list,
+                                    onDrag = { drag = it },
+                                ) { ordered ->
                                     pending = group.copy(items = ordered)
-                                    model.reorderItems(section.id, reorderedChecklistIds(original.items, ordered))
+                                    model.reorderItems(section.id, reorderedChecklistIds(original.items, ordered) { it.id })
                                 }
                             }
                             Row(
@@ -408,5 +470,85 @@ private fun ChecklistInput(
                 Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
             }
         }
+    }
+}
+
+private enum class SectionConfirmation { CONVERT, DELETE }
+
+@Composable
+private fun SectionActions(
+    group: SectionWithItems,
+    modifier: Modifier,
+    atTop: Boolean,
+    onClose: () -> Unit,
+    onRename: () -> Unit,
+    onMoveToTop: () -> Unit,
+    onConvert: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var confirmation by remember(group.section.id) { mutableStateOf<SectionConfirmation?>(null) }
+    val action = confirmation
+    Column(modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close section actions") }
+            Text(group.section.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (action != null) {
+            val convert = action == SectionConfirmation.CONVERT
+            LazyColumn(Modifier.weight(1f)) {
+                item {
+                    Text(
+                        if (convert) "Turn every item into a section? This replaces the original section and clears completion marks, including hidden ones."
+                        else "Delete this section and all its items?",
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { confirmation = null }) { Text("Cancel") }
+                TextButton(onClick = {
+                    onClose()
+                    if (convert) onConvert() else onDelete()
+                }, enabled = !convert || group.totalCount > 0) {
+                    Text(if (convert) "Convert" else "Delete", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        } else {
+            // Render inside the overlay window, which has no token for a popup.
+            LazyColumn {
+                item {
+                    SectionAction("Rename section", Icons.Default.Edit) {
+                        onClose()
+                        onRename()
+                    }
+                    SectionAction("Move to top", Icons.Default.KeyboardDoubleArrowUp, enabled = !atTop) {
+                        onClose()
+                        onMoveToTop()
+                    }
+                    if (group.totalCount > 0) {
+                        SectionAction("Convert items to sections", Icons.Default.UnfoldMore) {
+                            confirmation = SectionConfirmation.CONVERT
+                        }
+                    }
+                    SectionAction("Delete section", Icons.Default.Delete) {
+                        confirmation = SectionConfirmation.DELETE
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionAction(
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        Icon(icon, null)
+        Text(label, Modifier.weight(1f).padding(start = 12.dp))
     }
 }

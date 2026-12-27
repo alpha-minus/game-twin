@@ -138,13 +138,74 @@ class FoldChecklistContentTest {
     }
 
     @Test
+    fun dragMovesWholeSectionsWithoutChangingExpansionOrHiddenPositions() {
+        val cave = section.copy(id = "c", name = "Cave", expanded = false)
+        val done = section.copy(id = "h", name = "Hidden")
+        groups.value += listOf(
+            ChecklistViewModel.SectionWithItems(done, listOf(item.copy(id = "x", sectionId = "h", completed = true))),
+            ChecklistViewModel.SectionWithItems(cave, listOf(item.copy(id = "j", sectionId = "c", title = "Open gate"))),
+        )
+        hidden.value = true
+        show()
+        val forestGrip = compose.onNodeWithContentDescription("Reorder section Forest")
+        val caveGrip = compose.onNodeWithContentDescription("Reorder section Cave")
+        val distance = caveGrip.fetchSemanticsNode().boundsInRoot.center.y -
+            forestGrip.fetchSemanticsNode().boundsInRoot.center.y
+        forestGrip.performTouchInput {
+            down(center)
+            advanceEventTime(700)
+            moveBy(Offset(0f, distance))
+            up()
+        }
+        verify(model).reorderSections(listOf("c", "h", "s"))
+        verify(model, never()).reorderItems(any(), any())
+        verify(model, never()).toggleSectionExpanded(any())
+        verify(model, never()).toggleAllSectionsExpanded()
+        assertTrue(caveGrip.fetchSemanticsNode().boundsInRoot.top < forestGrip.fetchSemanticsNode().boundsInRoot.top)
+        compose.onNodeWithText("Find key").assertIsDisplayed()
+        compose.onNodeWithText("Open gate").assertDoesNotExist()
+    }
+
+    @Test
+    fun sectionMenuMovesToTopAndOmitsBrowserAndEmptyConversion() {
+        val cave = section.copy(id = "c", name = "Cave")
+        groups.value += ChecklistViewModel.SectionWithItems(cave, emptyList())
+        show()
+        compose.onNodeWithContentDescription("Section actions for Cave").performClick()
+        compose.onNodeWithText("Search the web").assertDoesNotExist()
+        compose.onNodeWithText("Convert items to sections").assertDoesNotExist()
+        compose.onNodeWithText("Move to top").performClick()
+        verify(model).reorderSections(listOf("c", "s"))
+    }
+
+    @Test
+    fun renameFromSectionMenuUsesInlineEditor() {
+        show()
+        compose.onNodeWithContentDescription("Section actions for Forest").performClick()
+        compose.onNodeWithText("Rename section").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Woods")
+        compose.onNodeWithContentDescription("Done").performClick()
+        verify(model).renameSection("s", "Woods")
+    }
+
+    @Test
+    fun conversionRequiresConfirmation() {
+        show()
+        compose.onNodeWithContentDescription("Section actions for Forest").performClick()
+        compose.onNodeWithText("Convert items to sections").performClick()
+        verify(model, never()).promoteItemsToSections(any())
+        compose.onNodeWithText("Convert").performClick()
+        verify(model).promoteItemsToSections("s")
+    }
+
+    @Test
     fun sectionDeletionRequiresExplicitConfirmation() {
         show()
-        compose.onNodeWithContentDescription("Edit section Forest").performClick()
-        compose.onNodeWithContentDescription("Delete").performClick()
+        compose.onNodeWithContentDescription("Section actions for Forest").performClick()
+        compose.onNodeWithText("Delete section").performClick()
         verify(model, never()).deleteSection(any())
         compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithContentDescription("Delete").performClick()
+        compose.onNodeWithText("Delete section").performClick()
         compose.onNodeWithText("Delete").performClick()
         verify(model).deleteSection("s")
     }

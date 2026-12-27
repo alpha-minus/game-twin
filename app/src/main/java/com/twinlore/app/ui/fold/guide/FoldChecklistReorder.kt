@@ -16,33 +16,31 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.twinlore.app.domain.ChecklistItem
-import com.twinlore.app.ui.screens.ChecklistViewModel.SectionWithItems
 
-// The repository assigns consecutive sort positions. Send the entire section,
+// The repository assigns consecutive sort positions. Send the entire list,
 // filling only the visible slots so a filter never moves the hidden items.
-internal fun reorderedChecklistIds(all: List<ChecklistItem>, visible: List<ChecklistItem>): List<String> {
-    val slots = visible.mapTo(mutableSetOf()) { it.id }
+internal fun <T> reorderedChecklistIds(all: List<T>, visible: List<T>, id: (T) -> String): List<String> {
+    val slots = visible.mapTo(mutableSetOf(), id)
     val ordered = visible.iterator()
-    return all.map { if (it.id in slots) ordered.next().id else it.id }
+    return all.map { if (id(it) in slots) id(ordered.next()) else id(it) }
 }
 
-internal class ChecklistDrag(
+internal class ChecklistDrag<T>(
     private val list: LazyListState,
-    val sectionId: String,
-    val itemId: String,
-    initial: List<ChecklistItem>,
+    val rowKey: String,
+    initial: List<T>,
+    private val key: (T) -> String,
 ) {
     var order by mutableStateOf(initial)
         private set
-    private fun row() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "item:$itemId" }
+    private fun row() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == rowKey }
     private var top by mutableFloatStateOf(row()?.offset?.toFloat() ?: 0f)
     val translation: Float
         get() {
             val dy = top - (row()?.offset ?: 0)
             return when {
-                order.first().id == itemId && dy < 0 -> 0f
-                order.last().id == itemId && dy > 0 -> 0f
+                key(order.first()) == rowKey && dy < 0 -> 0f
+                key(order.last()) == rowKey && dy > 0 -> 0f
                 else -> dy
             }
         }
@@ -50,8 +48,9 @@ internal class ChecklistDrag(
     fun move(delta: Float) {
         top += delta
         val current = row() ?: return
-        val from = order.indexOfFirst { it.id == itemId }
-        // Wait for LazyColumn to place the last swap before measuring again.
+        val from = order.indexOfFirst { key(it) == rowKey }
+        // Find headers by key even if a move arrives before the expanded
+        // children disappear. Ignore neighbors still on the previous side.
         val visible = list.layoutInfo.visibleItemsInfo
         // Use the leading edge and the neighbor's actual midpoint. Titles
         // can wrap, so a fixed distance per row would drift on long lists.
@@ -60,8 +59,8 @@ internal class ChecklistDrag(
         val direction = if (top > current.offset) 1 else -1
         while (to + direction in order.indices) {
             val next = to + direction
-            val neighbor = visible.firstOrNull { it.index == current.index + next - from } ?: break
-            if (neighbor.key != "item:${order[next].id}") break
+            val neighbor = visible.firstOrNull { it.key == key(order[next]) } ?: break
+            if ((neighbor.index - current.index) * direction <= 0) break
             if ((leadingEdge - (neighbor.offset + neighbor.size / 2f)) * direction <= 0) break
             to = next
         }
@@ -75,9 +74,9 @@ internal class ChecklistDrag(
             val layout = list.layoutInfo
             val center = top + item.size / 2f
             val distance = when {
-                center > layout.viewportEndOffset - edge && order.last().id != itemId ->
+                center > layout.viewportEndOffset - edge && key(order.last()) != rowKey ->
                     center + edge - layout.viewportEndOffset
-                center < layout.viewportStartOffset + edge && order.first().id != itemId ->
+                center < layout.viewportStartOffset + edge && key(order.first()) != rowKey ->
                     center - edge - layout.viewportStartOffset
                 else -> 0f
             }
@@ -87,33 +86,35 @@ internal class ChecklistDrag(
 }
 
 @Composable
-internal fun ChecklistReorderHandle(
-    entry: ChecklistItem,
-    group: SectionWithItems,
+internal fun <T> ChecklistReorderHandle(
+    label: String,
+    entry: T,
+    rows: List<T>,
+    key: (T) -> String,
     list: LazyListState,
-    onDrag: (ChecklistDrag?) -> Unit,
-    onCommit: (List<ChecklistItem>) -> Unit,
+    onDrag: (ChecklistDrag<T>?) -> Unit,
+    onCommit: (List<T>) -> Unit,
 ) {
-    val index = group.items.indexOfFirst { it.id == entry.id }
+    val index = rows.indexOf(entry)
     fun moveBy(delta: Int): Boolean {
-        onCommit(group.items.toMutableList().apply { add(index + delta, removeAt(index)) })
+        onCommit(rows.toMutableList().apply { add(index + delta, removeAt(index)) })
         return true
     }
     val commit by rememberUpdatedState(onCommit)
     val updateDrag by rememberUpdatedState(onDrag)
     Icon(
         Icons.Default.DragIndicator,
-        contentDescription = "Reorder ${entry.title}",
+        contentDescription = "Reorder $label",
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(48.dp)
             .semantics {
                 customActions = buildList {
                     if (index > 0) add(CustomAccessibilityAction("Move up") { moveBy(-1) })
-                    if (index < group.items.lastIndex) add(CustomAccessibilityAction("Move down") { moveBy(1) })
+                    if (index < rows.lastIndex) add(CustomAccessibilityAction("Move down") { moveBy(1) })
                 }
             }
-            .pointerInput(list, group, entry.id) {
-                var drag: ChecklistDrag? = null
+            .pointerInput(list, rows, key(entry)) {
+                var drag: ChecklistDrag<T>? = null
                 fun finish() {
                     drag = null
                     updateDrag(null)
@@ -121,7 +122,7 @@ internal fun ChecklistReorderHandle(
                 try {
                     detectDragGesturesAfterLongPress(
                         onDragStart = {
-                            drag = ChecklistDrag(list, group.section.id, entry.id, group.items)
+                            drag = ChecklistDrag(list, key(entry), rows, key)
                             updateDrag(drag)
                         },
                         onDrag = { change, delta ->
@@ -130,7 +131,7 @@ internal fun ChecklistReorderHandle(
                         },
                         onDragCancel = ::finish,
                         onDragEnd = {
-                            drag?.let { if (it.order != group.items) commit(it.order) }
+                            drag?.let { if (it.order != rows) commit(it.order) }
                             finish()
                         },
                     )
