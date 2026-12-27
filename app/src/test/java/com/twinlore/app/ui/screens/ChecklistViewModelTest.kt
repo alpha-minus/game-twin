@@ -122,6 +122,39 @@ class ChecklistViewModelTest {
     }
 
     @Test
+    fun reorderingSectionsKeepsItemsCompletionAndExpansionInRoom() = runTest {
+        vm.load(vaultId)
+        val tab = requireNotNull(vm.activeTabId.first { it != null })
+        val forest = repo.createSection(vaultId, tab, "Forest", expanded = true)
+        val cave = repo.createSection(vaultId, tab, "Cave", expanded = false)
+        val key = repo.createItemInSection(vaultId, forest.id, "Find key", completed = true)
+        vm.reorderSections(listOf(cave.id, forest.id))
+        idle()
+        val saved = repo.getSectionsForVault(vaultId).first { sections ->
+            sections.any { it.id == cave.id && it.sortOrder == 0 }
+        }.sortedBy { it.sortOrder }
+        assertEquals(listOf(cave.id, forest.id), saved.map { it.id })
+        assertEquals(listOf(false, true), saved.map { it.expanded })
+        assertEquals(key, repo.getItemsForVault(vaultId).first().single())
+    }
+
+    @Test
+    fun reorderedItemsRetainTheirPositionsAndCompletionInRoom() = runTest {
+        vm.load(vaultId)
+        val tab = requireNotNull(vm.activeTabId.first { it != null })
+        val section = repo.createSection(vaultId, tab, "Forest", expanded = true)
+        val key = repo.createItemInSection(vaultId, section.id, "Find key", completed = true)
+        val gate = repo.createItemInSection(vaultId, section.id, "Open gate")
+        vm.reorderItems(section.id, listOf(gate.id, key.id))
+        idle()
+        val saved = repo.getItemsForVault(vaultId).first { items ->
+            items.any { it.id == gate.id && it.sortOrder == 0 }
+        }.sortedBy { it.sortOrder }
+        assertEquals(listOf(gate.id, key.id), saved.map { it.id })
+        assertEquals(listOf(false, true), saved.map { it.completed })
+    }
+
+    @Test
     fun toggleAllSectionsExpanded_flips_expanded_state_in_active_tab() = runTest {
         vm.load(vaultId)
         idle()
