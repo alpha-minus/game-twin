@@ -228,6 +228,16 @@ class SavedTabRepository @Inject constructor(
         }
     }
 
+    suspend fun createCbzGuide(vaultId: String, source: File, name: String): Result<SavedTab> =
+        withContext(Dispatchers.IO) {
+            CbzArchive.pages(source)
+            createGuideFromSourceFile(
+                vaultId = vaultId, source = source,
+                originalFileName = if (name.endsWith(".cbz", true)) name else "$name.cbz",
+                fileType = "cbz", mimeType = CbzArchive.MIME, url = ""
+            )
+        }
+
     /** Store an already-slimmed HTML-bundle zip (code wheel or generic) as a
      *  guide. [fileType] is "wheel" or "htmlzip" (resolved by HtmlZipImporter). */
     suspend fun createHtmlZipGuide(
@@ -645,15 +655,20 @@ class SavedTabRepository @Inject constructor(
     }
 
     suspend fun getPdfPageBookmarks(vaultId: String, guideId: String): List<PdfPageBookmark> = withContext(Dispatchers.IO) {
-        pageBookmarkDao.getForTab(guideId).first().mapIndexed { index, e ->
-            PdfPageBookmark(
-                id = e.id,
-                name = e.label.orEmpty().ifEmpty { "Page ${e.scrollPosition}" },
-                pageNumber = e.scrollPosition,
-                order = index
-            )
-        }
+        observePageBookmarks(guideId).first()
     }
+
+    fun observePageBookmarks(guideId: String): Flow<List<PdfPageBookmark>> =
+        pageBookmarkDao.getForTab(guideId).map { entries ->
+            entries.mapIndexed { index, e ->
+                PdfPageBookmark(
+                    id = e.id,
+                    name = e.label.orEmpty().ifEmpty { "Page ${e.scrollPosition}" },
+                    pageNumber = e.scrollPosition,
+                    order = index
+                )
+            }
+        }
 
     suspend fun addPdfPageBookmark(vaultId: String, guideId: String, name: String, pageNumber: Int): Result<PdfPageBookmark> = withContext(Dispatchers.IO) {
         try {
