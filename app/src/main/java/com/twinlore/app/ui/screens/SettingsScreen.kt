@@ -2619,7 +2619,8 @@ private fun ExpandableSettingsSection(
 internal fun SettingsToggleRow(
     label: String,
     subtitle: String? = null,
-    checked: Boolean
+    checked: Boolean,
+    enabled: Boolean = true,
 ) {
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
@@ -2648,6 +2649,7 @@ internal fun SettingsToggleRow(
         Spacer(modifier = Modifier.width(12.dp))
         Switch(
             checked = checked,
+            enabled = enabled,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = accentColor,

@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -40,11 +38,8 @@ import com.twinlore.app.ui.navigation.NavigableMenuItem
 @Composable
 internal fun VaultTabDrawer(
     features: Set<AppFeature>,
-    journeyAvailable: Boolean,
     onApplyPreset: (Set<AppFeature>) -> Unit,
     onSetVisible: (AppFeature, Boolean) -> Unit,
-    onSetUpJourney: () -> Unit,
-    onSleep: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -58,19 +53,7 @@ internal fun VaultTabDrawer(
                 .navigationBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.feature_vault_tabs), style = MaterialTheme.typography.titleLarge)
-                NavigableButton(
-                    text = stringResource(R.string.feature_vault_sleep),
-                    icon = Icons.Default.Bedtime,
-                    onClick = onSleep,
-                    compact = true,
-                )
-            }
+            Text(stringResource(R.string.feature_vault_tabs), style = MaterialTheme.typography.titleLarge)
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -92,35 +75,25 @@ internal fun VaultTabDrawer(
                 FeatureBody(stringResource(R.string.feature_shared_preferences))
                 Divider(Modifier.padding(vertical = 4.dp))
 
-                for (feature in AppFeature.entries) {
+                for (feature in AppFeature.fullExperience) {
                     val enabled = feature in features
                     val label = stringResource(feature.label)
-                    val description = stringResource(feature.description)
-                    if (feature == AppFeature.BROWSER) {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                            FeatureBody(description)
-                        }
-                    } else {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            NavigableMenuItem(
-                                content = { SettingsToggleRow(label, description, enabled) },
-                                onClick = { onSetVisible(feature, !enabled) },
-                                focusId = "vault_feature_${feature.name.lowercase()}",
-                                modifier = Modifier.weight(1f).semantics {
-                                    role = Role.Switch
-                                    toggleableState = ToggleableState(enabled)
-                                },
-                            )
-                            FeaturePreviewButton(feature)
-                        }
-                        if (feature == AppFeature.JOURNEY && enabled && !journeyAvailable) {
-                            NavigableButton(
-                                text = stringResource(R.string.feature_journey_finish_setup),
-                                onClick = onSetUpJourney,
-                                compact = true,
-                            )
-                        }
+                    val required = feature == AppFeature.BROWSER && AppFeature.requiresBrowser(features)
+                    val description = stringResource(
+                        if (required) R.string.feature_browser_required else feature.description
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        NavigableMenuItem(
+                            content = { SettingsToggleRow(label, description, enabled, enabled = !required) },
+                            enabled = !required,
+                            onClick = { onSetVisible(feature, !enabled) },
+                            focusId = "vault_feature_${feature.name.lowercase()}",
+                            modifier = Modifier.weight(1f).semantics {
+                                role = Role.Switch
+                                toggleableState = ToggleableState(enabled)
+                            },
+                        )
+                        FeaturePreviewButton(feature)
                     }
                 }
             }
@@ -137,11 +110,12 @@ internal val AppFeature.label: Int
         AppFeature.CHECKLISTS -> R.string.feature_checklists
         AppFeature.BROWSER -> R.string.feature_browser
         AppFeature.AI_ASSISTANT -> R.string.feature_ai
+        AppFeature.SLEEP -> R.string.feature_vault_sleep
         AppFeature.JOURNEY -> R.string.feature_journey
     }
 
 @get:StringRes
-private val AppFeature.description: Int
+internal val AppFeature.description: Int
     get() = when (this) {
         AppFeature.GUIDES -> R.string.feature_guides_desc
         AppFeature.IMAGES -> R.string.feature_images_desc
@@ -149,5 +123,6 @@ private val AppFeature.description: Int
         AppFeature.CHECKLISTS -> R.string.feature_checklists_desc
         AppFeature.BROWSER -> R.string.feature_browser_desc
         AppFeature.AI_ASSISTANT -> R.string.feature_ai_desc
+        AppFeature.SLEEP -> R.string.feature_sleep_desc
         AppFeature.JOURNEY -> R.string.feature_journey_desc
     }

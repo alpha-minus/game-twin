@@ -105,7 +105,6 @@ fun LibraryTopMenuBar(
     val ledSaturationBoost by settingsViewModel.ledSaturationBoost.collectAsState(initial = 0.75f)
     val ledTurnOffTime by settingsViewModel.ledTurnOffTime.collectAsState(initial = LedTurnOffTime.SEC_15)
 
-    val journeyAvailable by settingsViewModel.journeyAvailable.collectAsState(initial = false)
 
     val palette = LocalThemePalette.current
     val isDarkTheme = palette.isDark
@@ -487,7 +486,6 @@ fun LibraryTopMenuBar(
             }
         }
         
-        if (journeyAvailable) {
         val journeyInteractionSource = remember { MutableInteractionSource() }
         val isJourneyFocused by journeyInteractionSource.collectIsFocusedAsState()
         LaunchedEffect(isJourneyFocused) {
@@ -559,7 +557,6 @@ fun LibraryTopMenuBar(
                     tint = if (isJourneyFocused) focusColor else unfocusedIconColor
                 )
             }
-        }
         }
 
         // Settings button (not in focus chain)

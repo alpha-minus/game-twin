@@ -108,12 +108,6 @@ class MainViewModel @Inject constructor(
     private val deviceIdMigrator: DeviceIdMigrator,
     private val textGuideSplitter: com.twinlore.app.data.library.TextGuideSplitter,
     private val browserSaveCoordinator: BrowserSaveCoordinator,
-    /**
-     * Read for one question only: whether the Achievement Journey is still a place this app offers
-     * to go, when back out of Settings would otherwise restore it. See [exitSettings].
-     */
-    private val raCredentialsRepository:
-        com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository,
     private val overlayMemory: com.twinlore.app.ui.fold.OverlayMemory,
 ) : BaseViewModel() {
 
@@ -1431,13 +1425,6 @@ class MainViewModel @Inject constructor(
     val visibleFeatures = settingsRepository.visibleFeatures
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val journeyAvailable = kotlinx.coroutines.flow.combine(
-        visibleFeatures,
-        raCredentialsRepository.journeyConfigured,
-    ) { features, configured ->
-        AppFeature.JOURNEY in features.orEmpty() && configured
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
     private suspend fun visibleVaultTabs(): List<VaultTab> =
         AppFeature.vaultTabs(visibleFeatures.value ?: settingsRepository.visibleFeatures.first())
 
@@ -1932,7 +1919,7 @@ class MainViewModel @Inject constructor(
 
     /** Settings have loaded before a vault opens, so entry points can check visibility synchronously. */
     fun isFeatureVisible(feature: AppFeature): Boolean =
-        feature == AppFeature.BROWSER || feature in visibleFeatures.value.orEmpty()
+        feature in visibleFeatures.value.orEmpty()
 
     /** Set a URL to load when the Browser tab is shown for this vault. Call before setVaultSessionTab(vaultId, Browser). */
     fun setPendingUrlForBrowserTab(vaultId: String, url: String) {
@@ -2150,7 +2137,7 @@ class MainViewModel @Inject constructor(
         }
         viewModelScope.launch {
             when {
-                destination is AppState.Journey && journeyStillAvailable() ->
+                destination is AppState.Journey ->
                     stateManager.setState(destination)
                 destination is AppState.VaultSession -> stateManager.setState(
                     destination.copy(activeTab = tabForEntry(destination.activeTab)),
@@ -2160,11 +2147,6 @@ class MainViewModel @Inject constructor(
             }
         }
     }
-
-    private suspend fun journeyStillAvailable(): Boolean =
-        AppFeature.JOURNEY in (visibleFeatures.value ?: settingsRepository.visibleFeatures.first()) &&
-            !raCredentialsRepository.getCredentials()?.username.isNullOrBlank() &&
-            raCredentialsRepository.hasCustomApiKey()
 
     fun navigateToSettings(expandAchievements: Boolean = false, page: SettingsPage? = null) {
         val from = stateManager.getCurrentState()
@@ -2191,7 +2173,6 @@ class MainViewModel @Inject constructor(
      */
     fun navigateToJourney(lockedGameId: Int? = null, lockedGameTitle: String? = null) {
         viewModelScope.launch {
-            if (!journeyStillAvailable()) return@launch
             journeyReturnState = stateManager.currentState.value
             stateManager.setState(AppState.Journey(lockedGameId, lockedGameTitle))
         }

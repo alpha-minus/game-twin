@@ -1454,23 +1454,23 @@ class SettingsRepository @Inject constructor(
 
     private fun readFeatures(preferences: Preferences): Set<AppFeature> {
         val names = preferences[VISIBLE_FEATURES_KEY] ?: return legacyFeatures(preferences)
-        return AppFeature.entries.filterTo(mutableSetOf()) { it == AppFeature.BROWSER || it.name in names }
+        return AppFeature.entries.filterTo(mutableSetOf()) { it.name in names }
+            .let(AppFeature::withDependencies)
     }
 
     val visibleFeatures: Flow<Set<AppFeature>> = dataStore.data.map(::readFeatures).distinctUntilChanged()
 
     suspend fun setVisibleFeatures(features: Set<AppFeature>) {
         dataStore.edit { preferences ->
-            preferences[VISIBLE_FEATURES_KEY] = (features + AppFeature.BROWSER).map { it.name }.toSet()
+            preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(features).map { it.name }.toSet()
         }
     }
 
     suspend fun setFeatureVisible(feature: AppFeature, visible: Boolean) {
-        if (feature == AppFeature.BROWSER) return
         dataStore.edit { preferences ->
             val current = readFeatures(preferences)
             val updated = if (visible) current + feature else current - feature
-            preferences[VISIBLE_FEATURES_KEY] = updated.map { it.name }.toSet()
+            preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(updated).map { it.name }.toSet()
         }
     }
 

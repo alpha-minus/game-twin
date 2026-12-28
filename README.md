@@ -47,8 +47,9 @@ On dual-screen devices, release builds capture the screen opposite the Game Twin
 
 1. Install the APK from [Releases](https://github.com/alpha-minus/game-twin/releases/latest), or add the repo to Obtainium with the badge above.
 2. Add a game manually to start with Guides, Images, and Browser. Game Twin stores your library in internal storage.
-3. In a vault, tap **Tabs** in the bottom bar to choose **Full experience**, toggle individual tabs, or preview features. The Browser stays available for guide searches. The same menu has **Sleep**. Find optional account setup under **Achievements** and **AI Assistant**.
-4. Use **Settings → Library Data & Sync** to choose an external folder for your library or load an existing one. For automatic game detection, connect RetroAchievements or Steam, or pick your ES-DE, Cocoon, or RetroArch folder in Settings.
+3. In a vault, tap **Tools** in the bottom bar to preview tools, customize the bar or enable everything with **Full experience**. Guides, Images and Checklists require Browser. Turn all three off to hide Browser. Add **Sleep** to the bottom bar to darken the screen, then tap anywhere to wake.
+4. Open **Journey** from the library’s top bar to preview unlock timelines. Find optional account setup under **Achievements** and **AI Assistant**.
+5. Use **Settings → Library Data & Sync** to choose an external folder for your library or load an existing one. For automatic game detection, connect RetroAchievements or Steam, or pick your ES-DE, Cocoon, or RetroArch folder in Settings.
 
 ---
 

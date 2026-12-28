@@ -81,26 +81,46 @@ class SettingsRepositoryOnboardingTest {
         val settings = SettingsRepository(context)
         settings.initializeOnboarding { false }
         settings.setVisibleFeatures(AppFeature.fullExperience)
-        settings.setFeatureVisible(AppFeature.JOURNEY, false)
+        settings.setFeatureVisible(AppFeature.SLEEP, false)
         val reopened = SettingsRepository(context)
 
         reopened.initializeOnboarding { error("Onboarding should only run once") }
 
-        assertFalse(AppFeature.JOURNEY in reopened.visibleFeatures.first())
-        assertEquals(AppFeature.fullExperience - AppFeature.JOURNEY, reopened.visibleFeatures.first())
+        assertFalse(AppFeature.SLEEP in reopened.visibleFeatures.first())
+        assertEquals(AppFeature.fullExperience - AppFeature.SLEEP, reopened.visibleFeatures.first())
         assertEquals(settings.internalLibraryUri.toString(), reopened.homeFolderUri.first())
     }
 
     @Test
-    fun `Browser returns for saved choices that excluded it and cannot be hidden`() = runTest {
-        context.dataStore.edit {
-            it[stringSetPreferencesKey("visible_features")] = setOf(AppFeature.GUIDES.name)
-        }
+    fun `each dependent tab enables and locks Browser until removed`() = runTest {
         val settings = SettingsRepository(context)
-        assertEquals(setOf(AppFeature.GUIDES, AppFeature.BROWSER), settings.visibleFeatures.first())
-        settings.setVisibleFeatures(emptySet())
-        settings.setFeatureVisible(AppFeature.BROWSER, false)
-        assertEquals(setOf(AppFeature.BROWSER), settings.visibleFeatures.first())
-        assertEquals(listOf(VaultTab.Browser), AppFeature.vaultTabs(emptySet()))
+        for (feature in listOf(AppFeature.GUIDES, AppFeature.IMAGES, AppFeature.CHECKLISTS)) {
+            context.dataStore.edit {
+                it[stringSetPreferencesKey("visible_features")] = setOf(feature.name)
+            }
+            val expected = setOf(feature, AppFeature.BROWSER)
+            assertEquals(expected, settings.visibleFeatures.first())
+            settings.setFeatureVisible(AppFeature.BROWSER, false)
+            assertEquals(expected, settings.visibleFeatures.first())
+            settings.setFeatureVisible(feature, false)
+            settings.setFeatureVisible(AppFeature.BROWSER, false)
+            assertTrue(settings.visibleFeatures.first().isEmpty())
+            settings.setFeatureVisible(feature, true)
+            assertEquals(expected, settings.visibleFeatures.first())
+        }
+    }
+
+    @Test
+    fun `Sleep is optional and Browser can stay hidden across restarts`() = runTest {
+        val settings = SettingsRepository(context)
+        settings.setVisibleFeatures(setOf(AppFeature.ACHIEVEMENTS, AppFeature.AI_ASSISTANT, AppFeature.JOURNEY))
+        settings.setFeatureVisible(AppFeature.SLEEP, true)
+        val saved = SettingsRepository(context).visibleFeatures.first()
+        assertFalse(AppFeature.JOURNEY in saved)
+        assertTrue(AppFeature.SLEEP in saved)
+        assertEquals(listOf(VaultTab.Achievements, VaultTab.Ai), AppFeature.vaultTabs(saved))
+        settings.setFeatureVisible(AppFeature.SLEEP, false)
+        assertFalse(AppFeature.SLEEP in settings.visibleFeatures.first())
+        assertTrue(AppFeature.vaultTabs(emptySet()).isEmpty())
     }
 }

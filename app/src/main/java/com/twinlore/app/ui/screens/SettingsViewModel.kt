@@ -925,10 +925,6 @@ class SettingsViewModel @Inject constructor(
     val visibleFeatures = settingsRepository.visibleFeatures
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val journeyAvailable = combine(visibleFeatures, raCredentialsRepository.journeyConfigured) { features, configured ->
-        AppFeature.JOURNEY in features.orEmpty() && configured
-    }
-
     fun setVisibleFeatures(features: Set<AppFeature>) {
         viewModelScope.launch { settingsRepository.setVisibleFeatures(features) }
     }

@@ -228,3 +228,25 @@ device sleeps. Re-pair via Developer options. The harness's cleanup trap
 (`dumpsys battery reset` on exit) won't run if the connection is fully
 dead; reset manually with `adb shell dumpsys battery reset` after
 reconnect.
+
+## Game Twin tutorial videos
+
+The eight local previews use Android Compose components rendered under Robolectric.
+The capture test supplies sample view-model states and assembles the vault bar around
+each screen. It uses local page images for document and web content. It does not need
+player data, API keys, a running emulator or a live game.
+
+Run these commands from the repository root with the usual Android build environment,
+Python 3, Pillow, Noto Sans Regular and Bold (SIL Open Font License), and FFmpeg with libx264.
+
+```sh
+python3 scripts/render-previews.py app/build/tutorials
+./gradlew -I scripts/capture-previews.gradle -PciTestGroup=remaining :app:testDebugUnitTest --tests '*TutorialCaptureTest'
+python3 scripts/render-previews.py app/build/tutorials --sheet
+python3 scripts/render-previews.py app/build/tutorials --encode
+```
+
+Check `app/build/tutorials/review.jpg` and play the MP4s after a UI change.
+Tap positions in `scripts/render-previews.py` refer to the 1200 × 960 capture before
+the caption band is added. The script draws all fictional game art, map tiles,
+documents, covers and badges locally. Only the silent videos ship in the app.

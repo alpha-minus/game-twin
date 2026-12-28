@@ -1,0 +1,8 @@
+// Apply only when rebuilding the in-app tutorials. Keep captures out of normal test runs.
+allprojects {
+    tasks.withType(Test).configureEach {
+        include 'com/twinlore/app/ui/screens/TutorialCaptureTest.class'
+        systemProperty 'captureDir', rootProject.file('app/build/tutorials').absolutePath
+        outputs.upToDateWhen { false }
+    }
+}

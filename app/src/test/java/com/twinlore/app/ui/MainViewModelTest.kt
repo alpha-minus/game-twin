@@ -73,12 +73,6 @@ class MainViewModelTest {
     private lateinit var vaultRepository: VaultRepository
     private lateinit var vaultModeStateManager: VaultModeStateManager
 
-    /**
-     * The two things the journey's doorways are gated on, held here rather than in `setup`'s locals
-     * so a test can switch the feature off the way Settings does and then press back.
-     */
-    private lateinit var raCredentials:
-        com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository
     private val featureVisibility = MutableStateFlow(AppFeature.fullExperience)
 
     private val testDispatcher = StandardTestDispatcher()
@@ -109,12 +103,6 @@ class MainViewModelTest {
         val licenseManager = mock<LicenseManager>()
         val licenseValidationWorker = mock<LicenseValidationWorker>()
         val settingsRepository = mock<SettingsRepository>()
-        raCredentials = mock<com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository> {
-            on { journeyConfigured } doReturn flowOf(true)
-            on { hasCustomApiKey() } doReturn true
-            onBlocking { getCredentials() } doReturn
-                com.twinlore.app.data.retroachievements.RaCredentials("me", "key")
-        }
         val trackedFileSource = mock<TrackedFileSource>()
         val contentUriFileWatcher = mock<ContentUriFileWatcher>()
         val syncLatestPlayedGameUseCase = mock<SyncLatestPlayedGameUseCase>()
@@ -195,7 +183,6 @@ class MainViewModelTest {
             mock<DeviceIdMigrator>(),
             mock<com.twinlore.app.data.library.TextGuideSplitter>(),
             mock<com.twinlore.app.data.library.BrowserSaveCoordinator>(),
-            raCredentials,
             com.twinlore.app.ui.fold.FakeOverlayMemory(),
         ).owned()
     }
@@ -325,42 +312,17 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `Journey switched off inside Settings sends back to the library`() = runTest(testDispatcher) {
+    fun `Journey opens independently of vault tools and returns from account setup`() = runTest(testDispatcher) {
+        featureVisibility.value = AppFeature.essentials
         viewModel.navigateToJourney()
         advanceUntilIdle()
-        viewModel.navigateToSettings()
-        advanceUntilIdle()
+        assertTrue(viewModel.currentState.first() is AppState.Journey)
 
-        featureVisibility.value = AppFeature.fullExperience - AppFeature.JOURNEY
+        viewModel.navigateToSettings(page = SettingsPage.RETRO_ACHIEVEMENTS)
         advanceUntilIdle()
         viewModel.exitSettings()
         advanceUntilIdle()
-
-        assertEquals(AppState.Library, viewModel.currentState.first())
-    }
-
-    @Test
-    fun `an account cleared inside Settings sends back to the library`() = runTest(testDispatcher) {
-        viewModel.navigateToJourney()
-        advanceUntilIdle()
-        viewModel.navigateToSettings()
-        advanceUntilIdle()
-
-        kotlinx.coroutines.runBlocking { whenever(raCredentials.getCredentials()).thenReturn(null) }
-        viewModel.exitSettings()
-        advanceUntilIdle()
-
-        assertEquals(AppState.Library, viewModel.currentState.first())
-    }
-
-    @Test
-    fun `a bundled key connection cannot open Journey`() = runTest(testDispatcher) {
-        whenever(raCredentials.hasCustomApiKey()).thenReturn(false)
-
-        viewModel.navigateToJourney()
-        advanceUntilIdle()
-
-        assertEquals(AppState.Library, viewModel.currentState.first())
+        assertTrue(viewModel.currentState.first() is AppState.Journey)
     }
 
     @Test
@@ -630,9 +592,6 @@ class MainViewModelTest {
                 mock<DeviceIdMigrator>(),
                 mock<com.twinlore.app.data.library.TextGuideSplitter>(),
                 mock<com.twinlore.app.data.library.BrowserSaveCoordinator>(),
-                mock<com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository> {
-                on { journeyConfigured } doReturn flowOf(false)
-            },
                 com.twinlore.app.ui.fold.FakeOverlayMemory(),
             ).owned()
 

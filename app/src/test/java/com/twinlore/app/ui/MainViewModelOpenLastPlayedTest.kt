@@ -26,7 +26,6 @@ import com.twinlore.app.data.library.MigrationCoordinator
 import com.twinlore.app.data.library.sync.LibrarySyncCoordinator
 import com.twinlore.app.data.license.LicenseManager
 import com.twinlore.app.data.license.LicenseValidationWorker
-import com.twinlore.app.data.retroachievements.RaCredentials
 import com.twinlore.app.data.update.UpdateManager
 import com.twinlore.app.domain.AppState
 import com.twinlore.app.domain.StateManager
@@ -179,10 +178,6 @@ class MainViewModelOpenLastPlayedTest {
         val librarySyncCoordinator = mock<LibrarySyncCoordinator>().also { c ->
             whenever(c.promptState).thenReturn(MutableStateFlow(null))
         }
-        val raCredentials = mock<com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository> {
-            onBlocking { getCredentials() } doReturn RaCredentials("me", "key")
-            on { journeyConfigured } doReturn flowOf(true)
-        }
         return MainViewModel(
             stateManager, foldHandover, vaultModeStateManager, mock<LicenseManager>(), mock<LicenseValidationWorker>(),
             settingsRepository, mock<TrackedFileSource>(), contentUriFileWatcher,
@@ -204,7 +199,6 @@ class MainViewModelOpenLastPlayedTest {
             mock<DeviceIdMigrator>(),
             mock<com.twinlore.app.data.library.TextGuideSplitter>(),
             mock<BrowserSaveCoordinator>(),
-            raCredentials,
             overlayMemory,
         ).also { viewModelStore.put("vm-${viewModelKeys++}", it) }
     }

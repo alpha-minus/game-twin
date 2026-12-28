@@ -260,7 +260,6 @@ fun RetroAchievementContent(
     bottomBarFocusRequester: androidx.compose.ui.focus.FocusRequester? = null
 ) {
     val settingsVm = settingsViewModel ?: hiltViewModel()
-    val journeyAvailable by settingsVm.journeyAvailable.collectAsState(initial = false)
     val visibleFeatures by settingsVm.visibleFeatures.collectAsState()
     val checklistsVisible = AppFeature.CHECKLISTS in visibleFeatures.orEmpty()
     val progress by viewModel.progress.collectAsState()
@@ -597,7 +596,7 @@ fun RetroAchievementContent(
                                         focusRequester = gridFocusRequester,
                                         iconSize = 28.dp
                                     )
-                                    if (journeyAvailable && raGameId != null && mainViewModel != null) {
+                                    if (raGameId != null && mainViewModel != null) {
                                         NavigableActionButton(
                                             icon = Icons.Default.Timeline,
                                             contentDescription = "Achievement journey",

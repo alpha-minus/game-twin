@@ -50,7 +50,8 @@ class FeatureOnboardingTest {
 
         compose.onNodeWithText("A Google Gemini API key is required. Google usage charges may apply.").assertExists()
         compose.onNodeWithContentDescription("AI Assistant preview").performClick()
-        compose.onNodeWithText("Game Twin release capture").assertExists()
+        compose.onNodeWithText("Pause").performClick()
+        compose.onNodeWithText("Play").performClick()
         compose.runOnIdle { assertEquals(false, setupOpened) }
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Set up AI Assistant").performClick()
@@ -72,7 +73,8 @@ class FeatureOnboardingTest {
         }
 
         compose.onNodeWithContentDescription("Checklists preview").performClick()
-        compose.onNodeWithText("Game Twin release capture").assertExists()
+        compose.onNodeWithText("Pause").performClick()
+        compose.onNodeWithText("Play").performClick()
         compose.runOnIdle { assertEquals(false, addingSection) }
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Add section").performClick()

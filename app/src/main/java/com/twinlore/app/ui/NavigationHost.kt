@@ -186,7 +186,7 @@ fun NavigationHost(
                         lockedGameId = js?.lockedGameId,
                         lockedGameTitle = js?.lockedGameTitle,
                         onBack = { viewModel.handleBackNavigation() },
-                        onOpenSettings = { viewModel.navigateToSettings(expandAchievements = true) },
+                        onOpenSettings = { viewModel.navigateToSettings(page = com.twinlore.app.domain.SettingsPage.RETRO_ACHIEVEMENTS) },
                         onOpenStats = { viewModel.navigateToGameStats() },
                         modifier = Modifier.fillMaxSize()
                     )
