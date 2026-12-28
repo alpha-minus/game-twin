@@ -119,7 +119,7 @@ fun NavigationHost(
                 key.startsWith("vault_") && branchState is AppState.VaultSession -> {
                     VaultSessionScreen(
                         vaultId = branchState.vaultId,
-                        activeTab = branchState.activeTab,
+                        requestedTab = branchState.activeTab,
                         mainViewModel = viewModel,
                         modifier = Modifier.fillMaxSize(),
                         preResolvedArtworkUri = branchState.artworkUri,
@@ -129,7 +129,7 @@ fun NavigationHost(
                 key.startsWith("vault_") && branchState is AppState.MapViewer -> {
                     VaultSessionScreen(
                         vaultId = branchState.vaultId,
-                        activeTab = VaultTab.Map,
+                        requestedTab = VaultTab.Map,
                         mainViewModel = viewModel,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -150,7 +150,6 @@ fun NavigationHost(
                 key == "settings" -> {
                     SettingsScreen(
                         page = viewModel.settingsPage.collectAsState().value,
-                        onOpenFeatures = { viewModel.navigateToSettings(page = com.twinlore.app.domain.SettingsPage.FEATURES) },
                         expandAchievements = viewModel.expandAchievementsOnce.collectAsState().value,
                         onAchievementsExpanded = { viewModel.consumeExpandAchievements() },
                         onBackClick = { viewModel.exitSettings() },

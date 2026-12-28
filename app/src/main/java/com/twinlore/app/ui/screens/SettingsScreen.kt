@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -178,7 +179,6 @@ fun SettingsScreen(
     onBackClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     page: SettingsPage? = null,
-    onOpenFeatures: () -> Unit = {},
 ) {
     // Same landscape immersion as the library/vault screens — the Android
     // status bar has no business over Settings on a handheld.
@@ -213,7 +213,6 @@ fun SettingsScreen(
                     expandAchievements = expandAchievements,
                     onAchievementsExpanded = onAchievementsExpanded,
                     onBackClick = onBackClick,
-                    onOpenFeatures = onOpenFeatures,
                     modifier = contentModifier,
                 )
             } else {
@@ -228,7 +227,6 @@ private fun SettingsScreenContent(
     expandAchievements: Boolean = false,
     onAchievementsExpanded: () -> Unit = {},
     onBackClick: () -> Unit = {},
-    onOpenFeatures: () -> Unit = {},
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     modifier: Modifier = Modifier
 ) {
@@ -471,6 +469,7 @@ private fun SettingsScreenContent(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .statusBarsPadding()
             // imePadding so the scrollable area shrinks when the keyboard
             // opens. targetSdk 35 enforces edge-to-edge on Android 15+, so
             // the manifest's `adjustResize` is effectively ignored — without
@@ -501,13 +500,6 @@ private fun SettingsScreenContent(
         }
         
         // ── Look & Feel ──
-        NavigableMenuItem(
-            text = "Features",
-            onClick = onOpenFeatures,
-            focusId = "settings_features",
-        )
-        Divider(modifier = Modifier.padding(vertical = 12.dp))
-
         ExpandableSettingsSection(title = "Look & Feel", focusId = "settings_section_look_and_feel") {
             PaletteSetting(
                 currentPalette = themePaletteSelection,
@@ -2321,6 +2313,8 @@ private fun SettingsScreenContent(
 internal fun RetroAchievementsSettings(settingsViewModel: SettingsViewModel) {
     val raCredentials by settingsViewModel.raCredentials.collectAsState(initial = null)
     val raValidationState by settingsViewModel.raValidationState.collectAsState(initial = SettingsViewModel.RaValidationState.Idle)
+    val raKey by settingsViewModel.raApiKeyOverride.collectAsState()
+    val hasBundledKey = com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository.BUNDLED_API_KEY.isNotBlank()
     // ── RetroAchievements sub-section ──
     Row(
         modifier = Modifier
@@ -2357,23 +2351,22 @@ internal fun RetroAchievementsSettings(settingsViewModel: SettingsViewModel) {
             }
         }
     }
-    RetroAchievementsSetting(
-        raCredentials = raCredentials,
-        raValidationState = raValidationState,
-        onValidateAndSave = { user, key -> settingsViewModel.validateAndSaveRetroAchievementsCredentials(user, key) },
-        onClear = { settingsViewModel.clearRetroAchievementsCredentials() },
-        onClearValidationState = { settingsViewModel.clearRaValidationState() },
-        focusId = "settings_ra"
-    )
-    val raKey by settingsViewModel.raApiKeyOverride.collectAsState()
     com.twinlore.app.ui.components.ApiKeyRow(
         label = "RetroAchievements API key",
         currentValue = raKey,
         onSave = settingsViewModel::setRaApiKeyOverride,
+        allowDefault = hasBundledKey,
         // The key moved to its own tab on the RA settings page; the bare /settings link
         // lands on the profile tab, where there is no key to copy.
         keySourceUrl = "https://retroachievements.org/settings?tab=applications",
         keySourceLabel = "RetroAchievements Settings",
+    )
+    RetroAchievementsSetting(
+        raCredentials = raCredentials,
+        raValidationState = raValidationState,
+        hasApiKey = raKey.isNotBlank() || hasBundledKey,
+        onConnect = { user -> settingsViewModel.validateAndSaveRetroAchievementsCredentials(user, "") },
+        onClearValidationState = settingsViewModel::clearRaValidationState,
     )
 }
 
@@ -4076,19 +4069,13 @@ private fun FocusColorSetting(
 private fun RetroAchievementsSetting(
     raCredentials: RaCredentials?,
     raValidationState: SettingsViewModel.RaValidationState,
-    onValidateAndSave: (username: String, apiKey: String) -> Unit,
-    onClear: () -> Unit,
+    hasApiKey: Boolean,
+    onConnect: (username: String) -> Unit,
     onClearValidationState: () -> Unit,
-    focusId: String
 ) {
-
     var username by remember(raCredentials?.username) { mutableStateOf(raCredentials?.username ?: "") }
-
-    LaunchedEffect(raCredentials) {
-        if (raCredentials != null) {
-            username = raCredentials.username
-        }
-    }
+    val connecting = raValidationState is SettingsViewModel.RaValidationState.Loading
+    val canConnect = hasApiKey && username.isNotBlank() && !connecting
 
     Column(
         modifier = Modifier
@@ -4101,8 +4088,19 @@ private fun RetroAchievementsSetting(
             label = "Username",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             singleLine = true,
-            onSubmit = { if (username.isNotBlank()) onValidateAndSave(username, "") },
-            trailingLoading = raValidationState is SettingsViewModel.RaValidationState.Loading
+            enabled = hasApiKey && !connecting,
+            onSubmit = { if (canConnect) onConnect(username) },
+            trailingLoading = connecting,
+        )
+        if (!hasApiKey) {
+            FeatureBody(stringResource(R.string.feature_ra_key_first), Modifier.padding(horizontal = 16.dp))
+        }
+        NavigableButton(
+            text = stringResource(R.string.feature_ra_connect),
+            onClick = { onConnect(username) },
+            enabled = canConnect,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            compact = true,
         )
         when (raValidationState) {
             is SettingsViewModel.RaValidationState.Error -> {

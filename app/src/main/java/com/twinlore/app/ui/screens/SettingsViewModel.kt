@@ -497,6 +497,10 @@ class SettingsViewModel @Inject constructor(
                 else -> raCredentialsRepository.getCustomApiKey()
                     ?: RetroAchievementsCredentialsRepository.BUNDLED_API_KEY
             }
+            if (effectiveKey.isBlank()) {
+                _raValidationState.value = RaValidationState.Error("Save your API key before connecting")
+                return@launch
+            }
             _raValidationState.value = RaValidationState.Loading
             // Username before this save, to detect an actual account change below.
             val previousUsername = raCredentialsRepository.getCredentials()?.username

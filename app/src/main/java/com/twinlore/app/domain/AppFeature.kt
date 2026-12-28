@@ -14,6 +14,6 @@ enum class AppFeature(val vaultTab: VaultTab? = null) {
         val fullExperience: Set<AppFeature> = entries.toSet()
 
         fun vaultTabs(features: Set<AppFeature>): List<VaultTab> =
-            entries.filter { it in features }.mapNotNull { it.vaultTab }
+            entries.filter { it == BROWSER || it in features }.mapNotNull { it.vaultTab }
     }
 }

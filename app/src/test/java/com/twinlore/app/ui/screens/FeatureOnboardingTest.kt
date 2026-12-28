@@ -29,7 +29,8 @@ class FeatureOnboardingTest {
             }
         }
 
-        compose.onNodeWithText("Journey preview").assertExists()
+        compose.onNodeWithText("Replay and share animated unlock timelines with a RetroAchievements account and personal API key.")
+            .assertExists()
         compose.onNodeWithText("Set up RetroAchievements").performClick()
         compose.runOnIdle { assertEquals("RA", provider) }
         compose.onNodeWithText("Set up Steam").performScrollTo().performClick()

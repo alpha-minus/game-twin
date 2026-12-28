@@ -22,7 +22,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LinkOff
@@ -48,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,7 +114,7 @@ import com.twinlore.app.util.PerfLog
 @Composable
 fun VaultSessionScreen(
     vaultId: String,
-    activeTab: VaultTab,
+    requestedTab: VaultTab,
     mainViewModel: MainViewModel,
     modifier: Modifier = Modifier,
     preResolvedArtworkUri: String? = null,
@@ -204,31 +205,13 @@ fun VaultSessionScreen(
     val featurePreferences by mainViewModel.visibleFeatures.collectAsState()
     val features = featurePreferences ?: return
     val visibleTabs = remember(features) { AppFeature.vaultTabs(features) }
+    val activeTab = requestedTab.takeIf { it in visibleTabs } ?: visibleTabs.first()
     val statusBarMode by settingsViewModel.statusBarMode.collectAsState(initial = com.twinlore.app.data.StatusBarMode.STANDARD)
     val journeyAvailable by mainViewModel.journeyAvailable.collectAsState()
 
-    LaunchedEffect(activeTab, visibleTabs) {
-        if (activeTab !in visibleTabs) {
-            visibleTabs.firstOrNull()?.let { mainViewModel.setVaultSessionTab(vaultId, it) }
-        }
+    LaunchedEffect(requestedTab, activeTab) {
+        if (requestedTab != activeTab) mainViewModel.setVaultSessionTab(vaultId, activeTab)
     }
-    if (visibleTabs.isEmpty()) {
-        Column(
-            modifier = modifier.fillMaxSize().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            FeatureBody(stringResource(R.string.feature_vault_empty))
-            Button(onClick = { mainViewModel.navigateToSettings(page = SettingsPage.FEATURES) }) {
-                Text(stringResource(R.string.feature_open_settings))
-            }
-            TextButton(onClick = { mainViewModel.handleBackNavigation() }) {
-                Text(stringResource(R.string.feature_back))
-            }
-        }
-        return
-    }
-    if (activeTab !in visibleTabs) return
 
     val openBrowser: (String) -> Unit = { url -> mainViewModel.openVaultUrl(vaultId, url) }
 
@@ -272,7 +255,8 @@ fun VaultSessionScreen(
     val checklistRequester = remember { FocusRequester() }
     val browserRequester = remember { FocusRequester() }
     val aiRequester = remember { FocusRequester() }
-    val sleepRequester = remember { FocusRequester() }
+    val menuRequester = remember { FocusRequester() }
+    var showVaultMenu by rememberSaveable(vaultId) { mutableStateOf(false) }
     // D-pad DOWN from content goes directly to the active tab's button
     val activeTabButtonRequester = when (activeTab) {
         VaultTab.Guide -> guideRequester
@@ -689,25 +673,6 @@ fun VaultSessionScreen(
                             firstActionFocus = if (isAchievements) contentFocusRequester else null,
                         )
                     } else Column(modifier = Modifier.fillMaxSize()) {
-                        val needsJourneySetup = hasRaCreds && AppFeature.JOURNEY in features && !journeyAvailable
-                        val missingProvider = hasRaCreds != hasSteamCreds
-                        if (!anyWallpaperView && (missingProvider || needsJourneySetup)) {
-                            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                                if (missingProvider) {
-                                    val page = if (hasRaCreds) SettingsPage.STEAM else SettingsPage.RETRO_ACHIEVEMENTS
-                                    TextButton(onClick = { mainViewModel.navigateToSettings(page = page) }) {
-                                        Text(stringResource(if (hasRaCreds) R.string.feature_steam_setup else R.string.feature_ra_setup))
-                                    }
-                                }
-                                if (needsJourneySetup) {
-                                    TextButton(onClick = {
-                                        mainViewModel.navigateToSettings(page = SettingsPage.RETRO_ACHIEVEMENTS)
-                                    }) {
-                                        Text(stringResource(R.string.feature_journey_finish_setup))
-                                    }
-                                }
-                            }
-                        }
                         // Source tabs row (only when both credentials are configured)
                         if (showBothTabs && !anyWallpaperView) {
                             val paletteChip = com.twinlore.app.ui.LocalThemePalette.current
@@ -936,10 +901,6 @@ fun VaultSessionScreen(
             }
         }
 
-        // Bottom bar: Back to Library + dynamic tab buttons + Sleep (landscape only)
-        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-        val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-
         // mapChromeVisible/guideChromeVisible, isKeyboardVisible, browserUrlFieldFocused,
         // activeChromeVisible, keepTopBarVisible and topBarVisible are all hoisted to
         // the top of the function (next to `density`) because HideStatusBarWhen
@@ -972,7 +933,7 @@ fun VaultSessionScreen(
                 onClick = { backFallback() },
                 focusRequester = backRequester
             ))
-            visibleTabs.forEachIndexed { index, tab ->
+            visibleTabs.forEach { tab ->
                 val (icon, label, requester) = tabIconMap[tab]!!
                 add(BottomBarItem(
                     icon = icon,
@@ -987,15 +948,35 @@ fun VaultSessionScreen(
                     focusRequester = requester
                 ))
             }
-            if (isLandscape) {
-                add(BottomBarItem(
-                    icon = Icons.Default.Bedtime,
-                    label = "Sleep",
-                    onClick = { mainViewModel.enterSleepMode() },
-                    focusRequester = sleepRequester
-                ))
-            }
+            add(BottomBarItem(
+                icon = Icons.Default.MoreHoriz,
+                label = stringResource(R.string.feature_vault_menu),
+                onClick = { showVaultMenu = true },
+                focusRequester = menuRequester,
+            ))
         }
+
+        if (showVaultMenu) {
+            VaultTabDrawer(
+                features = features,
+                journeyAvailable = journeyAvailable,
+                onApplyPreset = settingsViewModel::setVisibleFeatures,
+                onSetVisible = settingsViewModel::setFeatureVisible,
+                onSetUpJourney = {
+                    showVaultMenu = false
+                    mainViewModel.navigateToSettings(page = SettingsPage.RETRO_ACHIEVEMENTS)
+                },
+                onSleep = {
+                    showVaultMenu = false
+                    mainViewModel.enterSleepMode()
+                },
+                onDismiss = {
+                    showVaultMenu = false
+                    runCatching { menuRequester.requestFocus() }
+                },
+            )
+        }
+
         // --- Top status bar: game name (left) + clock/battery/wifi (right) ---
         // See vaultSessionTopBarChromeVisible's doc (VaultSessionChrome.kt) for the
         // full rule -- GuideScreen/BrowserScreen call the same function so their

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.twinlore.app.data.SettingsRepository.Companion.dataStore
 import com.twinlore.app.domain.AppFeature
+import com.twinlore.app.domain.VaultTab
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -88,5 +89,18 @@ class SettingsRepositoryOnboardingTest {
         assertFalse(AppFeature.JOURNEY in reopened.visibleFeatures.first())
         assertEquals(AppFeature.fullExperience - AppFeature.JOURNEY, reopened.visibleFeatures.first())
         assertEquals(settings.internalLibraryUri.toString(), reopened.homeFolderUri.first())
+    }
+
+    @Test
+    fun `Browser returns for saved choices that excluded it and cannot be hidden`() = runTest {
+        context.dataStore.edit {
+            it[stringSetPreferencesKey("visible_features")] = setOf(AppFeature.GUIDES.name)
+        }
+        val settings = SettingsRepository(context)
+        assertEquals(setOf(AppFeature.GUIDES, AppFeature.BROWSER), settings.visibleFeatures.first())
+        settings.setVisibleFeatures(emptySet())
+        settings.setFeatureVisible(AppFeature.BROWSER, false)
+        assertEquals(setOf(AppFeature.BROWSER), settings.visibleFeatures.first())
+        assertEquals(listOf(VaultTab.Browser), AppFeature.vaultTabs(emptySet()))
     }
 }

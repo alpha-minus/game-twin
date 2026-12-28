@@ -1833,7 +1833,6 @@ class MainViewModel @Inject constructor(
         vaultId: String,
         entry: com.twinlore.app.data.codewheel.CodeWheelEntry,
     ) {
-        if (!isFeatureVisible(AppFeature.BROWSER)) return
         setPendingUrlForBrowserTab(vaultId, com.twinlore.app.data.codewheel.CodeWheelEntry.SUPPORT_URL)
         _pendingCodeWheelDownloadByVault.value =
             _pendingCodeWheelDownloadByVault.value +
@@ -1926,25 +1925,14 @@ class MainViewModel @Inject constructor(
     private val _pendingUrlForBrowserTab = MutableStateFlow<Map<String, String>>(emptyMap())
     val pendingUrlForBrowserTab: StateFlow<Map<String, String>> = _pendingUrlForBrowserTab.asStateFlow()
 
-    /** Open web links in the system browser when the vault Browser tab is hidden. */
     fun openVaultUrl(vaultId: String, url: String) {
-        viewModelScope.launch {
-            if (VaultTab.Browser in visibleVaultTabs()) {
-                setPendingUrlForBrowserTab(vaultId, url)
-                setVaultSessionTab(vaultId, VaultTab.Browser)
-            } else {
-                val uri = android.net.Uri.parse(url)
-                if (uri.scheme.equals("https", ignoreCase = true) || uri.scheme.equals("http", ignoreCase = true)) {
-                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { appContext.startActivity(intent) }
-                }
-            }
-        }
+        setPendingUrlForBrowserTab(vaultId, url)
+        setVaultSessionTab(vaultId, VaultTab.Browser)
     }
 
     /** Settings have loaded before a vault opens, so entry points can check visibility synchronously. */
-    fun isFeatureVisible(feature: AppFeature): Boolean = feature in visibleFeatures.value.orEmpty()
+    fun isFeatureVisible(feature: AppFeature): Boolean =
+        feature == AppFeature.BROWSER || feature in visibleFeatures.value.orEmpty()
 
     /** Set a URL to load when the Browser tab is shown for this vault. Call before setVaultSessionTab(vaultId, Browser). */
     fun setPendingUrlForBrowserTab(vaultId: String, url: String) {
