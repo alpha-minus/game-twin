@@ -41,7 +41,7 @@ data class AiAssistantUiState(
     val model: String = "",
     val artworkResourceId: String? = null,
     val vaultImages: List<SavedMap> = emptyList(),
-    val apiKeyConfigured: Boolean = true,
+    val apiKeyConfigured: Boolean? = null,
     val autoScreenshot: Boolean = false,
     val errorBanner: String? = null,
     /** Shown under the typing indicator while the first token is unusually late; null otherwise. */
@@ -133,16 +133,6 @@ class AiAssistantViewModel @Inject constructor(
     fun setAutoScreenshot(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(autoScreenshot = enabled)
         viewModelScope.launch { settings.setAiAutoScreenshot(enabled) }
-    }
-
-    /** Save a Gemini API key entered inline (e.g. from the bottom-tab no-key state). */
-    fun setApiKey(key: String) {
-        viewModelScope.launch { settings.setGeminiApiKey(key.ifBlank { null }) }
-    }
-
-    /** Hide the AI bottom tab (experiment); re-enable from Settings. */
-    fun hideBottomTab() {
-        viewModelScope.launch { settings.setAiBottomTabVisible(false) }
     }
 
     /** Attach one of this vault's saved images (from the Map tab) by its resourceId. */

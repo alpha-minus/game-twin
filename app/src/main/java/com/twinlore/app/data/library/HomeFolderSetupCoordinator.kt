@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.twinlore.app.data.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,6 +32,12 @@ class HomeFolderSetupCoordinator @Inject constructor(
         check(child != null && child.isDirectory && child.canWrite() &&
             documentId(child.uri) != documentId(parent)) { "Cannot use GameTwin subfolder" }
         child.uri
+    }
+
+    suspend fun reconcileInternalLibrary() {
+        if (settings.homeFolderUri.first() == settings.internalLibraryUri.toString()) {
+            mediaSearchPaths.syncAutoFromSettings()
+        }
     }
 
     suspend fun useSafTree(uri: Uri) {

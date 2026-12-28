@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Display
 import android.widget.Toast
+import com.twinlore.app.BuildConfig
 import com.twinlore.app.R
 import java.io.File
 
@@ -19,7 +20,7 @@ class ScreenCaptureConsentActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent.getBooleanExtra(EXTRA_NEEDS_ACCESSIBILITY, false)) {
+        if (!BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_NEEDS_ACCESSIBILITY, false)) {
             showAccessibilityPrompt()
             return
         }
@@ -79,11 +80,13 @@ class ScreenCaptureConsentActivity : Activity() {
         private const val EXTRA_REQUEST_TAG = "consent.requestTag"
         private const val EXTRA_NEEDS_ACCESSIBILITY = "consent.needsAccessibility"
 
-        /** Resolves the other display at shutter time. Single-screen capture uses MediaProjection. */
+        /** Resolves the other display for release builds. Debug capture always uses MediaProjection. */
         fun capture(context: Context, sourceDisplayId: Int, requestTag: String) {
             val saveDir = File(context.cacheDir, "screenshots")
-            val targetDisplayId = context.getSystemService(DisplayManager::class.java)?.let { displayManager ->
-                otherDisplayId(displayManager.displays, sourceDisplayId)
+            val targetDisplayId = if (BuildConfig.DEBUG) null else {
+                context.getSystemService(DisplayManager::class.java)?.let { displayManager ->
+                    otherDisplayId(displayManager.displays, sourceDisplayId)
+                }
             }
 
             if (targetDisplayId != null &&

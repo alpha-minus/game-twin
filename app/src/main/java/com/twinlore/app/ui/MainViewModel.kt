@@ -34,7 +34,9 @@ import com.twinlore.app.data.license.LicenseConfig
 import com.twinlore.app.data.license.LicenseManager
 import com.twinlore.app.data.license.LicenseState
 import com.twinlore.app.data.license.LicenseValidationWorker
+import com.twinlore.app.domain.AppFeature
 import com.twinlore.app.domain.AppState
+import com.twinlore.app.domain.SettingsPage
 import com.twinlore.app.domain.StateManager
 import com.twinlore.app.domain.VaultTab
 import com.twinlore.app.data.update.UpdateManager
@@ -106,12 +108,6 @@ class MainViewModel @Inject constructor(
     private val deviceIdMigrator: DeviceIdMigrator,
     private val textGuideSplitter: com.twinlore.app.data.library.TextGuideSplitter,
     private val browserSaveCoordinator: BrowserSaveCoordinator,
-    /**
-     * Read for one question only: whether the Achievement Journey is still a place this app offers
-     * to go, when back out of Settings would otherwise restore it. See [exitSettings].
-     */
-    private val raCredentialsRepository:
-        com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository,
     private val overlayMemory: com.twinlore.app.ui.fold.OverlayMemory,
 ) : BaseViewModel() {
 
@@ -567,6 +563,17 @@ class MainViewModel @Inject constructor(
      */
     private suspend fun evaluateStartup() {
         PerfLog.mark("evaluateStartup begin")
+        try {
+            settingsRepository.initializeOnboarding {
+                vaultRepository.getVaultCount() > 0 || libraryMetaDao.getMeta() != null ||
+                    withContext(Dispatchers.IO) {
+                        listOfNotNull(appContext.getExternalFilesDir(null), appContext.filesDir)
+                            .any { File(it, "vaults").listFiles()?.isNotEmpty() == true }
+                    }
+            }
+        } catch (e: java.io.IOException) {
+            android.util.Log.w("MainViewModel", "Could not initialize internal library storage", e)
+        }
         val validation = folderValidator.validate()
         if (validation.anyLost) {
             _folderValidationResult.value = validation
@@ -717,6 +724,7 @@ class MainViewModel @Inject constructor(
         PerfLog.mark("releaseStartupGate (gate=Ready)")
         _startupGate.value = StartupGate.Ready
         viewModelScope.launch {
+            runCatching { homeFolderSetupCoordinator.reconcileInternalLibrary() }
             runCatching { deviceIdMigrator.migrateIfNeeded() }
             PerfLog.mark("auto-restore check begin")
             runCatching {
@@ -1414,15 +1422,15 @@ class MainViewModel @Inject constructor(
         _vaultSessionAiChromeVisible.value = visible
     }
 
-    /**
-     * The currently visible vault tabs (set by VaultSessionScreen based on credentials).
-     * Used by [cycleVaultSessionTab] to skip hidden tabs (e.g. Achievements when no credentials).
-     */
-    private val _visibleVaultTabs = MutableStateFlow(VaultTab.entries.toList())
-    val visibleVaultTabs: StateFlow<List<VaultTab>> = _visibleVaultTabs.asStateFlow()
+    val visibleFeatures = settingsRepository.visibleFeatures
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    fun setVisibleVaultTabs(tabs: List<VaultTab>) {
-        _visibleVaultTabs.value = tabs
+    private suspend fun visibleVaultTabs(): List<VaultTab> =
+        AppFeature.vaultTabs(visibleFeatures.value ?: settingsRepository.visibleFeatures.first())
+
+    private suspend fun tabForEntry(requested: VaultTab): VaultTab {
+        val tabs = visibleVaultTabs()
+        return if (requested in tabs) requested else tabs.firstOrNull() ?: requested
     }
 
     /**
@@ -1553,7 +1561,7 @@ class MainViewModel @Inject constructor(
                 _vaultMissing.tryEmit(vaultId)
                 return@launch
             }
-            val tab = vaultModeStateManager.getLastTab(vaultId) ?: VaultTab.Guide
+            val tab = tabForEntry(vaultModeStateManager.getLastTab(vaultId) ?: VaultTab.Guide)
             val artworkUri = vault.artworkResourceId?.let {
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
                     resourceResolver.resolve(it)?.toString()
@@ -1572,7 +1580,7 @@ class MainViewModel @Inject constructor(
      */
     fun navigateToVaultSession(vaultId: String, tab: VaultTab = VaultTab.Guide) {
         viewModelScope.launch {
-            stateManager.setState(AppState.VaultSession(vaultId, tab))
+            stateManager.setState(AppState.VaultSession(vaultId, tabForEntry(tab)))
         }
     }
 
@@ -1583,7 +1591,7 @@ class MainViewModel @Inject constructor(
     fun setVaultSessionTab(vaultId: String, tab: VaultTab) {
         viewModelScope.launch {
             val current = stateManager.getCurrentState()
-            if (current is AppState.VaultSession && current.vaultId == vaultId) {
+            if (current is AppState.VaultSession && current.vaultId == vaultId && tab in visibleVaultTabs()) {
                 vaultModeStateManager.saveLastTab(vaultId, tab)
                 stateManager.setState(AppState.VaultSession(vaultId, tab, current.artworkUri, current.accentArgb))
             }
@@ -1598,7 +1606,8 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             val current = stateManager.getCurrentState()
             if (current is AppState.VaultSession && current.vaultId == vaultId) {
-                val tabs = _visibleVaultTabs.value
+                val tabs = visibleVaultTabs()
+                if (tabs.isEmpty()) return@launch
                 val curIndex = tabs.indexOf(current.activeTab).coerceAtLeast(0)
                 val nextIndex = if (forward) (curIndex + 1) % tabs.size else (curIndex - 1 + tabs.size) % tabs.size
                 val nextTab = tabs[nextIndex]
@@ -1728,6 +1737,7 @@ class MainViewModel @Inject constructor(
      *     for multiple seconds while SAF resolves the just-downloaded PDF.
      */
     fun openPdfForVault(vaultId: String, bookmark: com.twinlore.app.domain.SavedTab) {
+        if (!isFeatureVisible(AppFeature.GUIDES)) return
         _openPageGroupByVault.value = _openPageGroupByVault.value - vaultId
         _openSingleGuideByVault.value = _openSingleGuideByVault.value - vaultId
         // Mark the vault as "loading a PDF" so GuideTabContent can paint a
@@ -1827,6 +1837,7 @@ class MainViewModel @Inject constructor(
     }
 
     fun openWheelForVault(vaultId: String, bookmark: com.twinlore.app.domain.SavedTab) {
+        if (!isFeatureVisible(AppFeature.GUIDES)) return
         _openPageGroupByVault.value = _openPageGroupByVault.value - vaultId
         _openSingleGuideByVault.value = _openSingleGuideByVault.value - vaultId
         setPendingGuideBookmarkId(vaultId, bookmark.id)
@@ -1901,6 +1912,15 @@ class MainViewModel @Inject constructor(
     private val _pendingUrlForBrowserTab = MutableStateFlow<Map<String, String>>(emptyMap())
     val pendingUrlForBrowserTab: StateFlow<Map<String, String>> = _pendingUrlForBrowserTab.asStateFlow()
 
+    fun openVaultUrl(vaultId: String, url: String) {
+        setPendingUrlForBrowserTab(vaultId, url)
+        setVaultSessionTab(vaultId, VaultTab.Browser)
+    }
+
+    /** Settings have loaded before a vault opens, so entry points can check visibility synchronously. */
+    fun isFeatureVisible(feature: AppFeature): Boolean =
+        feature in visibleFeatures.value.orEmpty()
+
     /** Set a URL to load when the Browser tab is shown for this vault. Call before setVaultSessionTab(vaultId, Browser). */
     fun setPendingUrlForBrowserTab(vaultId: String, url: String) {
         _pendingUrlForBrowserTab.value = _pendingUrlForBrowserTab.value + (vaultId to url)
@@ -1956,6 +1976,7 @@ class MainViewModel @Inject constructor(
      */
     fun navigateToMapViewer(vaultId: String) {
         viewModelScope.launch {
+            if (VaultTab.Map !in visibleVaultTabs()) return@launch
             // Check license before allowing navigation
             run {
                 // Save that Map mode is now active
@@ -1997,8 +2018,7 @@ class MainViewModel @Inject constructor(
                 // never a guide viewer. Don't touch the guide dispatch maps or
                 // persist the link as the active doc, so the Guide tab's current
                 // state stays intact when the user returns to it.
-                setPendingUrlForBrowserTab(vaultId, doc.url)
-                setVaultSessionTab(vaultId, VaultTab.Browser)
+                openVaultUrl(vaultId, doc.url)
             }
             else -> {
                 // EPUB / link / legacy HTML — GuideScreen handles these.
@@ -2025,6 +2045,7 @@ class MainViewModel @Inject constructor(
         savedTabRepository.getTabsForVault(vaultId)
 
     fun navigateToPageGroupViewer(vaultId: String, groupTabId: String) {
+        if (!isFeatureVisible(AppFeature.GUIDES)) return
         // Apply both dispatch-map updates synchronously, symmetric with
         // [openSingleGuideForVault] and [openPdfForVault]. Without the
         // single-guide clear, switching from an open single guide to a group
@@ -2101,70 +2122,39 @@ class MainViewModel @Inject constructor(
 
     fun consumeExpandAchievements() { _expandAchievementsOnce.value = false }
 
-    /**
-     * The Journey screen Settings was opened from, so back returns to it rather than to the library.
-     *
-     * The locked journey's only call to action is "Open settings" - it is how a user without an API
-     * key or a username unlocks the screen - and back from there used to land in the library, with
-     * the whole vault path to walk again to see the journey they had just unlocked. Same shape as
-     * [journeyReturnState], one level up: that one remembers where the journey was entered from,
-     * this one remembers that Settings was entered from the journey. The journey's own return state
-     * is untouched by the round trip, so back from the restored journey still reaches the vault.
-     */
-    @Volatile
-    private var settingsReturnState: AppState.Journey? = null
+    val settingsPage = stateManager.settingsPage
+    private var settingsPageOpenedFromRoot = false
 
-    /**
-     * Leave Settings the way the user came in. Both exits route through here: the system back
-     * gesture and the screen's own back button, which used to call [navigateToLibrary] directly
-     * and so always landed in the library no matter where Settings was opened from.
-     */
+    /** Both the system back action and the Settings toolbar return through here. */
     fun exitSettings() {
-        val backToJourney = settingsReturnState
-        settingsReturnState = null
-        when {
-            backToJourney != null -> viewModelScope.launch {
-                // Settings is where the journey's own doorways are switched off, and the two things
-                // it can be switched off with are both reachable from the screen this hop returns
-                // to: turning Achievements off takes the library button away (and the vault tab),
-                // and clearing the account takes the history the journey charts. Restoring the
-                // screen after either one puts the user back on a feature they have just removed,
-                // on a screen with no way back to it.
-                if (journeyStillAvailable()) stateManager.setState(backToJourney) else navigateToLibrary()
-            }
-            else -> navigateToLibrary()
+        if (settingsPageOpenedFromRoot) {
+            stateManager.setSettingsPage(null)
+            settingsPageOpenedFromRoot = false
+            return
         }
-    }
-
-    /**
-     * Whether the Achievement Journey is still offered, asked with the same two questions the
-     * library's own button asks (`LibraryTopMenuBar`): the Achievements setting, and an account.
-     *
-     * Deliberately not part of the journey screen's own `lockedReason`. A screen that has been
-     * navigated to working is fine; what the setting governs is whether the app offers to go
-     * there, which is a question about doorways rather than about the screen.
-     */
-    private suspend fun journeyStillAvailable(): Boolean =
-        settingsRepository.achievementsTabVisible.first() &&
-            !raCredentialsRepository.getCredentials()?.username.isNullOrBlank()
-
-    fun navigateToSettings(expandAchievements: Boolean = false) {
-        val from = stateManager.getCurrentState()
-        // Captured on the way in, and only for the journey: every other entry point is the library,
-        // which is where back already goes.
-        settingsReturnState = from as? AppState.Journey
+        val destination = stateManager.settingsOrigin?.takeIf {
+            it is AppState.Journey || (settingsPage.value != null && it is AppState.VaultSession)
+        }
         viewModelScope.launch {
-            // Check license before allowing navigation
-            run {
-                _expandAchievementsOnce.value = expandAchievements
-                stateManager.setState(AppState.Settings)
+            when {
+                destination is AppState.Journey ->
+                    stateManager.setState(destination)
+                destination is AppState.VaultSession -> stateManager.setState(
+                    destination.copy(activeTab = tabForEntry(destination.activeTab)),
+                    validate = false,
+                )
+                else -> navigateToLibrary()
             }
         }
     }
 
-    /** Whether the AI assistant appears as a bottom-bar tab. */
-    val aiBottomTabVisible: StateFlow<Boolean> = settingsRepository.aiBottomTabVisible
-        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    fun navigateToSettings(expandAchievements: Boolean = false, page: SettingsPage? = null) {
+        val from = stateManager.getCurrentState()
+        settingsPageOpenedFromRoot = from is AppState.Settings && page != null
+        stateManager.setSettingsPage(page)
+        _expandAchievementsOnce.value = expandAchievements
+        viewModelScope.launch { stateManager.setState(AppState.Settings) }
+    }
 
     /** Navigate to the ES-DE play statistics screen. */
     fun navigateToGameStats() {

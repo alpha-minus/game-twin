@@ -187,6 +187,17 @@ android {
         }
     }
 
+    // The recorder requires generated fixtures and is not part of the unit test suite.
+    if (providers.gradleProperty("captureTutorials").orNull == "true") {
+        sourceSets.getByName("test").java.srcDir("src/tutorial/java")
+        val captureDir = layout.buildDirectory.dir("tutorials").get().asFile
+        testOptions.unitTests.all { test ->
+            test.include("com/twinlore/app/ui/screens/TutorialCaptureTest.class")
+            test.systemProperty("captureDir", captureDir.absolutePath)
+            test.outputs.upToDateWhen { false }
+        }
+    }
+
     testOptions {
         unitTests {
             isReturnDefaultValues = true
@@ -209,9 +220,6 @@ android {
                 // decode flaked depending on which classmates had initialized graphics
                 // first; smaller groups have run the suite green repeatedly.
                 // Keep the Compose and native graphics suites in fresh JVMs on hosted CI.
-                if (providers.gradleProperty("ciTestGroup").isPresent) {
-                    test.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
-                }
                 val isolated = listOf("*JourneyPlayerInputTest", "*JourneyScreenStateTest", "*ArtworkThumbnailCacheTest")
                 when (providers.gradleProperty("ciTestGroup").orNull) {
                     "isolated" -> {
@@ -240,8 +248,29 @@ val mockitoAgent: Configuration = configurations.create("mockitoAgent")
 dependencies {
     mockitoAgent("net.bytebuddy:byte-buddy-agent:1.14.6")
 }
+
+// Resolve Robolectric's Android runtimes once through Gradle before CI starts its test workers.
+// Robolectric 4.11.1 needs these SDK 33 and 34 jars, including SDK 34 for resource loading.
+val robolectricSdkJars = listOf("13-robolectric-9030017-i4", "14-robolectric-10818077-i4").map { sdkVersion ->
+    configurations.detachedConfiguration(
+        dependencies.create("org.robolectric:android-all-instrumented:$sdkVersion"),
+    ).apply { isTransitive = false }
+}
+val robolectricSdkDirectory = layout.buildDirectory.dir("robolectric-sdk")
+val prepareRobolectricSdkJars by tasks.registering(Sync::class) {
+    from(robolectricSdkJars)
+    into(robolectricSdkDirectory)
+}
+
 tasks.withType<Test>().configureEach {
     jvmArgs("-javaagent:${mockitoAgent.singleFile.absolutePath}")
+
+    if (providers.gradleProperty("ciTestGroup").isPresent) {
+        dependsOn(prepareRobolectricSdkJars)
+        inputs.files(prepareRobolectricSdkJars).withPathSensitivity(PathSensitivity.RELATIVE)
+        systemProperty("robolectric.offline", "true")
+        systemProperty("robolectric.dependency.dir", robolectricSdkDirectory.get().asFile.absolutePath)
+    }
 
     // These tests read legal text straight off the filesystem via RepoFiles rather than
     // through packaged assets, so Gradle cannot infer the dependency. Without it an

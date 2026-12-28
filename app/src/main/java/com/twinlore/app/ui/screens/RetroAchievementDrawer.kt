@@ -153,6 +153,7 @@ import com.twinlore.app.ui.navigation.NavigableButton
 import com.twinlore.app.di.GameNameSuggestionEntryPoint
 import com.twinlore.app.ui.theme.getContrastingTextColor
 import com.twinlore.app.ui.theme.ChecklistColorPalette
+import com.twinlore.app.domain.AppFeature
 import com.twinlore.app.domain.ChecklistTab
 import com.twinlore.app.domain.RaAchievementSortField
 import com.twinlore.app.domain.RaAchievementSorter
@@ -259,6 +260,8 @@ fun RetroAchievementContent(
     bottomBarFocusRequester: androidx.compose.ui.focus.FocusRequester? = null
 ) {
     val settingsVm = settingsViewModel ?: hiltViewModel()
+    val visibleFeatures by settingsVm.visibleFeatures.collectAsState()
+    val checklistsVisible = AppFeature.CHECKLISTS in visibleFeatures.orEmpty()
     val progress by viewModel.progress.collectAsState()
     val loading by viewModel.loading.collectAsState()
     val error by viewModel.error.collectAsState()
@@ -593,8 +596,6 @@ fun RetroAchievementContent(
                                         focusRequester = gridFocusRequester,
                                         iconSize = 28.dp
                                     )
-                                    // Achievement journey (hot action). No key gating here: the
-                                    // Journey screen renders its own Locked state.
                                     if (raGameId != null && mainViewModel != null) {
                                         NavigableActionButton(
                                             icon = Icons.Default.Timeline,
@@ -661,8 +662,7 @@ fun RetroAchievementContent(
                                                 },
                                                 leadingIcon = { Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(20.dp)) }
                                             )
-                                            // Copy to checklist
-                                            DropdownMenuItem(
+                                            if (checklistsVisible) DropdownMenuItem(
                                                 text = { Text("Copy to checklist", style = MaterialTheme.typography.bodySmall) },
                                                 onClick = {
                                                     bulkChecklistList = filteredAchievements
@@ -1143,7 +1143,7 @@ fun RetroAchievementContent(
         )
     }
 
-    if (showBulkChecklistConfirm) {
+    if (checklistsVisible && showBulkChecklistConfirm) {
         AlertDialog(
             onDismissRequest = { showBulkChecklistConfirm = false },
             containerColor = sheetBg,
@@ -1181,7 +1181,7 @@ fun RetroAchievementContent(
             title = { Text("View Achievement Guide", color = sheetText) },
             text = {
                 Text(
-                    "Open the RetroAchievements community guide for this game in the Browser tab?",
+                    "Open the RetroAchievements community guide for this game?",
                     color = sheetText
                 )
             },

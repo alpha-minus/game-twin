@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.fold.guide
 
+import com.twinlore.app.domain.AppFeature
 import com.twinlore.app.data.SettingsRepository
 import com.twinlore.app.ui.fold.FoldHandover
 import com.twinlore.app.domain.AppState
@@ -63,6 +64,7 @@ class FoldGuidePanelPresenterTest {
     }
 
     private class FakeData(var guide: SavedTab? = null) : FoldGuideData {
+        override val achievementAccountsConnected = flowOf(true)
         val asked = mutableListOf<String>()
         val touched = mutableListOf<String>()
         val zoomWrites = mutableListOf<Pair<String, Float>>()
@@ -194,6 +196,7 @@ class FoldGuidePanelPresenterTest {
         on { checklistTapGameHighScore } doReturn flowOf(0)
         on { keepTopBarVisible } doReturn flowOf(false)
         on { foldPanelSurface } doReturn flowOf(null)
+        on { visibleFeatures } doReturn flowOf(AppFeature.fullExperience)
         on { foldPanelAwardSort } doReturn flowOf(null)
         on { foldPanelAwardSortDirection } doReturn flowOf(null)
         on { foldPanelAwardTypeFilter } doReturn flowOf(null)
@@ -582,6 +585,50 @@ class FoldGuidePanelPresenterTest {
         presenter.selectSurface(FoldPanelSurface.AWARDS)
         advanceUntilIdle()
         assertEquals(listOf(VAULT), data.refreshedVaults)
+    }
+
+    @Test
+    fun `a remembered Awards surface falls back to Guide when Achievements is hidden`() = runTest(dispatcher) {
+        data.guide = tab()
+        val settings = foldSettings()
+        whenever(settings.visibleFeatures).thenReturn(flowOf(AppFeature.essentials))
+        whenever(settings.foldPanelSurface).thenReturn(flowOf(FoldPanelSurface.AWARDS.name))
+        val presenter = FoldGuidePanelPresenter(
+            stateManager, data, settings, systemMetrics(), FoldHandover(), FakeLicense(), mock(),
+            TestScope(dispatcher),
+        )
+        advanceUntilIdle()
+        stateManager.setState(AppState.VaultSession(VAULT, VaultTab.Guide))
+        presenter.onPanelOpened()
+        presenter.selectSurface(FoldPanelSurface.AWARDS)
+        advanceUntilIdle()
+
+        assertEquals(FoldPanelSurface.GUIDE, presenter.state.value.surface)
+        assertFalse(FoldPanelSurface.AWARDS in presenter.state.value.visibleSurfaces)
+        assertTrue(data.refreshedVaults.isEmpty())
+    }
+
+    @Test
+    fun `overlay checklist follows feature visibility`() = runTest(dispatcher) {
+        val settings = foldSettings()
+        val features = kotlinx.coroutines.flow.MutableStateFlow(AppFeature.essentials)
+        whenever(settings.visibleFeatures).thenReturn(features)
+        val presenter = FoldGuidePanelPresenter(
+            stateManager, data, settings, systemMetrics(), FoldHandover(), FakeLicense(), mock(),
+            TestScope(dispatcher),
+        )
+        advanceUntilIdle()
+        assertFalse(FoldPanelSurface.CHECKLIST in presenter.state.value.visibleSurfaces)
+
+        features.value = AppFeature.fullExperience
+        advanceUntilIdle()
+        presenter.selectSurface(FoldPanelSurface.CHECKLIST)
+        assertEquals(FoldPanelSurface.CHECKLIST, presenter.state.value.surface)
+
+        features.value = AppFeature.essentials
+        advanceUntilIdle()
+        assertEquals(FoldPanelSurface.GUIDE, presenter.state.value.surface)
+        assertFalse(FoldPanelSurface.CHECKLIST in presenter.state.value.visibleSurfaces)
     }
 
     @Test

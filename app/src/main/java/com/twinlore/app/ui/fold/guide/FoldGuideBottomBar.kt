@@ -97,6 +97,7 @@ fun FoldGuideBottomBar(
      */
     onBarWidth: (androidx.compose.ui.unit.Dp) -> Unit = {},
     modifier: Modifier = Modifier,
+    visibleSurfaces: List<FoldPanelSurface> = FoldPanelSurface.entries,
 ) {
     // The app's own bar fill, so the panel's chrome is the theme's rather than
     // a lighter cousin of it: surface at the app bars' alpha with the glass
@@ -140,7 +141,7 @@ fun FoldGuideBottomBar(
     // a scrolling bar is what the scroll was removed to prevent.
     // The surfaces, Settings among them, plus Swap where there is another
     // screen. Return used to be counted here; it lives in the top bar now.
-    val entryCount = 1 + FoldPanelSurface.entries.size + (if (swapAvailable) 1 else 0)
+    val entryCount = 1 + visibleSurfaces.size + (if (swapAvailable) 1 else 0)
     val dividerRoom = if (swapAvailable) DIVIDER_WIDTH else 0.dp
     // Reserve the handle's 48dp on both sides when the entries still fit.
     // The outer box already contributes 12dp per side.
@@ -173,7 +174,7 @@ fun FoldGuideBottomBar(
             width = entryWidth,
             focusColor = focusColor,
         )
-        FoldPanelSurface.entries.forEach { entry ->
+        visibleSurfaces.forEach { entry ->
             BarEntry(
                 icon = entry.icon(),
                 label = entry.label,

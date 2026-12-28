@@ -39,16 +39,17 @@ Requires **Android 13 or newer**. Built with AI assistance.
 
 Works on any Android 13+ phone or tablet. On handhelds it picks up your recent games from ES-DE, Cocoon, RetroArch, RetroAchievements and Steam, with full controller support. On dual-screen handhelds such as the AYN Thor the companion panel lives on the second screen while you play on the first, which is what the app was built around.
 
-On dual-screen devices, Game Twin captures the screen opposite its window. The first shot prompts you to enable **Game Twin screenshots** in Android Accessibility settings. Return to Game Twin and press the screenshot button again after enabling it.
+On dual-screen devices, release builds capture the screen opposite the Game Twin window. The first shot prompts you to enable **Game Twin screenshots** in Android Accessibility settings. Return to Game Twin and press the screenshot button again after enabling it. Debug builds, including the GitHub Actions APK, use Android’s standard screen-capture consent prompt.
 
 ---
 
 ## Getting started
 
 1. Install the APK from [Releases](https://github.com/alpha-minus/game-twin/releases/latest), or add the repo to Obtainium with the badge above.
-2. Pick a folder for your files.
-3. Optional: add RetroAchievements or Steam credentials, or point Settings at your ES-DE, Cocoon or RetroArch folder, for automatic game detection.
-4. Launch a game. Game Twin creates the library entry for you.
+2. Add a game manually to start with Guides, Images, and Browser. Game Twin uses internal storage automatically. Back up your library before uninstalling.
+3. In a vault, tap **Tools** in the bottom bar to preview tools, customize the bar or enable everything with **Full experience**. Guides, Images and Checklists require Browser. Turn all three off to hide Browser. Add **Sleep** to the bottom bar to darken the screen, then tap anywhere to wake.
+4. Open **Journey** from the library’s top bar to preview unlock timelines. Find optional account setup under **Achievements** and **AI Assistant**.
+5. Use **Settings → Library Data & Sync → Choose library folder** to choose an external folder for your library or load an existing one. For automatic game detection, connect RetroAchievements or Steam, or pick your ES-DE, Cocoon, or RetroArch folder in Settings.
 
 ---
 

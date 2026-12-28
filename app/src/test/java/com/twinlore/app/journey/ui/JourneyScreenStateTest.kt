@@ -346,10 +346,10 @@ class JourneyScreenStateTest {
     fun `locked state shows the settings CTA`() {
         setContent(state = JourneyUiState.Locked(LockedReason.NO_API_KEY))
 
+        composeRule.onNodeWithText("Preview").assertExists()
         composeRule.onNodeWithText("Open settings").assertIsDisplayed()
         composeRule.onNodeWithText(
-            "This screen replays your unlock history and can make many RetroAchievements " +
-                "API calls. To use it, add your own RetroAchievements API key in Settings.",
+            "Replay your unlocks with a personal RetroAchievements API key. A replay can make many API calls.",
         ).assertExists()
     }
 
@@ -364,6 +364,7 @@ class JourneyScreenStateTest {
         composeRule.onNodeWithText(
             "Add your RetroAchievements username in Settings to use the journey.",
         ).assertExists()
+        composeRule.onNodeWithText("Preview").assertExists()
         composeRule.onNodeWithText("Open settings").assertIsDisplayed()
     }
 

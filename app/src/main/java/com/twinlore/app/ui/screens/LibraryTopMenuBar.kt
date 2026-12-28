@@ -105,9 +105,6 @@ fun LibraryTopMenuBar(
     val ledSaturationBoost by settingsViewModel.ledSaturationBoost.collectAsState(initial = 0.75f)
     val ledTurnOffTime by settingsViewModel.ledTurnOffTime.collectAsState(initial = LedTurnOffTime.SEC_15)
 
-    // The Journey button is always on the bar: without an account or with the
-    // achievements feature off, the journey screen's own Locked card explains what is missing and
-    // links to Settings, which is a better doorway than an absent button nobody knows exists.
 
     val palette = LocalThemePalette.current
     val isDarkTheme = palette.isDark
@@ -489,10 +486,6 @@ fun LibraryTopMenuBar(
             }
         }
         
-        // Journey button (not in focus chain). Placed before Settings so Settings stays
-        // last in the bar's tab order. Always present; the journey's Locked card handles the
-        // no-account and feature-off cases itself.
-        run {
         val journeyInteractionSource = remember { MutableInteractionSource() }
         val isJourneyFocused by journeyInteractionSource.collectIsFocusedAsState()
         LaunchedEffect(isJourneyFocused) {
@@ -564,7 +557,6 @@ fun LibraryTopMenuBar(
                     tint = if (isJourneyFocused) focusColor else unfocusedIconColor
                 )
             }
-        }
         }
 
         // Settings button (not in focus chain)

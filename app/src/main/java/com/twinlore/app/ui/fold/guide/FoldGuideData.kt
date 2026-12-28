@@ -55,6 +55,8 @@ interface FoldGuideData {
      */
     suspend fun saveImageView(vaultId: String, imageId: String, view: FoldImageView)
 
+    val achievementAccountsConnected: kotlinx.coroutines.flow.Flow<Boolean>
+
     /**
      * The achievements as they are already cached, with no network read.
      *

@@ -16,7 +16,9 @@ import com.twinlore.app.services.ScreenCaptureConsentActivity
 import com.twinlore.app.services.ScreenCaptureService
 import com.twinlore.app.ui.fold.FoldHandover
 import com.twinlore.app.di.ApplicationScope
+import com.twinlore.app.domain.AppFeature
 import com.twinlore.app.domain.AppState
+import com.twinlore.app.domain.SettingsPage
 import com.twinlore.app.domain.GuideFileType
 import com.twinlore.app.domain.SavedTab
 import com.twinlore.app.domain.StateManager
@@ -172,7 +174,7 @@ class FoldGuidePanelPresenter @Inject constructor(
                 // Where you were, not where the panel likes to start. Folding to
                 // glance at the game and unfolding was landing on the guide
                 // every time regardless of what you had been reading.
-                surface = lastSurface,
+                surface = if (lastSurface in it.visibleSurfaces) lastSurface else it.visibleSurfaces.first(),
                 detectedGame = null,
                 guide = null,
                 blockedLink = null,
@@ -215,9 +217,10 @@ class FoldGuidePanelPresenter @Inject constructor(
         loadJob = appScope.launch {
             // A pan still settling belongs on disk before anything reads it.
             flushImageView()
-            val bookmark = data.currentGuide(vault)
+            val visibleSurfaces = _state.value.visibleSurfaces
+            val bookmark = if (FoldPanelSurface.GUIDE in visibleSurfaces) data.currentGuide(vault) else null
             val guide = bookmark?.let { resolveGuide(it) }
-            val images = data.images(vault)
+            val images = if (FoldPanelSurface.IMAGE in visibleSurfaces) data.images(vault) else emptyList()
             // Seeded from the guide itself, so the Settings surface opens
             // showing the size the reader is actually at.
             bookmark?.zoomLevel?.let { zoom -> _state.update { it.copy(textZoom = zoom) } }
@@ -253,7 +256,9 @@ class FoldGuidePanelPresenter @Inject constructor(
             }
             // After the guide, not beside it: this is a disk read the guide
             // does not wait on, and the guide is what the panel opens showing.
-            val awards = runCatching { data.awards(vault) }.getOrDefault(FoldAwards())
+            val awards = if (FoldPanelSurface.AWARDS in visibleSurfaces) {
+                runCatching { data.awards(vault) }.getOrDefault(FoldAwards())
+            } else FoldAwards()
             _state.update { it.copy(awards = awards, awardsLoading = false) }
             refreshAwardsOnArrival(afterLoad = true)
         }
@@ -271,7 +276,7 @@ class FoldGuidePanelPresenter @Inject constructor(
     private fun refreshAwardsOnArrival(afterLoad: Boolean = false) {
         val s = _state.value
         if (!open || awardsFetchedThisOpen || s.surface != FoldPanelSurface.AWARDS) return
-        if (s.awardsLoading || (!afterLoad && loadJob?.isActive == true)) return
+        if (s.achievementAccountsConnected == false || s.awardsLoading || (!afterLoad && loadJob?.isActive == true)) return
         awardsFetchedThisOpen = true
         refreshAwards()
     }
@@ -400,6 +405,7 @@ class FoldGuidePanelPresenter @Inject constructor(
      * surface was last abandoned.
      */
     fun selectSurface(surface: FoldPanelSurface) {
+        if (surface !in _state.value.visibleSurfaces) return
         val wasOn = _state.value.surface
         _state.update {
             if (surface == FoldPanelSurface.AWARDS) it.copy(surface = surface)
@@ -542,7 +548,7 @@ class FoldGuidePanelPresenter @Inject constructor(
     /** Captures the game display relative to the panel's current window and files it into the vault. */
     fun takeScreenshot(sourceDisplayId: Int) {
         val vault = vaultId ?: return
-        if (_state.value.capturing) return
+        if (_state.value.capturing || FoldPanelSurface.IMAGE !in _state.value.visibleSurfaces) return
         registerCaptureReceiver()
         captureVault = vault
         _state.update { it.copy(capturing = true) }
@@ -674,7 +680,7 @@ class FoldGuidePanelPresenter @Inject constructor(
                             // fresh capture must not open at the pan of
                             // whatever was being looked at before it.
                             imageView = null,
-                            surface = FoldPanelSurface.IMAGE,
+                            surface = if (FoldPanelSurface.IMAGE in state.visibleSurfaces) FoldPanelSurface.IMAGE else state.surface,
                             capturing = false,
                         )
                     }
@@ -684,7 +690,7 @@ class FoldGuidePanelPresenter @Inject constructor(
                 // own screenshot path selects the new shot, and this is the
                 // same selection.
                 if (image != null && vault != null) {
-                    rememberSurface(FoldPanelSurface.IMAGE)
+                    if (FoldPanelSurface.IMAGE in _state.value.visibleSurfaces) rememberSurface(FoldPanelSurface.IMAGE)
                     runCatching { data.touchImage(vault, image.id) }
                 }
             }
@@ -937,6 +943,38 @@ class FoldGuidePanelPresenter @Inject constructor(
             }
         }
         appScope.launch {
+            settingsRepository.visibleFeatures.collect { selected ->
+                val surfaces = FoldPanelSurface.entries.filter { surface ->
+                    when (surface) {
+                        FoldPanelSurface.GUIDE -> AppFeature.GUIDES in selected
+                        FoldPanelSurface.IMAGE -> AppFeature.IMAGES in selected
+                        FoldPanelSurface.AWARDS -> AppFeature.ACHIEVEMENTS in selected
+                        FoldPanelSurface.CHECKLIST -> AppFeature.CHECKLISTS in selected
+                        FoldPanelSurface.SETTINGS -> true
+                    }
+                }
+                _state.update { current ->
+                    if (current.surface in surfaces) {
+                        current.copy(visibleSurfaces = surfaces)
+                    } else {
+                        current.copy(
+                            visibleSurfaces = surfaces,
+                            surface = surfaces.first(),
+                            barCollapsed = false,
+                            commentsFor = null,
+                            comments = emptyList(),
+                        )
+                    }
+                }
+            }
+        }
+        appScope.launch {
+            data.achievementAccountsConnected.collect { connected ->
+                _state.update { it.copy(achievementAccountsConnected = connected) }
+                if (connected) refreshAwardsOnArrival()
+            }
+        }
+        appScope.launch {
             settingsRepository.foldPanelSurface.collect { name ->
                 lastSurface = FoldPanelSurface.entries
                     .firstOrNull { it.name == name } ?: FoldPanelSurface.GUIDE
@@ -1177,9 +1215,10 @@ class FoldGuidePanelPresenter @Inject constructor(
      * and bounce to a game, and [thenOpen] runs on the main thread because it
      * takes a window down.
      */
-    fun openAppOnSettings(thenOpen: () -> Unit) {
+    fun openAppOnSettings(page: SettingsPage? = null, thenOpen: () -> Unit) {
         handover.arm()
         appScope.launch {
+            stateManager.setSettingsPage(page)
             runCatching { stateManager.setState(AppState.Settings) }
             withContext(Dispatchers.Main) { thenOpen() }
         }
