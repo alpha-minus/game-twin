@@ -26,6 +26,7 @@ class SettingsRepositoryOnboardingTest {
     @After
     fun clearOnboardingPreferences() = runTest {
         context.dataStore.edit {
+            it.remove(stringPreferencesKey("device_id"))
             it.remove(stringSetPreferencesKey("visible_features"))
             it.remove(booleanPreferencesKey("internal_library"))
             it.remove(stringPreferencesKey("home_folder_uri"))
@@ -48,6 +49,33 @@ class SettingsRepositoryOnboardingTest {
     }
 
     @Test
+    fun `a generated device ID before startup still uses Essentials and internal storage`() = runTest {
+        context.dataStore.edit { it[stringPreferencesKey("device_id")] = "generated" }
+        val settings = SettingsRepository(context)
+        assertEquals(AppFeature.essentials, settings.visibleFeatures.first())
+        settings.initializeOnboarding { false }
+        assertEquals(AppFeature.essentials, settings.visibleFeatures.first())
+        assertEquals(settings.internalLibraryUri.toString(), settings.homeFolderUri.first())
+    }
+
+    @Test
+    fun `saving tools before startup does not prevent internal storage setup`() = runTest {
+        val settings = SettingsRepository(context)
+        settings.setVisibleFeatures(setOf(AppFeature.SLEEP))
+        settings.initializeOnboarding { false }
+        assertEquals(settings.internalLibraryUri.toString(), settings.homeFolderUri.first())
+        assertEquals(setOf(AppFeature.SLEEP), settings.visibleFeatures.first())
+    }
+
+    @Test
+    fun `only an explicit legacy opt in adds an optional tool`() = runTest {
+        context.dataStore.edit { it[booleanPreferencesKey("achievements_tab_visible")] = true }
+        val settings = SettingsRepository(context)
+        settings.initializeOnboarding { false }
+        assertEquals(AppFeature.essentials + AppFeature.ACHIEVEMENTS, settings.visibleFeatures.first())
+    }
+
+    @Test
     fun `an upgrade keeps the old folder and explicit tab choices`() = runTest {
         val folder = "content://test/tree/library"
         context.dataStore.edit {
@@ -61,19 +89,19 @@ class SettingsRepositoryOnboardingTest {
 
         assertEquals(folder, settings.homeFolderUri.first())
         assertEquals(
-            AppFeature.fullExperience - setOf(AppFeature.ACHIEVEMENTS, AppFeature.AI_ASSISTANT),
+            AppFeature.essentials,
             settings.visibleFeatures.first(),
         )
     }
 
     @Test
-    fun `restored library without a folder keeps the old tabs and the recovery path`() = runTest {
+    fun `restored library without a folder keeps the recovery path`() = runTest {
         val settings = SettingsRepository(context)
 
         settings.initializeOnboarding { true }
 
         assertNull(settings.homeFolderUri.first())
-        assertEquals(AppFeature.fullExperience, settings.visibleFeatures.first())
+        assertEquals(AppFeature.essentials, settings.visibleFeatures.first())
     }
 
     @Test

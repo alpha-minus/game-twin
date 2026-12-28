@@ -1202,41 +1202,46 @@ private fun SettingsScreenContent(
             val syncUpdateNotices by settingsViewModel.syncUpdateNotices.collectAsState()
             val syncRestorableConflicts by settingsViewModel.syncRestorableConflicts.collectAsState()
             val syncRestorePoints by settingsViewModel.syncRestorePoints.collectAsState()
+            val internalUri = settingsViewModel.internalLibraryUri.toString()
+            val usingInternal = homeFolderUri == internalUri
+            val location = when {
+                usingInternal -> "Internal storage"
+                homeFolderUri == null -> "No folder connected"
+                else -> displayNameForUri(homeFolderUri)
+            }
             ExpandableSettingsSection(
                 title = "Library Data & Sync",
+                subtitle = location,
                 focusId = "settings_section_storage",
             ) {
-            val internalUri = settingsViewModel.internalLibraryUri.toString()
-            val homeFolderDisplay = if (homeFolderUri == internalUri) "Internal storage" else displayNameForUri(homeFolderUri)
+            if (usingInternal) {
+                Text(
+                    "Uninstalling Game Twin deletes its internal files. Keep a backup in another folder.",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             NavigableMenuItem(
                 content = {
                     Column {
+                        Text("Choose library folder", color = MaterialTheme.colorScheme.onSurface)
                         Text(
-                            "Library folder • Choose a parent for GameTwin or open an existing library",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = homeFolderDisplay,
+                            "Select a parent folder for GameTwin or open an existing library.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
-                onClick = {
-                    Log.d("FolderPicker", "Launching library folder picker")
-                    homeFolderPickerLauncher.launch(null)
-                },
-                focusId = "settings_storage_folder"
+                onClick = { homeFolderPickerLauncher.launch(null) },
+                focusId = "settings_storage_folder",
             )
-            if (homeFolderUri != internalUri) {
+            if (!usingInternal) {
                 NavigableMenuItem(
                     content = {
                         Column {
                             Text("Use internal storage", color = MaterialTheme.colorScheme.onSurface)
-                            Text("Removed on uninstall. Keep a separate backup.",
+                            Text("Save privately on this device. Uninstalling Game Twin deletes these files.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -1373,6 +1378,8 @@ private fun SettingsScreenContent(
                 val switchAccent = switchFocus.color
                 val moving = !switchPending.newHasLibrary &&
                     switchPending.oldUri?.let { settingsViewModel.isDefaultHome(it) } == true
+                val destination = if (switchPending.newUri == settingsViewModel.internalLibraryUri)
+                    "internal storage" else displayNameForUri(switchPending.newUri.toString())
                 val oldLabel = remember(switchPending.oldUri) {
                     if (switchPending.oldUri == settingsViewModel.internalLibraryUri) "Internal storage"
                     else displayNameForUri(switchPending.oldUri?.toString())
@@ -1382,25 +1389,25 @@ private fun SettingsScreenContent(
                     title = {
                         Text(
                             text = if (switchPending.newHasLibrary)
-                                "Load library from this folder?"
-                            else if (moving) "Move library files to GameTwin?"
+                                "Load the library from $destination?"
+                            else if (moving) "Move library files to $destination?"
                             else
-                                "Use this folder as your library folder?",
+                                "Copy your library to $destination?",
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     },
                     text = {
                         val savedClause = if (switchPending.oldUri != null && oldLabel.isNotBlank())
-                            "Your current library is in \"$oldLabel\"; pick that folder again to return to it. "
+                            "Your current library will stay in $oldLabel. "
                         else ""
                         val message = when {
                             moving -> "Game Twin will verify the new copies before removing its downloads from app storage. Linked files stay in place. The app will restart."
                             switchPending.newSnapshotCount > 1 ->
                                 savedClause + "This folder has ${switchPending.newSnapshotCount} library snapshots. The most recent one will be loaded. The app will restart."
                             switchPending.newHasLibrary ->
-                                savedClause + "The app will restart."
+                                savedClause + "Game Twin will open the selected library and restart."
                             else ->
-                                savedClause + "Copy library files here and keep the originals in place."
+                                "Game Twin will keep the originals in place and restart after copying."
                         }
                         Text(text = message, color = MaterialTheme.colorScheme.onSurface)
                     },

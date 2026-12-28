@@ -151,12 +151,12 @@ def map_art():
                     1,
                 )
     for x, y, s in [
-        (66, 84, "Dock A"),
+        (80, 146, "Dock A"),
         (473, 294, "Vents"),
-        (815, 77, "Patent Office"),
+        (737, 140, "Patent Office"),
         (500, 520, "Lift"),
     ]:
-        txt(x, y, s, 32)
+        txt(x, y, s, 27 if s == "Patent Office" else 32)
     return bg
 
 
@@ -243,45 +243,61 @@ def fixtures(directory):
     ):
         txt(686, 340 + i * 62, s, 36, B, False)
     im.save(directory / "doc1.png")
+    art.save(directory / "doc4.png")
+    im = Image.new("RGB", (1200, 700), "#161719")
+    d = ImageDraw.Draw(im)
+    txt(56, 76, "SEARCH RESULTS", 30, M)
+    rect(48, 134, 1104, 110, P, 32)
+    query = "missile locations "
+    txt(86, 187, query, 46)
+    txt(86 + font(46, True).getlength(query), 187, "Cease & Descend", 46, G)
+    txt(56, 356, "All 12 missile upgrades", 52, C)
+    txt(56, 448, "Sector 7  /  Patent Office", 36)
+    txt(56, 518, "Look behind the filing cabinet marked “Top Secret”.", 38, W, False)
+    im.save(directory / "doc3.png")
 
 
 # Each cue starts on a frame from TutorialCaptureTest. Coordinates refer to
 # the captured 1200x960 viewport. The ring contracts just before the cut.
 clips = {
     "guides": [
-        (0, "images2", "Tap Guide", (204, 877)),
+        (0, "images0", "Tap Guide", (385, 877)),
         (1.3, "guides0", "Choose a saved text guide", (405, 408)),
         (3.0, "guides1", "Tap the folder to switch guides", (48, 103)),
         (5.6, "guides0", "Select a PDF manual", (445, 538)),
         (7.2, "guides2", "Read the manual in your vault", None),
     ],
     "images": [
-        (0, "guides1", "Tap Image", (336, 877)),
-        (1.5, "images0", "Press and hold a spot on the map", (383, 466)),
-        (3.9, "images1", "Choose a marker style", (359, 465)),
-        (5.7, "images2", "Use the pin to return to this spot", (1140, 102)),
+        (0, "images0", "Open Image on your second screen", None),
+        (2, "images0", "Tap the camera to capture the other screen", (140, 103)),
+        (4, "images1", "Press and hold a spot on your screenshot", (1008, 402)),
+        (6.6, "images2", "Choose a marker", (359, 465)),
+        (8.1, "images3", "Your vault keeps the screenshot and pin", None),
     ],
     "achievements": [
-        (0, "guides0", "Tap Achieve", (468, 877)),
+        (0, "guides3", "Tap Achieve", (468, 877)),
         (1.4, "achievements0", "Tap the search field", (309, 113)),
         (3.4, "achievements0", "Type a keyword to filter the list", None),
         (5.2, "achievements6", "Read the unlock requirement", None),
     ],
     "checklists": [
-        (0, "images2", "Tap Checklist", (600, 877)),
+        (0, "images4", "Tap Checklist", (600, 877)),
         (1.4, "checklists0", "Check off a completed task", (152, 483)),
         (3.1, "checklists1", "Mark the next task complete", (152, 604)),
         (4.8, "checklists2", "Finish the last task", (152, 725)),
         (6.6, "checklists3", "The progress ring updates as you go", None),
     ],
     "browser": [
-        (0, "checklists1", "Tap Browser", (732, 877)),
-        (1.4, "browser0", "Tap the tab count to see open pages", (946, 104)),
-        (3.7, "browser1", "Select another page", (975, 406)),
-        (6, "browser2", "Keep both pages open for this game", None),
+        (0, "images0", "Tap Browser", (815, 877)),
+        (1.3, "browser0", "Open search", (48, 105)),
+        (2.6, "browser1", "Type only what you need", None),
+        (3.1, "browser2", "Type only what you need", None),
+        (3.6, "browser3", "Type only what you need", None),
+        (4.7, "browser3", "Press Go to search", None),
+        (6, "browser4", "Game Twin adds the game name for you", None),
     ],
     "ai": [
-        (0, "images2", "Tap AI", (864, 877)),
+        (0, "images4", "Tap AI", (864, 877)),
         (1.3, "ai0", "Attach a screenshot of the puzzle", (64, 749)),
         (3, "ai1", "Ask a question and tap Send", (1137, 747)),
         (5, "ai2", "The image stays with your question", None),
@@ -305,10 +321,10 @@ clips = {
 }
 lengths = dict(
     guides=10,
-    images=8,
+    images=10,
     achievements=8,
     checklists=9,
-    browser=8,
+    browser=9,
     ai=9,
     journey=10,
     sleep=10,
@@ -323,6 +339,24 @@ def read_frame(directory, name):
         return raw.convert("RGB")
 
 
+def dual_screen(directory, view, time):
+    # Start with both displays visible, then bring the lower display to full size.
+    progress = min(1, max(0, (time - 1.8) / 0.65))
+    ease = progress * progress * (3 - 2 * progress)
+    width = round(660 + 540 * ease)
+    left = (1200 - width) // 2
+    top = 960 - round(width * 0.8)
+    panel = Image.new("RGB", (1200, 960), B)
+    draw = ImageDraw.Draw(panel)
+    for y, label, color in [(top - 212, "GAME", G), (top + 264, "GAME TWIN", C)]:
+        draw.text((left - 38, y), label, font=font(30, True), anchor="rm", fill=color)
+    with Image.open(directory / "shot.png") as game:
+        height = round(width * game.height / game.width)
+        panel.paste(game.resize((width, height), Image.Resampling.NEAREST), (left, top - height - 23))
+    panel.paste(view.resize((width, 960 - top), Image.Resampling.LANCZOS), (left, top))
+    return panel
+
+
 def render(directory, feature, time):
     cues = clips[feature]
     idx = max(i for i, step in enumerate(cues) if step[0] <= time)
@@ -334,6 +368,10 @@ def render(directory, feature, time):
     if feature == "achievements" and 3.4 <= time < 5.2:
         asset = f"achievements{min(6,int((time-3.4)*5))}"
     view = read_frame(directory, asset)
+    if feature == "images" and time < 2.45:
+        view = dual_screen(directory, view, time)
+    if feature == "images" and 4 <= time < 4.24:
+        view = Image.blend(view, Image.new("RGB", view.size, W), 0.65 * (1 - (time - 4) / 0.24))
     if feature == "sleep" and idx in (5, 6) and time - start < 0.42:
         view = Image.blend(
             read_frame(directory, cues[idx - 1][1]), view, (time - start) / 0.42
@@ -357,7 +395,7 @@ def render(directory, feature, time):
     if target:
         x, y = target
         y += 120
-        hold = feature == "images" and idx == 1
+        hold = feature == "images" and asset == "images1"
         length = 1.55 if hold else 1.0
         t = max(0, min(1, (time - stop + length) / length))
         if t:

@@ -1817,7 +1817,7 @@ private fun MapSheetAssignPage(
 }
 
 @Composable
-private fun BoxScope.MapSheetTopBar(
+internal fun BoxScope.MapSheetTopBar(
     visible: Boolean,
     inVaultSessionMapTab: Boolean,
     hasAnyMap: Boolean,

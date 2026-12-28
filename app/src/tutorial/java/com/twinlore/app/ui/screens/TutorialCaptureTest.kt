@@ -13,6 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.font.FontWeight
@@ -32,7 +37,6 @@ import com.twinlore.app.ui.fold.PinTopBarButtonContent
 import com.twinlore.app.ui.navigation.BottomBarItem
 import com.twinlore.app.ui.navigation.CompactBottomBar
 import com.twinlore.app.ui.screens.ai.*
-import com.twinlore.app.ui.screens.browser.BrowserTabSwitcher
 import java.io.File
 import java.util.Date
 import kotlinx.coroutines.flow.*
@@ -172,6 +176,15 @@ class TutorialCaptureTest {
             compose.mainClock.advanceTimeBy(80)
             compose.waitForIdle()
             compose.mainClock.advanceTimeBy(if (name == "journey" && index > 0) 48 else 600)
+            if (name == "browser" && index > 0) {
+                when (index) {
+                    1 -> compose.onNodeWithContentDescription("Search the web").performClick()
+                    2 -> compose.onNode(hasSetTextAction()).performTextInput("missile")
+                    3 -> compose.onNode(hasSetTextAction()).performTextInput(" locations")
+                    4 -> compose.onNode(hasSetTextAction()).performImeAction()
+                }
+                compose.mainClock.advanceTimeBy(400)
+            }
             if (name == "tools" && index > 0) {
                 compose.onNodeWithText("Sleep").performScrollTo()
                 compose.mainClock.advanceTimeBy(350)
@@ -182,7 +195,7 @@ class TutorialCaptureTest {
                 val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                 val canvas = android.graphics.Canvas(bmp)
                 view.draw(canvas)
-                if (name == "tools" || (name == "images" && index == 1)) {
+                if (name == "tools" || (name == "images" && index == 2)) {
                     val panel =
                         android.view.inspector.WindowInspector.getGlobalWindowViews().last {
                             it != compose.activity.window.decorView
@@ -209,6 +222,7 @@ class TutorialCaptureTest {
         selected: Int,
         title: String = game,
         includeSleep: Boolean = true,
+        essentials: Boolean = false,
         body: @Composable () -> Unit,
     ) {
         val buttons =
@@ -224,6 +238,7 @@ class TutorialCaptureTest {
                     Icons.Default.MoreHoriz to "Tools",
                 )
                 .filter { includeSleep || it.second != "Sleep" }
+                .filter { !essentials || it.second in setOf("Library", "Guide", "Image", "Browser", "Tools") }
         Column(Modifier.fillMaxSize()) {
             VaultSessionTopBarRow(
                 StatusBarMode.OFF,
@@ -255,11 +270,12 @@ class TutorialCaptureTest {
 
     @Composable
     private fun Toolbar(browser: Boolean, url: String, bookmark: SavedTab? = null) {
+        var input by remember(url) { mutableStateOf(url) }
         GuideBrowserTopBar(
             currentUrl = url,
-            urlInput = url,
-            onUrlInputChange = {},
-            onNavigate = { _, _, _ -> },
+            urlInput = input,
+            onUrlInputChange = { input = it },
+            onNavigate = { _, _, query -> submittedQuery = query },
             canGoBack = false,
             canGoForward = false,
             isOnLandingPage = { url.isBlank() },
@@ -284,30 +300,20 @@ class TutorialCaptureTest {
         )
     }
 
+    private var submittedQuery by mutableStateOf("")
+
     @Test
-    fun browser() =
-        capture("browser", 3) { step ->
-            val tabs =
-                listOf("Vent shaft route", "Suit upgrades").mapIndexed { i, title ->
-                    BrowserTab(
-                        "$i",
-                        "v",
-                        "https://nova.example/page/$i",
-                        title,
-                        null,
-                        lastAccessed = 1,
-                        createdAt = 1,
-                    )
+    fun browser() {
+        capture("browser", 5) {
+            VaultFrame(3, essentials = true) {
+                Column {
+                    Toolbar(true, "https://nova.example/field-guide")
+                    Document(if (submittedQuery.isEmpty()) 0 else 3)
                 }
-            VaultFrame(5) {
-                if (step == 1) BrowserTabSwitcher(tabs, "0", accent, {}, {}, {}, {}, {})
-                else
-                    Column {
-                        Toolbar(true, tabs[if (step == 0) 0 else 1].url)
-                        Document(if (step == 0) 0 else 1)
-                    }
             }
         }
+        check(submittedQuery == "missile locations $game") { submittedQuery }
+    }
 
     @Composable
     private fun Document(i: Int) {
@@ -327,8 +333,9 @@ class TutorialCaptureTest {
 
     @Test
     fun guides() =
-        capture("guides", 3) { step ->
-            VaultFrame(1, if (step == 0) game else docs[step - 1].title) {
+        capture("guides", 4) { index ->
+            val step = index % 3
+            VaultFrame(1, if (step == 0) game else docs[step - 1].title, essentials = index != 3) {
                 if (step == 0)
                     GuidePickerContent(
                         "v",
@@ -498,22 +505,35 @@ class TutorialCaptureTest {
 
     @Test
     fun images() =
-        capture("images", 3) { step ->
-            VaultFrame(2, "Sector 7  /  Patent Office") {
+        capture("images", 5) { step ->
+            val screenshot = step in 1..3
+            VaultFrame(2, if (screenshot) "Screenshot" else "Sector 7  /  Patent Office", essentials = step != 4) {
                 val marks =
-                    listOf(MapMarker("a", .32f, .58f, 1f, 0f, 0f, 1))
-                        .take((step - 1).coerceAtLeast(0))
+                    listOf(MapMarker("a", .84f, .46f, 1f, 0f, 0f, 1))
+                        .take(if (step == 3) 1 else 0)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    Document(2)
+                    Document(if (screenshot) 4 else 2)
                     val w = constraints.maxWidth.toFloat()
                     val h = constraints.maxHeight.toFloat()
                     MapMarkerOverlay(marks, w, h, w, h, 1f, 0f, 0f, {})
-                    if (step == 1) MarkerStyleSelectionDialog({}, {})
-                    MarkerCarousel(
-                        marks,
-                        onMarkerTap = {},
-                        onMarkerLongPress = {},
-                        modifier = Modifier.align(Alignment.TopEnd),
+                    if (step == 2) MarkerStyleSelectionDialog({}, {})
+                    MapSheetTopBar(
+                        visible = true,
+                        inVaultSessionMapTab = true,
+                        hasAnyMap = true,
+                        hasMultipleDisplays = true,
+                        markers = marks,
+                        filteredMarkers = marks,
+                        selectedFilterStyle = null,
+                        contentFocusRequester = null,
+                        bottomBarFocusRequester = null,
+                        onDismiss = {},
+                        updateInteraction = {},
+                        onShowMapSelection = {},
+                        onTakeScreenshot = {},
+                        onCarouselMarkerTap = {},
+                        onCarouselMarkerLongPress = {},
+                        onShowFilterDialog = {},
                     )
                 }
             }

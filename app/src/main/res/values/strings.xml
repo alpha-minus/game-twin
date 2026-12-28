@@ -95,7 +95,7 @@
     <string name="feature_guides">Guides</string>
     <string name="feature_guides_desc">Read walkthroughs offline, search text and bookmark pages.</string>
     <string name="feature_images">Images</string>
-    <string name="feature_images_desc">Save maps and screenshots. Zoom in and mark places to revisit.</string>
+    <string name="feature_images_desc">Capture the other screen on a dual-screen device. Mark spots on screenshots and maps.</string>
     <string name="feature_achievements">Achievements</string>
     <string name="feature_achievements_desc">Search achievements and see what you’ve unlocked.</string>
     <string name="feature_checklists">Checklists</string>

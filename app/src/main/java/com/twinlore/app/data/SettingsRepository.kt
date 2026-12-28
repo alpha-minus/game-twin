@@ -1374,10 +1374,6 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[JOURNEY_IDLE_SIGNS_KEY] = on }
     }
 
-    /**
-     * Home folder URI for the library. Replaces vaultStorageFolderUri
-     * once that refactor lands. Null until the user picks a folder at first launch.
-     */
     val internalLibraryDirectory: File get() = File(context.filesDir, INTERNAL_LIBRARY_DIRECTORY)
     val internalLibraryUri: Uri get() = Uri.fromFile(internalLibraryDirectory)
 
@@ -1399,31 +1395,26 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    /**
-     * Seed storage and visibility together before the first Library screen reads either.
-     * Platform install timestamps cover upgrades with no library or explicit preferences.
-     * The persisted settings and library checks also cover restore on another device.
-     */
+    // A device ID, theme or APK update can predate first launch. Only real library
+    // data needs recovery when there is no folder. Tool choices are independent.
     suspend fun initializeOnboarding(hasExistingLibrary: suspend () -> Boolean) = withContext(Dispatchers.IO) {
         val current = dataStore.data.first()
-        if (current[VISIBLE_FEATURES_KEY] != null) return@withContext
-        @Suppress("DEPRECATION")
-        val install = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
-        val isUpgrade = install != null && install.lastUpdateTime > install.firstInstallTime
-        val hasLibraryData = !isUpgrade && !hasLegacyPreferences(current) && hasExistingLibrary()
+        if (hasHome(current) && current.contains(VISIBLE_FEATURES_KEY)) return@withContext
+        val useInternal = !hasHome(current) && !hasExistingLibrary()
         dataStore.edit { preferences ->
-            if (preferences[VISIBLE_FEATURES_KEY] == null) {
-                val existing = isUpgrade || hasLibraryData || hasLegacyPreferences(preferences)
-                val features = if (existing) legacyFeatures(preferences) else AppFeature.essentials
-                if (!existing) {
-                    ensureInternalLibraryDirectory()
-                    preferences[INTERNAL_LIBRARY_KEY] = true
-                }
-                preferences[VISIBLE_FEATURES_KEY] = features.map { it.name }.toSet()
+            if (useInternal && !hasHome(preferences)) {
+                ensureInternalLibraryDirectory()
+                preferences[INTERNAL_LIBRARY_KEY] = true
+            }
+            if (!preferences.contains(VISIBLE_FEATURES_KEY)) {
+                preferences[VISIBLE_FEATURES_KEY] = initialFeatures(preferences).map { it.name }.toSet()
             }
         }
         Unit
     }
+
+    private fun hasHome(preferences: Preferences) =
+        preferences[INTERNAL_LIBRARY_KEY] == true || !preferences[HOME_FOLDER_URI_KEY].isNullOrBlank()
 
     fun ensureInternalLibraryDirectory() {
         val directory = internalLibraryDirectory
@@ -1432,28 +1423,14 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    private fun hasLegacyPreferences(preferences: Preferences): Boolean =
-        preferences.contains(HOME_FOLDER_URI_KEY) ||
-            preferences.contains(VAULT_STORAGE_FOLDER_URI_KEY) ||
-            preferences.contains(LEGACY_MIGRATION_COMPLETED_KEY) ||
-            preferences.contains(DEVICE_ID_KEY) ||
-            preferences.contains(THEME_KEY) ||
-            preferences.contains(FONT_KEY) ||
-            preferences.contains(LAST_PLAYED_SOURCE_KEY) ||
-            preferences.contains(AI_BOTTOM_TAB_KEY) ||
-            preferences.contains(ACHIEVEMENTS_TAB_KEY)
-
-    private fun legacyFeatures(preferences: Preferences): Set<AppFeature> =
-        AppFeature.fullExperience.filterTo(mutableSetOf()) { feature ->
-            when (feature) {
-                AppFeature.ACHIEVEMENTS -> preferences[ACHIEVEMENTS_TAB_KEY] ?: true
-                AppFeature.AI_ASSISTANT -> preferences[AI_BOTTOM_TAB_KEY] ?: true
-                else -> true
-            }
-        }
+    private fun initialFeatures(preferences: Preferences) = buildSet {
+        addAll(AppFeature.essentials)
+        if (preferences[ACHIEVEMENTS_TAB_KEY] == true) add(AppFeature.ACHIEVEMENTS)
+        if (preferences[AI_BOTTOM_TAB_KEY] == true) add(AppFeature.AI_ASSISTANT)
+    }
 
     private fun readFeatures(preferences: Preferences): Set<AppFeature> {
-        val names = preferences[VISIBLE_FEATURES_KEY] ?: return legacyFeatures(preferences)
+        val names = preferences[VISIBLE_FEATURES_KEY] ?: return initialFeatures(preferences)
         return AppFeature.entries.filterTo(mutableSetOf()) { it.name in names }
             .let(AppFeature::withDependencies)
     }
