@@ -107,7 +107,8 @@ fun CreateVaultDialog(
     var isLoadingSuggestions by remember { mutableStateOf(false) }
     var suggestionsSuppressed by remember { mutableStateOf(false) }
 
-    LaunchedEffect(vaultName) {
+    val catalogRevision = suggestionProvider?.catalogRevision?.collectAsState()?.value
+    LaunchedEffect(vaultName, catalogRevision) {
         if (suggestionsSuppressed) {
             suggestions = emptyList()
             isLoadingSuggestions = false

@@ -11,16 +11,15 @@ class CodeWheelCatalogTest {
         CodeWheelEntry("Chip's Challenge", "Chip's Challenge (1990)_interactive-codewheel.zip"),
         CodeWheelEntry("Pool of Radiance", "Pool of Radiance (1988)_extra_interactive-code-wheel.zip"),
     )
-    private val catalog = CodeWheelCatalog(null)
 
     @Test fun `matches exact title`() {
-        assertEquals("Chip's Challenge", catalog.bestMatch(sample, "Chip's Challenge")?.title)
+        assertEquals("Chip's Challenge", CodeWheelCatalog.bestMatch(sample, "Chip's Challenge")?.title)
     }
 
     @Test fun `matches with region and year noise`() {
         assertEquals(
             "The Secret of Monkey Island",
-            catalog.bestMatch(sample, "The Secret of Monkey Island (USA)")?.title
+            CodeWheelCatalog.bestMatch(sample, "The Secret of Monkey Island (USA)")?.title
         )
     }
 
@@ -28,17 +27,17 @@ class CodeWheelCatalogTest {
         // Full sequel title matches its own entry, not the no-number "Secret of Monkey Island".
         assertEquals(
             "Monkey Island 2 - LeChuck's Revenge",
-            catalog.bestMatch(sample, "Monkey Island 2 - LeChuck's Revenge")?.title
+            CodeWheelCatalog.bestMatch(sample, "Monkey Island 2 - LeChuck's Revenge")?.title
         )
     }
 
     @Test fun `sequel guard rejects wrong sequel number`() {
         // A number-3 query must not collapse onto the number-2 entry (guard).
-        assertNull(catalog.bestMatch(sample, "Monkey Island 3"))
+        assertNull(CodeWheelCatalog.bestMatch(sample, "Monkey Island 3"))
     }
 
     @Test fun `no false positive for unrelated game`() {
-        assertNull(catalog.bestMatch(sample, "Super Mario Bros"))
+        assertNull(CodeWheelCatalog.bestMatch(sample, "Super Mario Bros"))
     }
 
     @Test fun `downloadUrl encodes spaces and parens`() {

@@ -8,6 +8,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.twinlore.app.data.EpubCacheManager
 import com.twinlore.app.data.MhtCacheManager
 import com.twinlore.app.data.TxtConversionCache
+import com.twinlore.app.data.catalog.GameTwinCatalogs
 import com.twinlore.app.data.library.LibraryAutoSaveObserver
 import com.twinlore.app.data.library.sync.LibrarySyncCoordinator
 import com.twinlore.app.util.PerfLog
@@ -57,7 +58,10 @@ class TwinLoreApplication : Application() {
     @Inject
     lateinit var pageGroupSidecarCache: com.twinlore.app.data.PageGroupSidecarCache
 
-    private val cacheCleanupScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    @Inject
+    lateinit var gameTwinCatalogs: GameTwinCatalogs
+
+    private val backgroundScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     override fun onCreate() {
         PerfLog.mark("Application.onCreate begin")
@@ -67,6 +71,7 @@ class TwinLoreApplication : Application() {
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
                     librarySyncCoordinator.checkAsync()
+                    backgroundScope.launch { gameTwinCatalogs.refreshIfDue() }
                 }
                 override fun onPause(owner: LifecycleOwner) {
                     libraryAutoSaveObserver.saveAsync()
@@ -78,7 +83,7 @@ class TwinLoreApplication : Application() {
         // tail (MHT: 20, EPUB: 20, text-FAQ: 50); without this call the eviction
         // methods were dead code and cacheDir/guide_cache + guide_html_cache grew
         // monotonically. Fire-and-forget on IO so it never delays first frame.
-        cacheCleanupScope.launch {
+        backgroundScope.launch {
             // Drop into the OS "background" cgroup before doing anything. With
             // MAX_CACHED_ENTRIES = 0 + WEBVIEW_HTTP_CACHE_THRESHOLD_BYTES = 0,
             // a fresh launch can have hundreds of megabytes worth of leaves to
