@@ -88,6 +88,8 @@ data class FoldDetectedGame(
  */
 data class FoldGuideUiState(
     val surface: FoldPanelSurface = FoldPanelSurface.GUIDE,
+    val visibleSurfaces: List<FoldPanelSurface> = FoldPanelSurface.entries,
+    val achievementAccountsConnected: Boolean? = null,
     val loading: Boolean = false,
     val guide: FoldGuide? = null,
     /**

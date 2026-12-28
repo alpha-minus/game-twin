@@ -81,6 +81,44 @@
     <string name="display_screenshot_permission">Game Twin uses Android Accessibility to capture the other screen. Enable Game Twin screenshots in Accessibility settings, then return and try again.</string>
     <string name="display_screenshot_open_settings">Open Accessibility settings</string>
     <string name="display_screenshot_failed">Could not capture the other screen.</string>
+
+    <string name="feature_back">Back</string>
+    <string name="feature_essentials">Essentials</string>
+    <string name="feature_essentials_desc">Guides, Images, and Browser</string>
+    <string name="feature_full_experience">Full experience</string>
+    <string name="feature_full_experience_desc">Show every feature, with setup when needed.</string>
+    <string name="feature_guides">Guides</string>
+    <string name="feature_guides_desc">Keep walkthroughs ready for each game.</string>
+    <string name="feature_images">Images</string>
+    <string name="feature_images_desc">Save maps and screenshots, and mark spots to revisit.</string>
+    <string name="feature_achievements">Achievements</string>
+    <string name="feature_achievements_desc">Search by keyword, track unlocks, and revisit cached progress offline.</string>
+    <string name="feature_checklists">Checklists</string>
+    <string name="feature_checklists_desc">Track objectives, collectibles, and missable content.</string>
+    <string name="feature_browser">Browser</string>
+    <string name="feature_browser_desc">Search with your game’s name and pick up where you left off.</string>
+    <string name="feature_ai">AI Assistant</string>
+    <string name="feature_ai_desc">Get tips for your current game. Attach a screenshot to show where you’re stuck.</string>
+    <string name="feature_journey">Journey</string>
+    <string name="feature_journey_desc">Replay and share animated unlock timelines with a RetroAchievements account and personal API key.</string>
+    <string name="feature_journey_preview">Journey preview</string>
+    <string name="feature_journey_preview_description">Sample timeline showing five unlocks.</string>
+    <string name="feature_play_preview">Play preview</string>
+    <string name="feature_ra_benefits">Filter by type, including missables. Read community tips and strategies, and revisit cached comments offline.</string>
+    <string name="feature_steam_benefits">Search and filter for locked Steam achievements. See your unlock progress, even offline once cached.</string>
+    <string name="feature_ra_setup">Set up RetroAchievements</string>
+    <string name="feature_steam_setup">Set up Steam</string>
+    <string name="feature_ai_examples">Example questions</string>
+    <string name="feature_ai_key_notice">A Google Gemini API key is required. Google usage charges may apply.</string>
+    <string name="feature_ai_setup">Set up AI Assistant</string>
+    <string name="feature_vault_empty">Choose which features to show in this vault.</string>
+    <string name="feature_open_settings">Open Features</string>
+    <string name="feature_checklist_preview">Checklist preview</string>
+    <string name="feature_checklist_preview_objective">Reach the next checkpoint</string>
+    <string name="feature_checklist_preview_collectible">Collect the hidden map</string>
+    <string name="feature_checklist_preview_missable">Open the chest before leaving</string>
+    <string name="feature_checklist_external_ai">Copy a prompt for an AI tool</string>
+    <string name="feature_journey_finish_setup">Finish Journey setup</string>
 </resources>
 
 

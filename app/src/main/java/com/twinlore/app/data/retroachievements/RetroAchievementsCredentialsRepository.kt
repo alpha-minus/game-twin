@@ -69,6 +69,10 @@ class RetroAchievementsCredentialsRepository internal constructor(
     private val _apiKeyOverrideFlow = MutableStateFlow<String?>(null)
     val apiKeyOverride: Flow<String?> = _apiKeyOverrideFlow.asStateFlow()
 
+    val journeyConfigured = kotlinx.coroutines.flow.combine(credentials, apiKeyOverride) { account, personalKey ->
+        !account?.username.isNullOrBlank() && !personalKey.isNullOrBlank()
+    }
+
     init {
         // Load credentials off the main thread — EncryptedSharedPreferences + Keystore init is slow.
         bgScope.launch {

@@ -1,5 +1,7 @@
 package com.twinlore.app.ui
 
+import com.twinlore.app.domain.AppFeature
+import com.twinlore.app.domain.SettingsPage
 import com.twinlore.app.domain.AppState
 import com.twinlore.app.domain.StateManager
 import com.twinlore.app.domain.VaultTab
@@ -77,7 +79,7 @@ class MainViewModelTest {
      */
     private lateinit var raCredentials:
         com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository
-    private val achievementsTabVisible = MutableStateFlow(true)
+    private val featureVisibility = MutableStateFlow(AppFeature.fullExperience)
 
     private val testDispatcher = StandardTestDispatcher()
 
@@ -108,6 +110,8 @@ class MainViewModelTest {
         val licenseValidationWorker = mock<LicenseValidationWorker>()
         val settingsRepository = mock<SettingsRepository>()
         raCredentials = mock<com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository> {
+            on { journeyConfigured } doReturn flowOf(true)
+            on { hasCustomApiKey() } doReturn true
             onBlocking { getCredentials() } doReturn
                 com.twinlore.app.data.retroachievements.RaCredentials("me", "key")
         }
@@ -138,11 +142,10 @@ class MainViewModelTest {
         whenever(settingsRepository.legacyMigrationCompleted).thenReturn(
             flow { awaitCancellation() }
         )
-        whenever(settingsRepository.aiBottomTabVisible).thenReturn(flowOf(true))
+        whenever(settingsRepository.visibleFeatures).thenReturn(featureVisibility)
         whenever(settingsRepository.openLastPlayedOnLaunch).thenReturn(flowOf(false))
         whenever(settingsRepository.lastHandledLaunchMarker).thenReturn(flowOf(null))
         whenever(settingsRepository.nowPlayingVaultId).thenReturn(flowOf(null))
-        whenever(settingsRepository.achievementsTabVisible).thenReturn(achievementsTabVisible)
         whenever(contentUriFileWatcher.fileChanges(anyOrNull(), anyOrNull(), anyOrNull())).thenReturn(emptyFlow())
         // Stub openVault pre-flight: return a non-null Vault for any ID so openVault succeeds.
         kotlinx.coroutines.runBlocking {
@@ -307,11 +310,6 @@ class MainViewModelTest {
 
     // --- Settings opened from the Achievement Journey ---
     //
-    // Back out of Settings restores the journey it was opened from. Settings is also where the two
-    // things the journey is offered on are switched off, and the screen used to come straight back
-    // whichever one had just gone: the feature toggle gates the library button and the vault tab
-    // and nothing else, so the user landed on a feature they had just removed, with no doorway
-    // back to it from anywhere.
 
     @Test
     fun `back out of Settings returns to the journey it was opened from`() = runTest(testDispatcher) {
@@ -327,13 +325,14 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `Achievements switched off inside Settings sends back to the library`() = runTest(testDispatcher) {
+    fun `Journey switched off inside Settings sends back to the library`() = runTest(testDispatcher) {
         viewModel.navigateToJourney()
         advanceUntilIdle()
         viewModel.navigateToSettings()
         advanceUntilIdle()
 
-        achievementsTabVisible.value = false
+        featureVisibility.value = AppFeature.fullExperience - AppFeature.JOURNEY
+        advanceUntilIdle()
         viewModel.exitSettings()
         advanceUntilIdle()
 
@@ -352,6 +351,49 @@ class MainViewModelTest {
         advanceUntilIdle()
 
         assertEquals(AppState.Library, viewModel.currentState.first())
+    }
+
+    @Test
+    fun `a bundled key connection cannot open Journey`() = runTest(testDispatcher) {
+        whenever(raCredentials.hasCustomApiKey()).thenReturn(false)
+
+        viewModel.navigateToJourney()
+        advanceUntilIdle()
+
+        assertEquals(AppState.Library, viewModel.currentState.first())
+    }
+
+    @Test
+    fun `an Essentials vault skips a previously selected optional tab`() = runTest(testDispatcher) {
+        featureVisibility.value = AppFeature.essentials
+        whenever(vaultModeStateManager.getLastTab("test-vault")).thenReturn(VaultTab.Checklist)
+
+        viewModel.openVault("test-vault")
+        advanceUntilIdle()
+
+        assertEquals(VaultTab.Guide, (viewModel.currentState.first() as AppState.VaultSession).activeTab)
+        viewModel.setVaultSessionTab("test-vault", VaultTab.Ai)
+        viewModel.cycleVaultSessionTab("test-vault", forward = true)
+        advanceUntilIdle()
+
+        assertEquals(VaultTab.Map, (viewModel.currentState.first() as AppState.VaultSession).activeTab)
+    }
+
+    @Test
+    fun `back from a provider setup returns to the originating vault`() = runTest(testDispatcher) {
+        viewModel.openVault("test-vault")
+        advanceUntilIdle()
+        viewModel.setVaultSessionTab("test-vault", VaultTab.Achievements)
+        advanceUntilIdle()
+
+        viewModel.navigateToSettings(page = SettingsPage.STEAM)
+        advanceUntilIdle()
+        assertEquals(SettingsPage.STEAM, viewModel.settingsPage.value)
+
+        viewModel.exitSettings()
+        advanceUntilIdle()
+
+        assertEquals(VaultTab.Achievements, (viewModel.currentState.first() as AppState.VaultSession).activeTab)
     }
 
     @Test
@@ -517,7 +559,7 @@ class MainViewModelTest {
         // in evaluateStartup returns immediately after calling validate().
         val sr = mock<SettingsRepository>()
         whenever(sr.legacyMigrationCompleted).thenReturn(flowOf(true))
-        whenever(sr.aiBottomTabVisible).thenReturn(flowOf(true))
+        whenever(sr.visibleFeatures).thenReturn(flowOf(AppFeature.fullExperience))
         // init now launches the open-last-played-on-launch handler, which calls
         // .first() on this flow; unstubbed it NPEs (uncaught, in a fire-and-forget
         // coroutine) and pollutes stderr even though no assertion here fails.
@@ -588,7 +630,9 @@ class MainViewModelTest {
                 mock<DeviceIdMigrator>(),
                 mock<com.twinlore.app.data.library.TextGuideSplitter>(),
                 mock<com.twinlore.app.data.library.BrowserSaveCoordinator>(),
-                mock<com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository>(),
+                mock<com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository> {
+                on { journeyConfigured } doReturn flowOf(false)
+            },
                 com.twinlore.app.ui.fold.FakeOverlayMemory(),
             ).owned()
 

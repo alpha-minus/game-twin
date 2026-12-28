@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.screens
 
+import com.twinlore.app.domain.SettingsPage
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -175,7 +176,9 @@ fun SettingsScreen(
     expandAchievements: Boolean = false,
     onAchievementsExpanded: () -> Unit = {},
     onBackClick: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    page: SettingsPage? = null,
+    onOpenFeatures: () -> Unit = {},
 ) {
     // Same landscape immersion as the library/vault screens — the Android
     // status bar has no business over Settings on a handheld.
@@ -204,12 +207,18 @@ fun SettingsScreen(
             .background(LocalThemePalette.current.background)
     ) {
         if (contentReady) {
-            SettingsScreenContent(
-                expandAchievements = expandAchievements,
-                onAchievementsExpanded = onAchievementsExpanded,
-                onBackClick = onBackClick,
-                modifier = Modifier.graphicsLayer { alpha = contentAlpha }
-            )
+            val contentModifier = Modifier.graphicsLayer { alpha = contentAlpha }
+            if (page == null) {
+                SettingsScreenContent(
+                    expandAchievements = expandAchievements,
+                    onAchievementsExpanded = onAchievementsExpanded,
+                    onBackClick = onBackClick,
+                    onOpenFeatures = onOpenFeatures,
+                    modifier = contentModifier,
+                )
+            } else {
+                SettingsSubpage(page, onBackClick, contentModifier)
+            }
         }
     }
 }
@@ -219,6 +228,7 @@ private fun SettingsScreenContent(
     expandAchievements: Boolean = false,
     onAchievementsExpanded: () -> Unit = {},
     onBackClick: () -> Unit = {},
+    onOpenFeatures: () -> Unit = {},
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     modifier: Modifier = Modifier
 ) {
@@ -276,10 +286,6 @@ private fun SettingsScreenContent(
     val libraryWallpaperBlur by settingsViewModel.libraryWallpaperBlur.collectAsState(initial = 0f)
     val licenseState by settingsViewModel.licenseState.collectAsState(initial = LicenseState.NotActivated)
     val licenseUiState by settingsViewModel.licenseUiState.collectAsState()
-    val raCredentials by settingsViewModel.raCredentials.collectAsState(initial = null)
-    val raValidationState by settingsViewModel.raValidationState.collectAsState(initial = SettingsViewModel.RaValidationState.Idle)
-    val steamCredentials by settingsViewModel.steamCredentials.collectAsState(initial = null)
-    val steamValidationState by settingsViewModel.steamValidationState.collectAsState(initial = SettingsViewModel.SteamValidationState.Idle)
 
     val isDarkTheme = resolvedPalette.isDark
     val impressumDialogBackgroundColor = resolvedPalette.background
@@ -415,20 +421,19 @@ private fun SettingsScreenContent(
     var pendingLibrarySwitch by remember { mutableStateOf<LibrarySwitchPending?>(null) }
     suspend fun prepareLibrarySwitch(uri: Uri) {
         val oldUri = settingsViewModel.homeFolderUri.first()?.let(Uri::parse)
-        if (oldUri != null) {
-            runCatching { settingsViewModel.exportLibraryNow() }
-        }
+        if (oldUri == uri) return
+        if (oldUri != null) runCatching { settingsViewModel.exportLibraryNow() }
         val snapshotCount = settingsViewModel.findLibrarySnapshot(uri)
         val tooNewVersion = if (snapshotCount > 0) {
-            val v = settingsViewModel.newestSnapshotSchemaVersion(uri)
-            if (v != null && v > com.twinlore.app.data.local.SCHEMA_VERSION) v else null
+            settingsViewModel.newestSnapshotSchemaVersion(uri)
+                ?.takeIf { it > com.twinlore.app.data.local.SCHEMA_VERSION }
         } else null
         pendingLibrarySwitch = LibrarySwitchPending(
             newUri = uri,
             oldUri = oldUri,
             newHasLibrary = snapshotCount > 0,
             newSnapshotCount = snapshotCount,
-            tooNewVersion = tooNewVersion
+            tooNewVersion = tooNewVersion,
         )
     }
 
@@ -496,6 +501,13 @@ private fun SettingsScreenContent(
         }
         
         // ── Look & Feel ──
+        NavigableMenuItem(
+            text = "Features",
+            onClick = onOpenFeatures,
+            focusId = "settings_features",
+        )
+        Divider(modifier = Modifier.padding(vertical = 12.dp))
+
         ExpandableSettingsSection(title = "Look & Feel", focusId = "settings_section_look_and_feel") {
             PaletteSetting(
                 currentPalette = themePaletteSelection,
@@ -1185,148 +1197,9 @@ private fun SettingsScreenContent(
             initiallyExpanded = expandAchievements,
             onExpanded = { if (expandAchievements) onAchievementsExpanded() }
         ) {
-            val achievementsTab by settingsViewModel.achievementsTabVisible.collectAsState()
-            NavigableMenuItem(
-                content = {
-                    SettingsToggleRow(
-                        label = "Show Achievements tab",
-                        checked = achievementsTab,
-                    )
-                },
-                onClick = { settingsViewModel.setAchievementsTabVisible(!achievementsTab) },
-                focusId = "settings_achievements_tab",
-            )
-            // ── RetroAchievements sub-section ──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "RetroAchievements",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (raCredentials != null) {
-                        Icon(
-                            Icons.Default.Check,
-                            contentDescription = "Connected",
-                            tint = Color(0xFF2E7D32),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Connected",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF2E7D32)
-                        )
-                    } else {
-                        Text(
-                            text = "Not connected",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            RetroAchievementsSetting(
-                raCredentials = raCredentials,
-                raValidationState = raValidationState,
-                onValidateAndSave = { user, key -> settingsViewModel.validateAndSaveRetroAchievementsCredentials(user, key) },
-                onClear = { settingsViewModel.clearRetroAchievementsCredentials() },
-                onClearValidationState = { settingsViewModel.clearRaValidationState() },
-                focusId = "settings_ra"
-            )
-            val raKey by settingsViewModel.raApiKeyOverride.collectAsState()
-            com.twinlore.app.ui.components.ApiKeyRow(
-                label = "RetroAchievements API key",
-                currentValue = raKey,
-                onSave = settingsViewModel::setRaApiKeyOverride,
-                // The key moved to its own tab on the RA settings page; the bare /settings link
-                // lands on the profile tab, where there is no key to copy.
-                keySourceUrl = "https://retroachievements.org/settings?tab=applications",
-                keySourceLabel = "RetroAchievements Settings",
-            )
-
+            RetroAchievementsSettings(settingsViewModel)
             Divider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-
-            // ── Steam sub-section ──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Steam",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (steamCredentials != null) {
-                        Icon(
-                            Icons.Default.Check,
-                            contentDescription = "Connected",
-                            tint = Color(0xFF2E7D32),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Connected",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF2E7D32)
-                        )
-                    } else {
-                        Text(
-                            text = "Not connected",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            SteamAchievementsSetting(
-                steamCredentials = steamCredentials,
-                steamValidationState = steamValidationState,
-                onValidateAndSave = { vanityUrl -> settingsViewModel.validateAndSaveSteamCredentials(vanityUrl) },
-                onClear = { settingsViewModel.clearSteamCredentials() },
-                onClearValidationState = { settingsViewModel.clearSteamValidationState() },
-                focusId = "settings_steam"
-            )
-
-            // Steam Web API key override — used by the game library,
-            // recently-played detection, and Steam achievements.
-            val steamKey by settingsViewModel.steamApiKeyOverride.collectAsState()
-            var steamKeyEditRequest by remember { mutableStateOf(0) }
-            com.twinlore.app.ui.components.ApiKeyRow(
-                label = "Steam Web API key",
-                currentValue = steamKey,
-                onSave = settingsViewModel::setSteamApiKey,
-                keySourceUrl = "https://steamcommunity.com/dev/apikey",
-                keySourceLabel = "Steam API Key page",
-                editRequest = steamKeyEditRequest,
-            )
-            val steamOwnKeyPrompt by settingsViewModel.steamOwnKeyPrompt.collectAsState()
-            steamOwnKeyPrompt?.let { prompt ->
-                AlertDialog(
-                    onDismissRequest = settingsViewModel::dismissSteamOwnKeyPrompt,
-                    title = { Text(prompt.title) },
-                    text = { Text(prompt.body) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            settingsViewModel.dismissSteamOwnKeyPrompt()
-                            steamKeyEditRequest++
-                        }) { Text("Add API key") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = settingsViewModel::dismissSteamOwnKeyPrompt) { Text("Not now") }
-                    },
-                )
-            }
+            SteamSettings(settingsViewModel)
         }
         } // end scroll-target Box (wraps the Achievements section only)
 
@@ -1341,7 +1214,8 @@ private fun SettingsScreenContent(
                 title = "Library Data & Sync",
                 focusId = "settings_section_storage",
             ) {
-            val homeFolderDisplay = displayNameForUri(homeFolderUri)
+            val internalUri = settingsViewModel.internalLibraryUri.toString()
+            val homeFolderDisplay = if (homeFolderUri == internalUri) "Internal storage" else displayNameForUri(homeFolderUri)
             NavigableMenuItem(
                 content = {
                     Column {
@@ -1365,11 +1239,11 @@ private fun SettingsScreenContent(
                 },
                 focusId = "settings_storage_folder"
             )
-            if (homeFolderUri?.startsWith("file:") != true) {
+            if (homeFolderUri != internalUri) {
                 NavigableMenuItem(
                     content = {
                         Column {
-                            Text("Use app storage", color = MaterialTheme.colorScheme.onSurface)
+                            Text("Use internal storage", color = MaterialTheme.colorScheme.onSurface)
                             Text("Removed on uninstall. Keep a separate backup.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1378,13 +1252,13 @@ private fun SettingsScreenContent(
                     onClick = {
                         coroutineScope.launch {
                             try {
-                                prepareLibrarySwitch(settingsViewModel.defaultHome())
-                            } catch (e: Exception) {
-                                android.widget.Toast.makeText(context, "App storage unavailable.", android.widget.Toast.LENGTH_LONG).show()
+                                prepareLibrarySwitch(settingsViewModel.prepareInternalLibrary())
+                            } catch (e: java.io.IOException) {
+                                android.widget.Toast.makeText(context, e.message, android.widget.Toast.LENGTH_LONG).show()
                             }
                         }
                     },
-                    focusId = "settings_storage_default"
+                    focusId = "settings_internal_storage",
                 )
             }
             // Storage migration progress dialog
@@ -1508,7 +1382,8 @@ private fun SettingsScreenContent(
                 val moving = !switchPending.newHasLibrary &&
                     switchPending.oldUri?.let { settingsViewModel.isDefaultHome(it) } == true
                 val oldLabel = remember(switchPending.oldUri) {
-                    displayNameForUri(switchPending.oldUri?.toString())
+                    if (switchPending.oldUri == settingsViewModel.internalLibraryUri) "Internal storage"
+                    else displayNameForUri(switchPending.oldUri?.toString())
                 }
                 AlertDialog(
                     onDismissRequest = { pendingLibrarySwitch = null },
@@ -1562,26 +1437,28 @@ private fun SettingsScreenContent(
                                             ).show()
                                         }
                                     } else {
-                                        if (pending.oldUri == null) {
-                                            settingsViewModel.switchStorageWithoutMigration(pending.newUri)
-                                        } else {
-                                            storageMigrating = true
-                                            storageMigrationProgress = null
-                                            try {
-                                                settingsViewModel.migrateStorageFolder(pending.oldUri, pending.newUri) { p ->
-                                                    storageMigrationProgress = p
+                                        storageMigrating = true
+                                        storageMigrationProgress = null
+                                        try {
+                                            if (pending.oldUri == null) {
+                                                settingsViewModel.switchStorageWithoutMigration(pending.newUri)
+                                            } else {
+                                                settingsViewModel.migrateStorageFolder(pending.oldUri, pending.newUri) { progress ->
+                                                    storageMigrationProgress = progress
                                                 }
-                                            } catch (e: Exception) {
-                                                Log.e("StorageMigration", "Migration failed", e)
-                                                android.widget.Toast.makeText(
-                                                    context,
-                                                    "Migration failed: ${e.message ?: "unknown error"}",
-                                                    android.widget.Toast.LENGTH_LONG
-                                                ).show()
-                                                return@launch
-                                            } finally {
-                                                storageMigrating = false
                                             }
+                                        } catch (e: kotlinx.coroutines.CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            Log.e("StorageMigration", "Migration failed", e)
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Could not switch library folder: ${e.message ?: "copy failed"}",
+                                                android.widget.Toast.LENGTH_LONG,
+                                            ).show()
+                                            return@launch
+                                        } finally {
+                                            storageMigrating = false
                                         }
                                         if (pending.oldUri == null) settingsViewModel.exportLibraryNow()
                                         // Restart so the UI re-reads from the new storage folder,
@@ -2249,84 +2126,7 @@ private fun SettingsScreenContent(
             title = "AI Assistant",
             focusId = "settings_section_ai_assistant",
         ) {
-            val geminiKey by settingsViewModel.geminiApiKey.collectAsState()
-            val geminiModel by settingsViewModel.geminiModel.collectAsState()
-
-            val aiBottomTab by settingsViewModel.aiBottomTabVisible.collectAsState()
-            NavigableMenuItem(
-                content = {
-                    SettingsToggleRow(
-                        label = "Show AI tab",
-                        checked = aiBottomTab,
-                    )
-                },
-                onClick = { settingsViewModel.setAiBottomTabVisible(!aiBottomTab) },
-                focusId = "settings_ai_bottom_tab",
-            )
-            com.twinlore.app.ui.components.ApiKeyRow(
-                label = "Gemini API key",
-                currentValue = geminiKey,
-                onSave = settingsViewModel::setGeminiApiKey,
-                description = "Bring your own key. Used for the in-game AI assistant.",
-                keySourceUrl = "https://aistudio.google.com/apikey",
-                keySourceLabel = "Google AI Studio",
-                allowDefault = false,
-            )
-            // Model picker — a list of common Gemini models (not a masked key field).
-            // The current selection is shown as the subtitle so the default
-            // (gemini-flash-latest) is always visible.
-            // Mirrors AiAssistantScreen's AI_MODELS (refreshed 2026-08-24;
-            // gemini-2.0-flash is shut down, the 3.x flash family is current).
-            val aiModels = listOf(
-                "gemini-flash-latest",
-                "gemini-3.7-flash",
-                "gemini-3.5-flash",
-                "gemini-3.5-flash-lite",
-                "gemini-2.5-pro",
-            )
-            var modelMenuOpen by remember { mutableStateOf(false) }
-            NavigableMenuItem(
-                content = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Gemini model", color = MaterialTheme.colorScheme.onSurface)
-                            Text(
-                                geminiModel,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                        DropdownMenu(
-                            expanded = modelMenuOpen,
-                            onDismissRequest = { modelMenuOpen = false },
-                        ) {
-                            aiModels.forEach { m ->
-                                DropdownMenuItem(
-                                    text = { Text(m) },
-                                    onClick = {
-                                        settingsViewModel.setGeminiModel(m)
-                                        modelMenuOpen = false
-                                    },
-                                    trailingIcon = if (m == geminiModel) {
-                                        { Icon(Icons.Filled.Check, contentDescription = "Selected") }
-                                    } else null,
-                                )
-                            }
-                        }
-                    }
-                },
-                onClick = { modelMenuOpen = true },
-                focusId = "settings_ai_model",
-            )
+            AiSettings(settingsViewModel)
         }
 
         Divider(modifier = Modifier.padding(vertical = 16.dp))
@@ -2517,6 +2317,217 @@ private fun SettingsScreenContent(
 
 }
 
+@Composable
+internal fun RetroAchievementsSettings(settingsViewModel: SettingsViewModel) {
+    val raCredentials by settingsViewModel.raCredentials.collectAsState(initial = null)
+    val raValidationState by settingsViewModel.raValidationState.collectAsState(initial = SettingsViewModel.RaValidationState.Idle)
+    // ── RetroAchievements sub-section ──
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "RetroAchievements",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (raCredentials != null) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = "Connected",
+                    tint = Color(0xFF2E7D32),
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Connected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF2E7D32)
+                )
+            } else {
+                Text(
+                    text = "Not connected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+    RetroAchievementsSetting(
+        raCredentials = raCredentials,
+        raValidationState = raValidationState,
+        onValidateAndSave = { user, key -> settingsViewModel.validateAndSaveRetroAchievementsCredentials(user, key) },
+        onClear = { settingsViewModel.clearRetroAchievementsCredentials() },
+        onClearValidationState = { settingsViewModel.clearRaValidationState() },
+        focusId = "settings_ra"
+    )
+    val raKey by settingsViewModel.raApiKeyOverride.collectAsState()
+    com.twinlore.app.ui.components.ApiKeyRow(
+        label = "RetroAchievements API key",
+        currentValue = raKey,
+        onSave = settingsViewModel::setRaApiKeyOverride,
+        // The key moved to its own tab on the RA settings page; the bare /settings link
+        // lands on the profile tab, where there is no key to copy.
+        keySourceUrl = "https://retroachievements.org/settings?tab=applications",
+        keySourceLabel = "RetroAchievements Settings",
+    )
+}
+
+@Composable
+internal fun SteamSettings(settingsViewModel: SettingsViewModel) {
+    val steamCredentials by settingsViewModel.steamCredentials.collectAsState(initial = null)
+    val steamValidationState by settingsViewModel.steamValidationState.collectAsState(initial = SettingsViewModel.SteamValidationState.Idle)
+    // ── Steam sub-section ──
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Steam",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (steamCredentials != null) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = "Connected",
+                    tint = Color(0xFF2E7D32),
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Connected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF2E7D32)
+                )
+            } else {
+                Text(
+                    text = "Not connected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+    SteamAchievementsSetting(
+        steamCredentials = steamCredentials,
+        steamValidationState = steamValidationState,
+        onValidateAndSave = { vanityUrl -> settingsViewModel.validateAndSaveSteamCredentials(vanityUrl) },
+        onClear = { settingsViewModel.clearSteamCredentials() },
+        onClearValidationState = { settingsViewModel.clearSteamValidationState() },
+        focusId = "settings_steam"
+    )
+
+    // Steam Web API key override — used by the game library,
+    // recently-played detection, and Steam achievements.
+    val steamKey by settingsViewModel.steamApiKeyOverride.collectAsState()
+    var steamKeyEditRequest by remember { mutableStateOf(0) }
+    com.twinlore.app.ui.components.ApiKeyRow(
+        label = "Steam Web API key",
+        currentValue = steamKey,
+        onSave = settingsViewModel::setSteamApiKey,
+        keySourceUrl = "https://steamcommunity.com/dev/apikey",
+        keySourceLabel = "Steam API Key page",
+        editRequest = steamKeyEditRequest,
+    )
+    val steamOwnKeyPrompt by settingsViewModel.steamOwnKeyPrompt.collectAsState()
+    steamOwnKeyPrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = settingsViewModel::dismissSteamOwnKeyPrompt,
+            title = { Text(prompt.title) },
+            text = { Text(prompt.body) },
+            confirmButton = {
+                TextButton(onClick = {
+                    settingsViewModel.dismissSteamOwnKeyPrompt()
+                    steamKeyEditRequest++
+                }) { Text("Add API key") }
+            },
+            dismissButton = {
+                TextButton(onClick = settingsViewModel::dismissSteamOwnKeyPrompt) { Text("Not now") }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun AiSettings(settingsViewModel: SettingsViewModel) {
+    val geminiKey by settingsViewModel.geminiApiKey.collectAsState()
+    val geminiModel by settingsViewModel.geminiModel.collectAsState()
+
+    com.twinlore.app.ui.components.ApiKeyRow(
+        label = "Gemini API key",
+        currentValue = geminiKey,
+        onSave = settingsViewModel::setGeminiApiKey,
+        description = "Bring your own key. Used for the in-game AI assistant.",
+        keySourceUrl = "https://aistudio.google.com/apikey",
+        keySourceLabel = "Google AI Studio",
+        allowDefault = false,
+    )
+    // Model picker — a list of common Gemini models (not a masked key field).
+    // The current selection is shown as the subtitle so the default
+    // (gemini-flash-latest) is always visible.
+    // Mirrors AiAssistantScreen's AI_MODELS (refreshed 2026-08-24;
+    // gemini-2.0-flash is shut down, the 3.x flash family is current).
+    val aiModels = listOf(
+        "gemini-flash-latest",
+        "gemini-3.7-flash",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-pro",
+    )
+    var modelMenuOpen by remember { mutableStateOf(false) }
+    NavigableMenuItem(
+        content = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Gemini model", color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        geminiModel,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+                DropdownMenu(
+                    expanded = modelMenuOpen,
+                    onDismissRequest = { modelMenuOpen = false },
+                ) {
+                    aiModels.forEach { m ->
+                        DropdownMenuItem(
+                            text = { Text(m) },
+                            onClick = {
+                                settingsViewModel.setGeminiModel(m)
+                                modelMenuOpen = false
+                            },
+                            trailingIcon = if (m == geminiModel) {
+                                { Icon(Icons.Filled.Check, contentDescription = "Selected") }
+                            } else null,
+                        )
+                    }
+                }
+            }
+        },
+        onClick = { modelMenuOpen = true },
+        focusId = "settings_ai_model",
+    )
+}
+
 /**
  * Human-friendly label for a stored folder URI. Returns "Not set" for null/empty, the path
  * for `file://` URIs, and a truncated last-path-segment for `content://` tree URIs.
@@ -2612,7 +2623,7 @@ private fun ExpandableSettingsSection(
  * The switch is non-interactive; the enclosing [NavigableMenuItem] handles tap/key events.
  */
 @Composable
-private fun SettingsToggleRow(
+internal fun SettingsToggleRow(
     label: String,
     subtitle: String? = null,
     checked: Boolean

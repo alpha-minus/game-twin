@@ -173,16 +173,14 @@ private fun GuideTabGroupViewer(
             if (q.isNotEmpty()) {
                 val url = "https://www.youtube.com/results?search_query=" +
                     android.net.Uri.encode(q)
-                mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                mainViewModel.setVaultSessionTab(vaultId, VaultTab.Browser)
+                mainViewModel.openVaultUrl(vaultId, url)
             }
         },
         onWebSearch = { text ->
             val q = text.trim()
             if (q.isNotEmpty()) {
                 val url = "https://www.google.com/search?q=" + android.net.Uri.encode(q)
-                mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                mainViewModel.setVaultSessionTab(vaultId, VaultTab.Browser)
+                mainViewModel.openVaultUrl(vaultId, url)
             }
         },
         modifier = Modifier.fillMaxSize()
@@ -259,8 +257,7 @@ private fun GuideTabScreen(
             isEmbeddedInVaultSession = true,
             onAddGuideViaSearch = { mainViewModel.setVaultSessionTab(vaultId, VaultTab.Browser) },
             onOpenLinkInBrowser = { url ->
-                mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                mainViewModel.setVaultSessionTab(vaultId, VaultTab.Browser)
+                mainViewModel.openVaultUrl(vaultId, url)
             },
             isTabVisible = isActive,
             onBackFallback = onBackFallback,

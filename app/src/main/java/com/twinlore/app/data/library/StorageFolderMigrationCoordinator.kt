@@ -5,7 +5,10 @@ import com.twinlore.app.data.SettingsRepository
 import com.twinlore.app.data.local.ResourceFileDao
 import com.twinlore.app.data.local.VaultDao
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.nio.file.Files
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,11 +40,36 @@ class StorageFolderMigrationCoordinator @Inject constructor(
         persist: (suspend () -> LibraryFileSaveOutcome?)? = null,
         progress: (Progress) -> Unit
     ): Int = withContext(Dispatchers.IO) {
+        if (oldTreeUri == newTreeUri) return@withContext 0
         val rows = resourceDao.getAllOnce().filter { it.homeRelativePath != null }
-        val moving = folder.isDefaultHome(oldTreeUri) && oldTreeUri != newTreeUri
+        val moving = folder.isDefaultHome(oldTreeUri)
         if (moving) requireNotNull(persist)
         val manifests = mutableSetOf<String>()
-        val total = rows.size
+        val indexedPaths = rows.mapTo(mutableSetOf()) { requireNotNull(it.homeRelativePath) }
+        rows.filter { it.kind == "group_page" }.mapTo(indexedPaths) {
+            requireNotNull(it.homeRelativePath).substringBeforeLast('/') + "/manifest.json"
+        }
+        val extraFiles = if (oldTreeUri == settings.internalLibraryUri) {
+            val root = settings.internalLibraryDirectory
+            if (newTreeUri.scheme == "file") {
+                val destination = File(requireNotNull(newTreeUri.path)).canonicalFile.toPath()
+                val source = root.canonicalFile.toPath()
+                require(!destination.startsWith(source) && !source.startsWith(destination)) {
+                    "Choose a separate folder for the library."
+                }
+            }
+            // The private library can contain files a user has yet to attach to a vault.
+            root.walkTopDown()
+                .onEnter { !Files.isSymbolicLink(it.toPath()) && it.name !in setOf(".stfolder", ".stversions") }
+                .onFail { _, error -> throw error }
+                .filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }
+                .map { it.relativeTo(root).invariantSeparatorsPath to Uri.fromFile(it) }
+                .filterNot { (path, _) ->
+                    path in indexedPaths || path.endsWith(".partial") || path.endsWith(".gametwin", ignoreCase = true)
+                }
+                .toList()
+        } else emptyList()
+        val total = rows.size + extraFiles.size
         var migrated = 0
 
         rows.forEachIndexed { idx, row ->
@@ -62,6 +90,19 @@ class StorageFolderMigrationCoordinator @Inject constructor(
             } catch (e: Exception) {
                 progress(Progress.Failed(row.id, e))
                 throw java.io.IOException("Could not copy ${row.filename}. Original library kept.", e)
+            }
+        }
+        extraFiles.forEachIndexed { index, (path, uri) ->
+            ensureActive()
+            progress(Progress.Working(rows.size + index + 1, total, path.substringAfterLast('/')))
+            try {
+                folder.copyVerified(uri, newTreeUri, path, null)
+                migrated++
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                progress(Progress.Failed(path, e))
+                throw java.io.IOException("Could not copy ${path.substringAfterLast('/')}. Original library kept.", e)
             }
         }
         val paths = rows.associate { it.id to it.homeRelativePath }

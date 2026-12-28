@@ -38,6 +38,7 @@ import com.twinlore.app.data.steam.SteamCredentials
 import com.twinlore.app.data.steam.SteamCredentialsRepository
 import com.twinlore.app.data.update.UpdateManager
 import com.twinlore.app.data.update.UpdateState
+import com.twinlore.app.domain.AppFeature
 import com.twinlore.app.domain.FilePickerViewMode
 import com.twinlore.app.domain.FilePickerSortField
 import com.twinlore.app.domain.LibrarySortField
@@ -455,7 +456,22 @@ class SettingsViewModel @Inject constructor(
      */
     fun setRaApiKeyOverride(value: String) {
         viewModelScope.launch {
-            raCredentialsRepository.setApiKeyOverride(value.ifBlank { null })
+            val key = value.trim().ifEmpty { null }
+            val account = raCredentialsRepository.getCredentials()
+            if (key != null && account != null && key != raCredentialsRepository.getCustomApiKey()) {
+                _raValidationState.value = RaValidationState.Loading
+                try {
+                    retroAchievementsApiClient.api.getUserSummary(account.username, key)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _raValidationState.value = RaValidationState.Error(classifyRaValidationError(e))
+                    return@launch
+                }
+                _raValidationState.value = RaValidationState.Success()
+            }
+            raCredentialsRepository.setApiKeyOverride(key)
+            if (key == null) _raValidationState.value = RaValidationState.Idle
         }
     }
 
@@ -902,29 +918,19 @@ class SettingsViewModel @Inject constructor(
     }
 
     // --- AI assistant ---
-    val aiBottomTabVisible: StateFlow<Boolean> = settingsRepository.aiBottomTabVisible
-        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
-
-    fun setAiBottomTabVisible(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setAiBottomTabVisible(enabled) }
-    }
-
-    val achievementsTabVisible: StateFlow<Boolean> = settingsRepository.achievementsTabVisible
-        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
-
-    /**
-     * The same setting, null until the stored value actually arrives.
-     *
-     * [achievementsTabVisible] starts on the default (true) while DataStore is still being read,
-     * which is right for a toggle row (it shows the default it would apply) and wrong for anything
-     * that hides itself when the feature is off: a user who had turned it off saw the control flash
-     * on at every cold start. Null lets such a caller tell "off" from "not known yet".
-     */
-    val achievementsTabVisibleOrNull: StateFlow<Boolean?> = settingsRepository.achievementsTabVisible
+    val visibleFeatures = settingsRepository.visibleFeatures
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    fun setAchievementsTabVisible(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setAchievementsTabVisible(enabled) }
+    val journeyAvailable = combine(visibleFeatures, raCredentialsRepository.journeyConfigured) { features, configured ->
+        AppFeature.JOURNEY in features.orEmpty() && configured
+    }
+
+    fun setVisibleFeatures(features: Set<AppFeature>) {
+        viewModelScope.launch { settingsRepository.setVisibleFeatures(features) }
+    }
+
+    fun setFeatureVisible(feature: AppFeature, enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setFeatureVisible(feature, enabled) }
     }
 
     val appWallpaperImage: StateFlow<String?> = settingsRepository.appWallpaperImage
@@ -940,9 +946,7 @@ class SettingsViewModel @Inject constructor(
 
     fun setGeminiApiKey(value: String) {
         viewModelScope.launch {
-            settingsRepository.setGeminiApiKey(if (value.isBlank()) null else value)
-            // Entering a key implies the user wants the assistant — surface the tab.
-            if (value.isNotBlank()) settingsRepository.setAiBottomTabVisible(true)
+            settingsRepository.setGeminiApiKey(value.trim().ifEmpty { null })
         }
     }
 
@@ -1125,9 +1129,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Persist a SAF tree URI as the storage folder and take persistable permission. */
-    suspend fun defaultHome() = homeFolderSetupCoordinator.defaultHome()
-
     suspend fun customHome(parent: Uri) = homeFolderSetupCoordinator.customHome(parent)
 
     suspend fun useDefaultHome(): Boolean {
@@ -1138,21 +1139,28 @@ class SettingsViewModel @Inject constructor(
         return true
     }
 
+    /** Persist a SAF tree URI as the storage folder and take persistable permission. */
     suspend fun pickHomeFolder(uri: Uri) = homeFolderSetupCoordinator.useSafTree(uri)
 
-    /** Number of resource_files rows that would be migrated (homeRelativePath set). */
-    suspend fun countMigratableFiles(): Int = storageFolderMigrationCoordinator.countMigratableFiles()
+    val internalLibraryUri: Uri get() = settingsRepository.internalLibraryUri
 
     fun isDefaultHome(uri: Uri) = libraryFolderManager.isDefaultHome(uri)
 
-    /** Caller holds the destination grant. Keep paths stable across the switch. */
+    suspend fun prepareInternalLibrary(): Uri = withContext(Dispatchers.IO) {
+        settingsRepository.ensureInternalLibraryDirectory()
+        internalLibraryUri
+    }
+
+    /** Serialize the storage switch with automatic snapshot saves. */
     suspend fun migrateStorageFolder(
         oldTreeUri: Uri,
         newTreeUri: Uri,
         progress: (com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress) -> Unit
     ): Int = libraryAutoSaveObserver.exclusive {
-        storageFolderMigrationCoordinator.migrate(oldTreeUri, newTreeUri,
+        val migrated = storageFolderMigrationCoordinator.migrate(oldTreeUri, newTreeUri,
             persist = { libraryAutoSaveObserver.saveLocked(newTreeUri) }, progress = progress)
+        refreshLibraryMediaSearchPaths()
+        migrated
     }
 
     /**
@@ -1160,8 +1168,20 @@ class SettingsViewModel @Inject constructor(
      * Existing rows pinned to the old tree will fail to resolve until the user
      * moves them manually. Caller must have warned the user.
      */
-    suspend fun switchStorageWithoutMigration(newTreeUri: Uri) =
+    suspend fun switchStorageWithoutMigration(newTreeUri: Uri) {
         storageFolderMigrationCoordinator.switchWithoutMigration(newTreeUri)
+        refreshLibraryMediaSearchPaths()
+    }
+
+    private suspend fun refreshLibraryMediaSearchPaths() {
+        try {
+            mediaSearchPathRepository.syncAutoFromSettings()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("Storage", "Could not refresh library media paths", e)
+        }
+    }
 
     /**
      * Wipe all library metadata: vaults, saved tabs, markers, bookmarks, etc.

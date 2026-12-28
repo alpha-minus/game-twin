@@ -1,5 +1,6 @@
 package com.twinlore.app.ui
 
+import com.twinlore.app.domain.AppFeature
 import android.content.Context
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import com.twinlore.app.data.ContentUriFileWatcher
@@ -107,8 +108,7 @@ class MainViewModelOpenLastPlayedTest {
 
         // Same init-survival stubs as MainViewModelTest.setup.
         whenever(settingsRepository.legacyMigrationCompleted).thenReturn(flow { awaitCancellation() })
-        whenever(settingsRepository.aiBottomTabVisible).thenReturn(flowOf(true))
-        whenever(settingsRepository.achievementsTabVisible).thenReturn(flowOf(true))
+        whenever(settingsRepository.visibleFeatures).thenReturn(flowOf(AppFeature.fullExperience))
         whenever(contentUriFileWatcher.fileChanges(anyOrNull(), anyOrNull(), anyOrNull()))
             .thenReturn(emptyFlow())
         whenever(vaultModeStateManager.getLastTab(any())).thenReturn(VaultTab.Guide)
@@ -181,6 +181,7 @@ class MainViewModelOpenLastPlayedTest {
         }
         val raCredentials = mock<com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository> {
             onBlocking { getCredentials() } doReturn RaCredentials("me", "key")
+            on { journeyConfigured } doReturn flowOf(true)
         }
         return MainViewModel(
             stateManager, foldHandover, vaultModeStateManager, mock<LicenseManager>(), mock<LicenseValidationWorker>(),

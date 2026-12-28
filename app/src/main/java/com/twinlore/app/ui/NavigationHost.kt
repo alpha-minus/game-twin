@@ -149,6 +149,8 @@ fun NavigationHost(
                 }
                 key == "settings" -> {
                     SettingsScreen(
+                        page = viewModel.settingsPage.collectAsState().value,
+                        onOpenFeatures = { viewModel.navigateToSettings(page = com.twinlore.app.domain.SettingsPage.FEATURES) },
                         expandAchievements = viewModel.expandAchievementsOnce.collectAsState().value,
                         onAchievementsExpanded = { viewModel.consumeExpandAchievements() },
                         onBackClick = { viewModel.exitSettings() },

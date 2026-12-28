@@ -152,6 +152,9 @@ class AndroidFoldGuidePanelContentFactory @Inject constructor(
                                     controller.get().unfold()
                                 }
                             },
+                            onOpenFeatureSetup = { page ->
+                                presenter.openAppOnSettings(page) { controller.get().unfold() }
+                            },
                             onTapStatus = presenter::tapToggleStatusBarMode,
                             onDismissIntro = presenter::dismissIntro,
                             onCloseApp = { controller.get().closeApp() },

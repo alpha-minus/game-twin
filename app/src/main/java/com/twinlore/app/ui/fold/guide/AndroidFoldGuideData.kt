@@ -44,7 +44,15 @@ class AndroidFoldGuideData @Inject constructor(
     private val markerManager: com.twinlore.app.data.MapMarkerManager,
     private val mapThumbnailCache: com.twinlore.app.data.library.MapThumbnailCache,
     private val imageCleaner: com.twinlore.app.data.library.VaultImageCleaner,
+    raCredentials: com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository,
+    steamCredentials: com.twinlore.app.data.steam.SteamCredentialsRepository,
 ) : FoldGuideData {
+
+    override val achievementAccountsConnected = kotlinx.coroutines.flow.combine(
+        raCredentials.credentials,
+        steamCredentials.credentials,
+    ) { ra, steam -> ra != null || steam != null }
+
 
     /**
      * The guide the app has open, by the app's own definition of that.

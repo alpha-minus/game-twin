@@ -46,9 +46,9 @@ On dual-screen devices, Game Twin captures the screen opposite its window. The f
 ## Getting started
 
 1. Install the APK from [Releases](https://github.com/alpha-minus/game-twin/releases/latest), or add the repo to Obtainium with the badge above.
-2. Pick a folder for your files.
-3. Optional: add RetroAchievements or Steam credentials, or point Settings at your ES-DE, Cocoon or RetroArch folder, for automatic game detection.
-4. Launch a game. Game Twin creates the library entry for you.
+2. Add a game manually to start with Guides, Images, and Browser. Game Twin stores your library in internal storage.
+3. Open **Settings → Features** to pick **Full experience** or choose features individually. Find optional account setup under **Achievements** and **AI Assistant**.
+4. Use **Settings → Library Data & Sync** to choose an external folder for your library or load an existing one. For automatic game detection, connect RetroAchievements or Steam, or pick your ES-DE, Cocoon, or RetroArch folder in Settings.
 
 ---
 

@@ -1442,8 +1442,7 @@ internal fun MapBottomSheetContent(
                     onAssignImage = onAssignImage,
                     onTakeScreenshot = onTakeScreenshot,
                     onPickBrowseUrl = { url ->
-                        mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                        mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                        mainViewModel.openVaultUrl(vaultId, url)
                         onDismissAssignPage()
                     },
                     onOpenVgmapsPicker = { showVgmapsPicker = true },
@@ -1461,8 +1460,7 @@ internal fun MapBottomSheetContent(
                 onDismiss = { showVgmapsPicker = false },
                 onOpenHomepage = {
                     showVgmapsPicker = false
-                    mainViewModel.setPendingUrlForBrowserTab(vaultId, "https://www.vgmaps.com/")
-                    mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                    mainViewModel.openVaultUrl(vaultId, "https://www.vgmaps.com/")
                     onDismissAssignPage()
                 },
                 onDownload = { selected ->
@@ -1490,8 +1488,7 @@ internal fun MapBottomSheetContent(
                 },
                 onOpenDirectory = {
                     showVgmapsPicker = false
-                    mainViewModel.setPendingUrlForBrowserTab(vaultId, "https://www.vgmaps.com/Atlas/index.htm")
-                    mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                    mainViewModel.openVaultUrl(vaultId, "https://www.vgmaps.com/Atlas/index.htm")
                 },
             )
         }

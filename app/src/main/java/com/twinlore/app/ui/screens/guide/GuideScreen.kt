@@ -1095,8 +1095,7 @@ fun GuideScreen(
                 // Deliberately does NOT touch guide-tab state — so when the user returns to the
                 // Guide tab they see whatever was there before (previous HTML/TXT/PDF guide,
                 // or the picker). LINK guides are pure "open in browser" shortcuts.
-                mainViewModel.setPendingUrlForBrowserTab(vaultId, bookmark.url)
-                mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                mainViewModel.openVaultUrl(vaultId, bookmark.url)
                 coroutineScope.launch(Dispatchers.IO) { savedTabRepository.updateLastAccessed(bookmark.id) }
             }
             "pdf" -> {
@@ -2232,8 +2231,7 @@ fun GuideScreen(
                                     searchHistoryManager.saveSearch(vaultId, query)
                                 }
                                 val youtubeUrl = "https://www.youtube.com/results?search_query=" + Uri.encode(query)
-                                mainViewModel.setPendingUrlForBrowserTab(vaultId, youtubeUrl)
-                                mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                                mainViewModel.openVaultUrl(vaultId, youtubeUrl)
                                 state.webView.value?.evaluateJavascript("window.getSelection().removeAllRanges()", null)
                             },
                             onSearchOnline = { text ->
@@ -2246,8 +2244,7 @@ fun GuideScreen(
                                     searchHistoryManager.saveSearch(vaultId, query)
                                 }
                                 val searchUrl = buildSearchUrlForEngine(currentSearchEngine, query)
-                                mainViewModel.setPendingUrlForBrowserTab(vaultId, searchUrl)
-                                mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                                mainViewModel.openVaultUrl(vaultId, searchUrl)
                                 state.webView.value?.evaluateJavascript("window.getSelection().removeAllRanges()", null)
                             },
                             onCopy = { text ->
@@ -2505,8 +2502,7 @@ fun GuideScreen(
                             // Guide tab stays on the picker — NOT a single-page guide
                             // viewer — when the user returns to it. Closing it here let
                             // the active-doc restore mount the link as a guide.
-                            mainViewModel.setPendingUrlForBrowserTab(vaultId, bookmark.url)
-                            mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                            mainViewModel.openVaultUrl(vaultId, bookmark.url)
                         }
                         "mht", "html", "txt" -> {
                             // Route MHT/HTML/TXT through the new single-guide
@@ -2604,8 +2600,7 @@ fun GuideScreen(
                         updateInteraction()
                     },
                     onOpenLinkInBrowser = { url ->
-                        mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                        mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                        mainViewModel.openVaultUrl(vaultId, url)
                         updateInteraction()
                     },
                     onSearchOnline = { text ->
@@ -2618,8 +2613,7 @@ fun GuideScreen(
                             searchHistoryManager.saveSearch(vaultId, query)
                         }
                         val searchUrl = buildSearchUrlForEngine(currentSearchEngine, query)
-                        mainViewModel.setPendingUrlForBrowserTab(vaultId, searchUrl)
-                        mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                        mainViewModel.openVaultUrl(vaultId, searchUrl)
                         updateInteraction()
                     },
                     onYouTube = { text ->
@@ -2632,8 +2626,7 @@ fun GuideScreen(
                             searchHistoryManager.saveSearch(vaultId, query)
                         }
                         val youtubeUrl = "https://www.youtube.com/results?search_query=" + android.net.Uri.encode(query)
-                        mainViewModel.setPendingUrlForBrowserTab(vaultId, youtubeUrl)
-                        mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                        mainViewModel.openVaultUrl(vaultId, youtubeUrl)
                         updateInteraction()
                     }
                 )

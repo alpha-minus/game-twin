@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -45,7 +44,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Send
-import com.twinlore.app.ui.screens.HideTabButton
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -112,7 +110,8 @@ fun AiAssistantScreen(
     vaultId: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    onHide: (() -> Unit)? = null,
+    onSetup: () -> Unit,
+    setupFocusRequester: androidx.compose.ui.focus.FocusRequester? = null,
     bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     // Current vault chrome visibility, owned by the parent. Drives tap-toggle and
     // whether the conversation + template/input area are shown (tap-only model).
@@ -313,7 +312,7 @@ fun AiAssistantScreen(
         // until a key exists: the setup state is a flat theme-coloured page, like the
         // Achievements tab's connect-an-account state.
         val artworkUri = rememberResourceImage(state.artworkResourceId)
-        if (artworkUri != null && state.apiKeyConfigured) {
+        if (artworkUri != null && state.apiKeyConfigured == true) {
             AsyncImage(
                 model = artworkUri,
                 contentDescription = null,
@@ -337,8 +336,6 @@ fun AiAssistantScreen(
             // imePadding the input row sits behind the keyboard.
             .imePadding(),
     ) {
-        // No in-tab header — the vault top bar shows the game name, Clear lives in
-        // the chips row, and Hide lives in the no-key card.
 
         // Chrome stays up on the setup page. Tap-to-toggle lives on the conversation list, which
         // the no-key state doesn't compose, so hiding the bars there left the bottom bar with no
@@ -349,35 +346,16 @@ fun AiAssistantScreen(
         }
         // …and they stay up for as long as there is no key, whatever hid them.
         LaunchedEffect(state.apiKeyConfigured, chromeVisible) {
-            if (!state.apiKeyConfigured && !chromeVisible) onChromeVisibilityChange?.invoke(true)
+            if (state.apiKeyConfigured != true && !chromeVisible) onChromeVisibilityChange?.invoke(true)
         }
 
-        // With no key there is no conversation to show, so the setup card IS the tab: centred on
-        // the flat theme background, the same shape the Achievements tab uses when no account is
-        // connected. Composing the empty message list and the composer behind it only advertised
-        // a chat that cannot happen, over a blurred backdrop meant for content. Once a key is
-        // accepted the real view appears, chrome and all.
-        // if/else, never `return@Column`. Column is an inline composable, so a non-local return
-        // out of its content lambda jumps straight past the compiler-emitted group-closing calls
-        // for everything it skips. apiKeyConfigured starts false and flips to true a few frames
-        // after the tab composes (the key loads asynchronously), so that jump happened on every
-        // vault open — and the next recomposition died in ComposerImpl.endRoot with
-        // "ArrayIndexOutOfBoundsException: length=…; index=-1".
-        if (!state.apiKeyConfigured) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-            ) {
-                AiKeyEntry(
-                    onSave = { viewModel.setApiKey(it) },
-                    onHide = onHide?.let { hide -> { viewModel.hideBottomTab(); hide() } },
-                )
-            }
-        } else {
-
+        if (state.apiKeyConfigured == false) {
+            com.twinlore.app.ui.screens.AiAssistantIntro(
+                onSetup = onSetup,
+                modifier = Modifier.weight(1f),
+                firstActionFocus = setupFocusRequester,
+            )
+        } else if (state.apiKeyConfigured == true) {
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -651,72 +629,6 @@ fun AiAssistantScreen(
         } // else: key configured
         } // Column
     } // Box
-}
-
-@Composable
-private fun AiKeyEntry(
-    onSave: (String) -> Unit,
-    onHide: (() -> Unit)? = null,
-) {
-    val palette = LocalThemePalette.current
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    var key by remember { mutableStateOf("") }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.foreground.copy(alpha = 0.08f))
-            .padding(14.dp),
-    ) {
-        Text(
-            "Enter your Gemini API key to start chatting",
-            color = palette.foreground,
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = key,
-            onValueChange = { key = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            placeholder = { Text("AIza…") },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = palette.foreground,
-                unfocusedTextColor = palette.foreground,
-                focusedBorderColor = palette.foreground.copy(alpha = 0.6f),
-                unfocusedBorderColor = palette.foreground.copy(alpha = 0.3f),
-                cursorColor = palette.foreground,
-            ),
-        )
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = { onSave(key) },
-            enabled = key.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Save API key")
-        }
-        TextButton(onClick = { uriHandler.openUri("https://aistudio.google.com/apikey") }) {
-            Text("Get free API key", color = palette.foreground.copy(alpha = 0.8f))
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                Icons.Filled.OpenInNew,
-                contentDescription = "Opens Google AI Studio",
-                tint = palette.foreground.copy(alpha = 0.8f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        if (onHide != null) {
-            HideTabButton("Hide AI tab", palette.foreground, onHide)
-            Text(
-                "You can turn it back on in Settings.",
-                color = palette.foreground.copy(alpha = 0.55f),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(start = 12.dp),
-            )
-        }
-    }
 }
 
 @Composable

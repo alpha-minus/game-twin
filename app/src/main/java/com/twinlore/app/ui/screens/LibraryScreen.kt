@@ -1421,21 +1421,20 @@ fun LibraryScreen(
                 )
             } else {
                 val oldUri = settingsViewModel.homeFolderUri.first()?.let(Uri::parse)
-                val migratable = if (oldUri != null) settingsViewModel.countMigratableFiles() else 0
-                val movesFiles = oldUri != null && migratable > 0
-                if (oldUri != null) {
+                val copiedFiles = if (oldUri != null) {
                     libScreenStorageMigrating = true
                     libScreenStorageMigrationProgress = null
                     try {
-                        settingsViewModel.migrateStorageFolder(oldUri, uri) { p ->
-                            libScreenStorageMigrationProgress = p
+                        settingsViewModel.migrateStorageFolder(oldUri, uri) { progress ->
+                            libScreenStorageMigrationProgress = progress
                         }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         Log.e("LibraryScreen", "Storage migration failed", e)
                         android.widget.Toast.makeText(
-                            context,
-                            "Migration failed: ${e.message ?: "unknown error"}",
-                            android.widget.Toast.LENGTH_LONG
+                            context, "Could not switch library folder: ${e.message ?: "copy failed"}",
+                            android.widget.Toast.LENGTH_LONG,
                         ).show()
                         pendingActionAfterFolderPick = null
                         return@launch
@@ -1444,6 +1443,7 @@ fun LibraryScreen(
                     }
                 } else {
                     settingsViewModel.switchStorageWithoutMigration(uri)
+                    0
                 }
                 if (oldUri == null) settingsViewModel.exportLibraryNow()
                 // Confirm the folder before going on. When files were moved in, the
@@ -1452,7 +1452,7 @@ fun LibraryScreen(
                 // dropped; the user re-triggers it after the restart). With nothing
                 // moved there is nothing to re-read, so the pending action continues.
                 storageFolderSet = StorageFolderSet(
-                    needsRestart = movesFiles,
+                    needsRestart = copiedFiles > 0,
                     pendingAction = pendingActionAfterFolderPick,
                 )
                 pendingActionAfterFolderPick = null

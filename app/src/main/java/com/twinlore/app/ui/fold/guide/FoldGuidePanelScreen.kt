@@ -1,5 +1,8 @@
 package com.twinlore.app.ui.fold.guide
 
+import com.twinlore.app.domain.SettingsPage
+import com.twinlore.app.ui.screens.AchievementsIntro
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,6 +83,7 @@ data class FoldGuideActions(
     val onHandleSizePreviewing: (Boolean) -> Unit = {},
     /** Leave the mode and land the app on its own settings screen. */
     val onOpenAppSettings: () -> Unit = {},
+    val onOpenFeatureSetup: (SettingsPage) -> Unit = {},
     val onTapStatus: () -> Unit = {},
     val onDismissIntro: () -> Unit = {},
     val onCloseApp: () -> Unit = {},
@@ -261,7 +265,7 @@ fun FoldGuidePanelScreen(
             // icons and the reader's own top bar leaves room above its icons
             // too, so flush, the two rows of icons stood a band of nothing
             // apart. What is tucked under is only that slack, never a control.
-            FocusableTabContainer(
+            if (FoldPanelSurface.GUIDE in state.visibleSurfaces) FocusableTabContainer(
                 isActive = state.surface == FoldPanelSurface.GUIDE,
                 modifier = Modifier.padding(top = (topBarHeight - GUIDE_TUCK_UNDER_BAR).coerceAtLeast(0.dp)),
             ) {
@@ -290,7 +294,7 @@ fun FoldGuidePanelScreen(
 
             // Under the top bar too, not below it: the picture is the whole
             // point here, and both bars float over it. See [FoldImageContent].
-            FocusableTabContainer(isActive = state.surface == FoldPanelSurface.IMAGE) {
+            if (FoldPanelSurface.IMAGE in state.visibleSurfaces) FocusableTabContainer(isActive = state.surface == FoldPanelSurface.IMAGE) {
                 FoldImageContent(
                     images = state.images,
                     index = state.imageIndex,
@@ -317,11 +321,17 @@ fun FoldGuidePanelScreen(
                 )
             }
 
-            FocusableTabContainer(
+            if (FoldPanelSurface.AWARDS in state.visibleSurfaces) FocusableTabContainer(
                 isActive = state.surface == FoldPanelSurface.AWARDS,
                 modifier = belowTopBar.testTag(FOLD_SURFACE_AWARDS_TAG),
             ) {
-                FoldAchievementsContent(
+                if (state.achievementAccountsConnected == false) {
+                    AchievementsIntro(
+                        onRetroAchievementsSetup = { actions.onOpenFeatureSetup(SettingsPage.RETRO_ACHIEVEMENTS) },
+                        onSteamSetup = { actions.onOpenFeatureSetup(SettingsPage.STEAM) },
+                        modifier = Modifier.padding(bottom = bottomBarHeight),
+                    )
+                } else FoldAchievementsContent(
                     awards = state.awards,
                     loading = state.awardsLoading,
                     refreshing = state.awardsRefreshing,
@@ -475,6 +485,7 @@ fun FoldGuidePanelScreen(
             // keeps only the labels clear of the gesture bar.
             bottomInset = systemBottomInset(),
             surface = state.surface,
+            visibleSurfaces = state.visibleSurfaces,
             collapsed = state.barCollapsed,
             swapAvailable = state.swapAvailable,
             onSelectSurface = actions.onSelectSurface,

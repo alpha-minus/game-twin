@@ -1,6 +1,14 @@
 package com.twinlore.app.ui.screens.checklist
 
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.res.stringResource
+import com.twinlore.app.R
+
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +51,12 @@ fun ChecklistEmptyStateCard(
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                Text(stringResource(R.string.feature_checklist_preview), style = MaterialTheme.typography.titleSmall)
+                ChecklistPreviewRow(Icons.Default.CheckBox, R.string.feature_checklist_preview_objective)
+                ChecklistPreviewRow(Icons.Default.CheckBoxOutlineBlank, R.string.feature_checklist_preview_collectible)
+                ChecklistPreviewRow(Icons.Default.Warning, R.string.feature_checklist_preview_missable)
+            }
             // Primary action: prominent filled button so first-timers know
             // where to start. The three alternates are stacked full-width
             // text buttons that read as a quiet menu of "other ways" rather
@@ -75,10 +89,22 @@ fun ChecklistEmptyStateCard(
             )
             EmptyStateAltAction(
                 icon = Icons.Default.AutoAwesome,
-                label = "Generate with AI",
+                label = stringResource(R.string.feature_checklist_external_ai),
                 onClick = onAiPrompt,
             )
         }
+    }
+}
+
+@Composable
+private fun ChecklistPreviewRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Int) {
+    Row(
+        modifier = Modifier.padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(label), style = MaterialTheme.typography.bodySmall)
     }
 }
 

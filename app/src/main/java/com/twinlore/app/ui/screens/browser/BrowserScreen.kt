@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.screens.browser
 
+import com.twinlore.app.domain.AppFeature
 import androidx.compose.ui.graphics.toArgb
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -1848,6 +1849,10 @@ fun BrowserScreen(
             )
         }
 
+        val features by mainViewModel.visibleFeatures.collectAsState()
+        val guidesVisible = AppFeature.GUIDES in features.orEmpty()
+        val imagesVisible = AppFeature.IMAGES in features.orEmpty()
+
         // Bulk-save progress sheet: cancellable while running; offers "Open vault"
         // + "Done" buttons on completion.
         if (state.showBulkSaveProgressSheet.value) {
@@ -1861,7 +1866,7 @@ fun BrowserScreen(
                         }
                     }
                 },
-                onOpenVault = {
+                onOpenVault = if (guidesVisible) ({
                     state.showBulkSaveProgressSheet.value = false
                     // Route to the new page-group's saved_tabs row (one group
                     // per run). lastGroupTabId is @Volatile so this UI-thread
@@ -1880,7 +1885,7 @@ fun BrowserScreen(
                             tab = com.twinlore.app.domain.VaultTab.Guide
                         )
                     }
-                },
+                }) else null,
                 onComplete = {
                     // Only fires from the Done or Cancelled row buttons — at this
                     // point the run is already finished, so we just hide the banner.
@@ -1919,7 +1924,7 @@ fun BrowserScreen(
                 state.toastMessage.value = "Guide save cancelled"
             },
             doneBookmark = state.savedBookmarkForOverlay.value,
-            onOpen = {
+            onOpen = if (guidesVisible) ({
                 val bookmark = state.savedBookmarkForOverlay.value
                 state.savedBookmarkForOverlay.value = null
                 if (bookmark != null) {
@@ -1929,7 +1934,7 @@ fun BrowserScreen(
                         tab = com.twinlore.app.domain.VaultTab.Guide
                     )
                 }
-            },
+            }) else null,
             onCloseDone = {
                 state.savedBookmarkForOverlay.value = null
             },
@@ -1953,14 +1958,14 @@ fun BrowserScreen(
                 state.toastMessage.value = "Download cancelled"
             },
             doneBookmarkTitle = state.pdfDownloadDoneBookmark.value?.displayTitle,
-            onOpenDone = {
-                val tab = state.pdfDownloadDoneBookmark.value ?: return@PdfDownloadOverlay
+            onOpenDone = if (guidesVisible) (open@{
+                val tab = state.pdfDownloadDoneBookmark.value ?: return@open
                 state.pdfDownloadDoneBookmark.value = null
                 // HTML-bundle guides (code wheels / htmlzip) render through
                 // GuideScreen.activeWheelGuide, not the PDF viewer.
                 if (tab.fileType in listOf("wheel", "htmlzip", "cbz")) {
                     mainViewModel.openWheelForVault(vaultId, tab)
-                    return@PdfDownloadOverlay
+                    return@open
                 }
                 // PDFs render through GuideScreen.activePdfGuide, not the
                 // MHT-only SingleGuideViewerScreen. openPdfForVault clears the
@@ -1969,7 +1974,7 @@ fun BrowserScreen(
                 // consumer polls the file, sets activePdfGuide, and flips the
                 // tab once the PDF is ready.
                 mainViewModel.openPdfForVault(vaultId, tab)
-            },
+            }) else null,
             onCloseDone = {
                 state.pdfDownloadDoneBookmark.value = null
             }
@@ -1984,10 +1989,10 @@ fun BrowserScreen(
                 state.toastMessage.value = "Image download cancelled"
             },
             doneMapName = state.imageDownloadDoneMapName.value,
-            onOpenDone = {
+            onOpenDone = if (imagesVisible) ({
                 state.imageDownloadDoneMapName.value = null
                 mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Map)
-            },
+            }) else null,
             onCloseDone = {
                 state.imageDownloadDoneMapName.value = null
             }

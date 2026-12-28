@@ -47,7 +47,7 @@ import com.twinlore.app.ui.screens.SettingsViewModel
 internal fun BulkSaveProgressBanner(
     coordinator: com.twinlore.app.data.library.PageGroupSaveCoordinator,
     onRetry: () -> Unit,
-    onOpenVault: () -> Unit,
+    onOpenVault: (() -> Unit)?,
     onComplete: () -> Unit,
     // Vault box art + id for the blurred mask shown while the set downloads.
     artworkPath: String? = null,
@@ -228,7 +228,7 @@ private fun DoneRow(
     state: com.twinlore.app.ui.screens.browser.BulkSaveState.Done,
     focusColor: Color, secondaryTextColor: Color,
     onRetry: () -> Unit,
-    onOpenVault: () -> Unit, onComplete: () -> Unit
+    onOpenVault: (() -> Unit)?, onComplete: () -> Unit
 ) {
     Column {
         Text(
@@ -246,7 +246,7 @@ private fun DoneRow(
                     Text("Retry")
                 }
             }
-            OutlinedButton(onClick = onOpenVault,
+            if (onOpenVault != null) OutlinedButton(onClick = onOpenVault,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = focusColor)) {
                 Text("Open")
             }
