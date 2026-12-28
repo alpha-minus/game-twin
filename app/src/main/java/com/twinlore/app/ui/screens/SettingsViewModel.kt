@@ -1132,7 +1132,9 @@ class SettingsViewModel @Inject constructor(
     suspend fun customHome(parent: Uri) = homeFolderSetupCoordinator.customHome(parent)
 
     suspend fun useDefaultHome(): Boolean {
-        if (settingsRepository.homeFolderUri.first() != null || countMigratableFiles() != 0) return false
+        if (settingsRepository.homeFolderUri.first() != null ||
+            storageFolderMigrationCoordinator.countMigratableFiles() != 0
+        ) return false
         val home = homeFolderSetupCoordinator.defaultHome()
         if (findLibrarySnapshot(home) != 0) return false
         switchStorageWithoutMigration(home)
