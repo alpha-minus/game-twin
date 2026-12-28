@@ -609,6 +609,29 @@ class FoldGuidePanelPresenterTest {
     }
 
     @Test
+    fun `overlay checklist follows feature visibility`() = runTest(dispatcher) {
+        val settings = foldSettings()
+        val features = kotlinx.coroutines.flow.MutableStateFlow(AppFeature.essentials)
+        whenever(settings.visibleFeatures).thenReturn(features)
+        val presenter = FoldGuidePanelPresenter(
+            stateManager, data, settings, systemMetrics(), FoldHandover(), FakeLicense(), mock(),
+            TestScope(dispatcher),
+        )
+        advanceUntilIdle()
+        assertFalse(FoldPanelSurface.CHECKLIST in presenter.state.value.visibleSurfaces)
+
+        features.value = AppFeature.fullExperience
+        advanceUntilIdle()
+        presenter.selectSurface(FoldPanelSurface.CHECKLIST)
+        assertEquals(FoldPanelSurface.CHECKLIST, presenter.state.value.surface)
+
+        features.value = AppFeature.essentials
+        advanceUntilIdle()
+        assertEquals(FoldPanelSurface.GUIDE, presenter.state.value.surface)
+        assertFalse(FoldPanelSurface.CHECKLIST in presenter.state.value.visibleSurfaces)
+    }
+
+    @Test
     fun `reopening onto the achievements refreshes again`() = runTest(dispatcher) {
         data.guide = tab()
         data.cachedAwards = FoldAwards(achievements = listOf(achievement(1)), linked = true)

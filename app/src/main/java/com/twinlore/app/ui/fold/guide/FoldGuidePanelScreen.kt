@@ -365,7 +365,7 @@ fun FoldGuidePanelScreen(
             }
 
             // Loading a checklist can create the first tab. Only do that on a visit.
-            key(state.vaultId) {
+            if (FoldPanelSurface.CHECKLIST in state.visibleSurfaces) key(state.vaultId) {
                 val checklistActive = state.surface == FoldPanelSurface.CHECKLIST
                 var visited by remember { mutableStateOf(false) }
                 LaunchedEffect(checklistActive) {

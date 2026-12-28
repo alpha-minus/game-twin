@@ -949,6 +949,7 @@ class FoldGuidePanelPresenter @Inject constructor(
                         FoldPanelSurface.GUIDE -> AppFeature.GUIDES in selected
                         FoldPanelSurface.IMAGE -> AppFeature.IMAGES in selected
                         FoldPanelSurface.AWARDS -> AppFeature.ACHIEVEMENTS in selected
+                        FoldPanelSurface.CHECKLIST -> AppFeature.CHECKLISTS in selected
                         FoldPanelSurface.SETTINGS -> true
                     }
                 }
