@@ -23,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -88,6 +89,8 @@ class SyncLatestPlayedGameNowPlayingTest {
             steamCredentialsRepository = mock<SteamCredentialsRepository>(),
             steamApiClient = mock<SteamApiClient>(),
             fuzzyNameMatcher = fuzzyNameMatcher,
+            automaticPlayHistory = mock { onBlocking { isEnabled() } doReturn false },
+            applicationScope = mock(),
         )
 
         whenever(settingsRepository.lastPlayedSource).thenReturn(flowOf(LastPlayedSource.RETROARCH))

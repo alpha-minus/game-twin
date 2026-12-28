@@ -167,6 +167,8 @@ class AndroidFoldGuideData @Inject constructor(
      */
     override suspend fun detectNewlyPlayedGame(currentVaultId: String?): FoldDetectedGame? {
         if (!settingsRepository.openLastPlayedOnLaunch.first()) return null
+        // Automatic history is settled by the main activity once it returns to the foreground.
+        if (syncLatestPlayedGameUseCase.isAutomatic()) return null
         val source = settingsRepository.lastPlayedSource.first()
         if (source == LastPlayedSource.NOT_CONFIGURED) return null
 

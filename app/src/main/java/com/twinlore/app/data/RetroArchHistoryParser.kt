@@ -57,19 +57,33 @@ class RetroArchHistoryParser @Inject constructor(
          * logic without instantiating the Hilt-injected class.
          */
         fun parseLpl(text: String): LaunchEntry? {
+            val item = readHistory(text)?.items?.firstOrNull() ?: return null
+            val path = item.path?.takeIf { it.isNotBlank() } ?: return null
+            return buildLaunchEntry(item, path)
+        }
+
+        /** The head and ordered ROM identities let detection distinguish prepends from reordering. */
+        internal fun parseHistory(text: String): Pair<LaunchEntry?, List<String>>? {
+            if (text.isBlank()) return null to emptyList()
+            val items = readHistory(text)?.items ?: return null
+            val identities = items.map { item ->
+                item?.path?.takeIf { it.isNotBlank() } ?: return null
+            }
+            val head = items.firstOrNull()
+            return head?.let { buildLaunchEntry(it, identities.first()) } to identities
+        }
+
+        private fun readHistory(text: String): HistoryJson? {
             if (text.isBlank()) return null
-            val root: HistoryJson = try {
+            return try {
                 gson.fromJson(text, HistoryJson::class.java)
             } catch (e: JsonSyntaxException) {
                 Log.w(TAG, "Malformed content_history.lpl", e)
-                return null
+                null
             } catch (e: Exception) {
                 Log.w(TAG, "Unexpected parse failure", e)
-                return null
-            } ?: return null
-            val item = root.items?.firstOrNull() ?: return null
-            val path = item.path?.takeIf { it.isNotBlank() } ?: return null
-            return buildLaunchEntry(item, path)
+                null
+            }
         }
 
         private fun buildLaunchEntry(item: HistoryItem, path: String): LaunchEntry {
@@ -113,7 +127,7 @@ class RetroArchHistoryParser @Inject constructor(
         // at runtime — release-only, since debug skips R8. See proguard-rules.pro
         // for the generic `@SerializedName` keep rule that protects future DTOs.
         private data class HistoryJson(
-            @SerializedName("items") val items: List<HistoryItem>? = null,
+            @SerializedName("items") val items: List<HistoryItem?>? = null,
         )
 
         private data class HistoryItem(

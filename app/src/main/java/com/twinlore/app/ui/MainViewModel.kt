@@ -329,8 +329,15 @@ class MainViewModel @Inject constructor(
         // Persist subsequent state transitions only — the persisted value is no
         // longer read on launch.
         viewModelScope.launch {
+            var previous: AppState? = null
             stateManager.currentState.collect { state ->
                 settingsRepository.setLastAppState(stateManager.serializeState(state))
+                val returningFromSettings = previous is AppState.Settings && state is AppState.Library
+                previous = state
+                if (returningFromSettings && syncLatestPlayedGameUseCase.isAutomatic() &&
+                    settingsRepository.openLastPlayedOnLaunch.first()) {
+                    handleAutomaticPlayHistory(isColdStart = false, fromWatcher = false)
+                }
             }
         }
 
@@ -371,6 +378,11 @@ class MainViewModel @Inject constructor(
             }
         }
         .launchIn(viewModelScope)
+
+        trackedFileSource.automaticChanges
+            .debounce(750)
+            .onEach { handleAutomaticPlayHistory(isColdStart = false, fromWatcher = true) }
+            .launchIn(viewModelScope)
 
         // Determine first-launch / migration state. Runs once on VM creation;
         // re-runs after the user picks a home folder via [onHomeFolderPicked].
@@ -981,6 +993,14 @@ class MainViewModel @Inject constructor(
         // Overlay mode was on, so a cold start goes back there when it can name
         // the vault. See resumeOverlayOnColdStart.
         val resumeOverlay = isColdStart && overlayMemory.wasOverlayMode()
+        if (syncLatestPlayedGameUseCase.isAutomatic()) {
+            if (settingsRepository.openLastPlayedOnLaunch.first()) {
+                handleAutomaticPlayHistory(isColdStart, fromWatcher = false)
+            } else if (resumeOverlay) {
+                resumeOverlayOnColdStart(settingsRepository.nowPlayingVaultId.first())
+            }
+            return
+        }
         val source = if (settingsRepository.openLastPlayedOnLaunch.first()) {
             settingsRepository.lastPlayedSource.first()
         } else {
@@ -1077,6 +1097,32 @@ class MainViewModel @Inject constructor(
             // silently fail. Leaving the signal live in that case would fire minutes
             // later when the user eventually navigates to Library themselves.
             if (!navigateToLibrarySuspend(focusedVaultId = candidate)) {
+                _vaultToShowcase.value = null
+            }
+        }
+    }
+
+    private suspend fun handleAutomaticPlayHistory(isColdStart: Boolean, fromWatcher: Boolean) {
+        autoRefreshSyncMutex.withLock {
+            val state = stateManager.getCurrentState()
+            if (state is AppState.Settings || state is AppState.AppCatalog) return
+            if (fromWatcher && (_backPressNavigating.value ||
+                    System.currentTimeMillis() - backPressNavigatingTimestamp < 5000)) return
+
+            val vaultId = syncLatestPlayedGameUseCase.executeAutomatic()
+            if (syncLatestPlayedGameUseCase.pendingFuzzyMatch.value != null) return
+            val target = vaultId ?: if (isColdStart) settingsRepository.nowPlayingVaultId.first() else null
+            if (target == null) return
+            if (isColdStart && overlayMemory.wasOverlayMode() && resumeOverlayOnColdStart(target)) return
+            val active = when (state) {
+                is AppState.VaultSession -> state.vaultId
+                is AppState.MapViewer -> state.vaultId
+                is AppState.GuideViewer -> state.vaultId
+                else -> null
+            }
+            if (active == target) return
+            _vaultToShowcase.value = target
+            if (state !is AppState.Library && !navigateToLibrarySuspend(focusedVaultId = target)) {
                 _vaultToShowcase.value = null
             }
         }

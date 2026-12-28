@@ -1,5 +1,7 @@
 package com.twinlore.app.di
 
+import com.twinlore.app.data.AutomaticPlayHistory
+import com.twinlore.app.data.ContentUriFileWatcher
 import com.twinlore.app.data.LastPlayedSource
 import com.twinlore.app.data.SettingsRepository
 import com.twinlore.app.data.TrackedFileSource
@@ -54,7 +56,11 @@ object AppModule {
      */
     @Provides
     @Singleton
-    fun provideTrackedFileSource(settingsRepository: SettingsRepository): TrackedFileSource {
+    fun provideTrackedFileSource(
+        settingsRepository: SettingsRepository,
+        watcher: ContentUriFileWatcher,
+        automatic: AutomaticPlayHistory,
+    ): TrackedFileSource {
         val uriFlow = combine(
             settingsRepository.lastPlayedSource,
             settingsRepository.retroArchHistoryFolder,
@@ -77,14 +83,21 @@ object AppModule {
         // the gating logic changed.
         val enabledFlow = combine(
             settingsRepository.lastPlayedSource,
-            settingsRepository.retroArchAutoRefresh
-        ) { source, auto ->
-            auto && (source == LastPlayedSource.ES_DE || source == LastPlayedSource.COCOON)
+            settingsRepository.retroArchAutoRefresh,
+            settingsRepository.automaticPlayHistory,
+        ) { source, auto, automaticMode ->
+            !automaticMode && auto && (source == LastPlayedSource.ES_DE || source == LastPlayedSource.COCOON)
         }
         return TrackedFileSource(
             uriFlow = uriFlow,
             enabledFlow = enabledFlow,
-            sourceFlow = settingsRepository.lastPlayedSource
+            sourceFlow = settingsRepository.lastPlayedSource,
+            automaticChanges = watcher.automaticChanges(
+                combine(settingsRepository.automaticPlayHistory, settingsRepository.automaticPlayHistoryWatch) { active, watch ->
+                    active && watch
+                },
+                automatic,
+            ),
         )
     }
 

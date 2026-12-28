@@ -344,50 +344,24 @@ class ESDELogParser @Inject constructor(
                 return@withContext null
             }
 
-            // Read all lines to find the last game launch entry
-            val allLines = mutableListOf<String>()
-            var lastGameName: String? = null
-            var lastSystem: String? = null
-            var lastLaunchLineIndex = -1
-
-            inputStream.bufferedReader().use { reader ->
-                reader.forEachLine { line ->
-                    val index = allLines.size
-                    allLines.add(line)
-                    val trimmed = line.trimStart()
-
-                    val launchMatch = LAUNCH_REGEX.find(trimmed)
-                    if (launchMatch != null) {
-                        lastGameName = launchMatch.groupValues[1].trim()
-                        lastSystem = launchMatch.groupValues[2].trim()
-                        lastLaunchLineIndex = index
-                    }
-                }
-            }
-
-            if (lastGameName != null && lastLaunchLineIndex >= 0) {
-                // Grab ~20 lines after the launch entry — contains the full
-                // expanded arguments block with package, extras, and ROM path.
-                val endIndex = minOf(lastLaunchLineIndex + 20, allLines.size)
-                val contextLines = allLines.subList(lastLaunchLineIndex, endIndex)
-                val parsed = parseLaunchCommandFromLines(contextLines)
-
-                Log.d(TAG, "Last launched: '$lastGameName', intent=${parsed?.toJson()}")
-
-                LaunchEntry(
-                    gameName = lastGameName!!,
-                    system = lastSystem ?: "",
-                    romPath = parsed?.romPath,
-                    launchIntent = parsed
-                )
-            } else {
-                Log.w(TAG, "No game launch entries found in es_log.txt")
-                null
-            }
+            inputStream.bufferedReader().use { findLaunchRecord(it.readLines())?.second }
         } catch (e: Exception) {
             Log.e(TAG, "Error reading ES-DE log", e)
             null
         }
+    }
+
+    internal fun findLaunchRecord(lines: List<String>): Pair<String, LaunchEntry>? {
+        val index = lines.indexOfLast { LAUNCH_REGEX.containsMatchIn(it) }
+        if (index < 0) return null
+        val match = LAUNCH_REGEX.find(lines[index]) ?: return null
+        val intent = parseLaunchCommandFromLines(lines.subList(index, minOf(index + 20, lines.size)))
+        return lines[index].trim() to LaunchEntry(
+            gameName = match.groupValues[1].trim(),
+            system = match.groupValues[2].trim(),
+            romPath = intent?.romPath,
+            launchIntent = intent,
+        )
     }
 
     /**
