@@ -1,8 +1,9 @@
 package com.twinlore.app.ui.screens
 
-import com.twinlore.app.domain.SettingsPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,8 +30,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.twinlore.app.R
-import com.twinlore.app.data.SettingsRepository
 import com.twinlore.app.domain.AppFeature
+import com.twinlore.app.domain.SettingsPage
 
 @Composable
 internal fun SettingsSubpage(
@@ -56,17 +57,17 @@ internal fun SettingsSubpage(
         ) {
             when (page) {
                 SettingsPage.RETRO_ACHIEVEMENTS -> {
-                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FeatureBody(stringResource(R.string.feature_ra_benefits))
-                        FeatureBody(stringResource(R.string.feature_journey_desc))
+                    RetroAchievementsSettings(viewModel)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.feature_journey), style = MaterialTheme.typography.bodyMedium)
                         FeaturePreviewButton(AppFeature.JOURNEY)
                     }
-                    RetroAchievementsSettings(viewModel)
                 }
-                SettingsPage.STEAM -> {
-                    FeatureBody(stringResource(R.string.feature_steam_benefits), Modifier.padding(horizontal = 16.dp))
-                    SteamSettings(viewModel)
-                }
+                SettingsPage.STEAM -> SteamSettings(viewModel)
                 SettingsPage.AI_ASSISTANT -> {
                     FeatureBody(stringResource(R.string.feature_ai_key_notice), Modifier.padding(horizontal = 16.dp))
                     AiSettings(viewModel)
@@ -76,36 +77,39 @@ internal fun SettingsSubpage(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AchievementsIntro(
     onRetroAchievementsSetup: () -> Unit,
     onSteamSetup: (() -> Unit)?,
     modifier: Modifier = Modifier,
     firstActionFocus: FocusRequester? = null,
+    showPreview: Boolean = true,
 ) {
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(stringResource(R.string.feature_achievements), style = MaterialTheme.typography.titleLarge)
-        if (onSteamSetup != null) FeatureBody(stringResource(R.string.feature_achievements_desc))
-        Text("RetroAchievements", style = MaterialTheme.typography.titleSmall)
-        FeatureBody(stringResource(R.string.feature_ra_benefits))
-        Button(
-            onClick = onRetroAchievementsSetup,
-            modifier = if (firstActionFocus != null) Modifier.focusRequester(firstActionFocus) else Modifier,
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(stringResource(R.string.feature_ra_setup))
-        }
-        FeatureBody(stringResource(R.string.feature_journey_desc))
-        if (onSteamSetup != null) {
-            Text("Steam", style = MaterialTheme.typography.titleSmall)
-            FeatureBody(stringResource(R.string.feature_steam_benefits))
-            Button(onClick = onSteamSetup) { Text(stringResource(R.string.feature_steam_setup)) }
+            Button(
+                onClick = onRetroAchievementsSetup,
+                modifier = if (firstActionFocus != null) Modifier.focusRequester(firstActionFocus) else Modifier,
+            ) {
+                Text(stringResource(R.string.feature_ra_setup))
+            }
+            if (onSteamSetup != null) {
+                Button(onClick = onSteamSetup) { Text(stringResource(R.string.feature_steam_setup)) }
+            }
+            if (showPreview) FeaturePreviewButton(AppFeature.ACHIEVEMENTS)
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AiAssistantIntro(
     onSetup: () -> Unit,
@@ -117,17 +121,18 @@ internal fun AiAssistantIntro(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(stringResource(R.string.feature_ai), style = MaterialTheme.typography.titleLarge)
-        FeatureBody(stringResource(R.string.feature_ai_desc))
-        Text(stringResource(R.string.feature_ai_examples), style = MaterialTheme.typography.titleSmall)
-        listOf(SettingsRepository.DEFAULT_AI_TEMPLATES[0], SettingsRepository.DEFAULT_AI_TEMPLATES[2]).forEach {
-            FeatureBody(it)
-        }
         FeatureBody(stringResource(R.string.feature_ai_key_notice))
-        Button(
-            onClick = onSetup,
-            modifier = if (firstActionFocus != null) Modifier.focusRequester(firstActionFocus) else Modifier,
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(stringResource(R.string.feature_ai_setup))
+            Button(
+                onClick = onSetup,
+                modifier = if (firstActionFocus != null) Modifier.focusRequester(firstActionFocus) else Modifier,
+            ) {
+                Text(stringResource(R.string.feature_ai_setup))
+            }
+            FeaturePreviewButton(AppFeature.AI_ASSISTANT)
         }
     }
 }

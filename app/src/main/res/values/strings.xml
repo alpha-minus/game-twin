@@ -113,13 +113,10 @@
     <string name="feature_preview_position">%1$d of %2$d</string>
     <string name="feature_preview_close">Close</string>
     <string name="feature_preview_error">Couldn’t load the preview.</string>
-    <string name="feature_ra_benefits">Filter by type, including missables. Read community tips and strategies, and revisit cached comments offline.</string>
-    <string name="feature_steam_benefits">Search and filter for locked Steam achievements. See your unlock progress, even offline once cached.</string>
     <string name="feature_ra_setup">Set up RetroAchievements</string>
     <string name="feature_ra_key_first">Save your API key to connect a username.</string>
     <string name="feature_ra_connect">Connect</string>
     <string name="feature_steam_setup">Set up Steam</string>
-    <string name="feature_ai_examples">Example questions</string>
     <string name="feature_ai_key_notice">A Google Gemini API key is required. Google usage charges may apply.</string>
     <string name="feature_ai_setup">Set up AI Assistant</string>
     <string name="feature_checklist_external_ai">Copy a prompt for an AI tool</string>

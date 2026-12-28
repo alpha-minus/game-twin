@@ -330,6 +330,7 @@ fun FoldGuidePanelScreen(
                         onRetroAchievementsSetup = { actions.onOpenFeatureSetup(SettingsPage.RETRO_ACHIEVEMENTS) },
                         onSteamSetup = { actions.onOpenFeatureSetup(SettingsPage.STEAM) },
                         modifier = Modifier.padding(bottom = bottomBarHeight),
+                        showPreview = false, // The overlay window cannot open the preview dialog.
                     )
                 } else FoldAchievementsContent(
                     awards = state.awards,

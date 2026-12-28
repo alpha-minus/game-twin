@@ -1,10 +1,13 @@
 package com.twinlore.app.ui.screens
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.twinlore.app.data.AppFont
+import com.twinlore.app.ui.ThemedContent
+import com.twinlore.app.ui.screens.checklist.ChecklistEmptyStateCard
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -18,10 +21,10 @@ class FeatureOnboardingTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun `Achievement education offers separate provider actions`() {
+    fun `empty Achievements offers a preview and separate provider actions`() {
         var provider = ""
         compose.setContent {
-            MaterialTheme {
+            ThemedContent(paletteSelection = null, appFont = AppFont.DEFAULT) {
                 AchievementsIntro(
                     onRetroAchievementsSetup = { provider = "RA" },
                     onSteamSetup = { provider = "Steam" },
@@ -29,8 +32,7 @@ class FeatureOnboardingTest {
             }
         }
 
-        compose.onNodeWithText("Replay and share animated unlock timelines with a RetroAchievements account and personal API key.")
-            .assertExists()
+        compose.onNodeWithContentDescription("Achievements preview").assertExists()
         compose.onNodeWithText("Set up RetroAchievements").performClick()
         compose.runOnIdle { assertEquals("RA", provider) }
         compose.onNodeWithText("Set up Steam").performScrollTo().performClick()
@@ -38,17 +40,42 @@ class FeatureOnboardingTest {
     }
 
     @Test
-    fun `AI education shows an example before opening setup`() {
+    fun `empty AI offers a preview and keeps the key notice visible`() {
         var setupOpened = false
         compose.setContent {
-            MaterialTheme {
+            ThemedContent(paletteSelection = null, appFont = AppFont.DEFAULT) {
                 AiAssistantIntro(onSetup = { setupOpened = true })
             }
         }
 
-        compose.onNodeWithText("I'm stuck here. What should I do next?").assertExists()
+        compose.onNodeWithText("A Google Gemini API key is required. Google usage charges may apply.").assertExists()
+        compose.onNodeWithContentDescription("AI Assistant preview").performClick()
+        compose.onNodeWithText("Game Twin release capture").assertExists()
         compose.runOnIdle { assertEquals(false, setupOpened) }
+        compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Set up AI Assistant").performClick()
         compose.runOnIdle { assertEquals(true, setupOpened) }
+    }
+
+    @Test
+    fun `empty Checklists offers the preview alongside Add section`() {
+        var addingSection = false
+        compose.setContent {
+            ThemedContent(paletteSelection = null, appFont = AppFont.DEFAULT) {
+                ChecklistEmptyStateCard(
+                    onAddSection = { addingSection = true },
+                    onPaste = {},
+                    onBrowse = {},
+                    onAiPrompt = {},
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Checklists preview").performClick()
+        compose.onNodeWithText("Game Twin release capture").assertExists()
+        compose.runOnIdle { assertEquals(false, addingSection) }
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText("Add section").performClick()
+        compose.runOnIdle { assertEquals(true, addingSection) }
     }
 }
