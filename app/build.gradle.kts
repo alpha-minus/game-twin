@@ -187,6 +187,17 @@ android {
         }
     }
 
+    // The recorder requires generated fixtures and is not part of the unit test suite.
+    if (providers.gradleProperty("captureTutorials").orNull == "true") {
+        sourceSets.getByName("test").java.srcDir("src/tutorial/java")
+        val captureDir = layout.buildDirectory.dir("tutorials").get().asFile
+        testOptions.unitTests.all { test ->
+            test.include("com/twinlore/app/ui/screens/TutorialCaptureTest.class")
+            test.systemProperty("captureDir", captureDir.absolutePath)
+            test.outputs.upToDateWhen { false }
+        }
+    }
+
     testOptions {
         unitTests {
             isReturnDefaultValues = true

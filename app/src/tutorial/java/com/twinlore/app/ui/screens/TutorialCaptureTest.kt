@@ -52,14 +52,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [33], qualifiers = "w600dp-h480dp-land-night-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TutorialCaptureTest {
-    companion object {
-        @JvmStatic
-        @BeforeClass
-        fun onlyWhenRecording() {
-            Assume.assumeNotNull(System.getProperty("captureDir"))
-        }
-    }
-
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val game = "Cease & Descend"
     private val accent = Color(0xfff55367)

@@ -241,7 +241,7 @@ Python 3, Pillow, Noto Sans Regular and Bold (SIL Open Font License), and FFmpeg
 
 ```sh
 python3 scripts/render-previews.py app/build/tutorials
-./gradlew -I scripts/capture-previews.gradle -PciTestGroup=remaining :app:testDebugUnitTest --tests '*TutorialCaptureTest'
+./gradlew -PcaptureTutorials=true -PciTestGroup=remaining :app:testDebugUnitTest
 python3 scripts/render-previews.py app/build/tutorials --sheet
 python3 scripts/render-previews.py app/build/tutorials --encode
 ```
