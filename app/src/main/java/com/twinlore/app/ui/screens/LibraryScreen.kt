@@ -2250,7 +2250,7 @@ fun LibraryScreen(
                     )
                 }
                 filteredVaults.isEmpty() && libraryViewMode != LibraryViewMode.LAUNCHER -> {
-                    EmptyState(
+                    LibraryEmptyState(
                         onAddVault = {
                             if (homeFolderUri == null) {
                                 pendingActionAfterFolderPick = "add"
@@ -4738,7 +4738,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LibraryOverlayTopBar(
 
 /** Bottom controller-hint bar, always visible with the content. Extracted for register relief. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.LibraryBottomHintBar(
+internal fun androidx.compose.foundation.layout.BoxScope.LibraryBottomHintBar(
     visible: Boolean,
     libraryViewMode: LibraryViewMode,
     librarySortField: LibrarySortField,
@@ -4789,7 +4789,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LibraryBottomHintBar(
  * site passes only values + a few setter lambdas.
  */
 @Composable
-private fun LibraryGridMode(
+internal fun LibraryGridMode(
     sortedVaults: List<Vault>,
     achievementInfoById: Map<String, AchievementSortInfo>,
     showAchievementBars: Boolean,
@@ -6096,7 +6096,7 @@ private fun LauncherModeContent(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
-                        EmptyState(
+                        LibraryEmptyState(
                             onAddVault = {
                                 if (launcherHomeFolderUri == null) {
                                     showLauncherHomeFolderDialog = true
@@ -7097,7 +7097,7 @@ internal const val WALLPAPER_MAX_BLUR_RADIUS = 24
  * Empty state when library has no vaults
  */
 @Composable
-private fun EmptyState(
+internal fun LibraryEmptyState(
     onAddVault: () -> Unit,
     onDetectLastPlayed: () -> Unit,
     onBrowseEmulators: () -> Unit,

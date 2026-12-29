@@ -412,8 +412,15 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        // Collect unconditionally so the following prompt states keep stable Compose slots.
+                        val appState by viewModel.currentState.collectAsState()
+                        val tourPending by viewModel.tourPending.collectAsState(initial = false)
+                        val tourDismissed = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        val showTour = tourPending && !tourDismissed.value &&
+                            appState is com.twinlore.app.domain.AppState.Library &&
+                            pending?.anyLost != true && tooNew == null
                         val syncPrompt by viewModel.syncPrompt.collectAsState()
-                        syncPrompt?.let { prompt ->
+                        if (!showTour) syncPrompt?.let { prompt ->
                             SyncPromptDialog(
                                 prompt = prompt,
                                 onSync = { viewModel.onSyncAccepted() },
@@ -422,7 +429,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         val allFilesPrompt by viewModel.allFilesAccessPrompt.collectAsState()
-                        if (allFilesPrompt) {
+                        if (allFilesPrompt && !showTour) {
                             com.twinlore.app.ui.screens.AllFilesAccessPromptDialog(
                                 onGrant = {
                                     viewModel.onAllFilesPromptOpened()
@@ -472,7 +479,12 @@ class MainActivity : ComponentActivity() {
                                 // Dialog first and the store only from its own
                                 // button, as everywhere else the app asks.
                                 val supportRequested = viewModel.supportPromptRequested.collectAsState().value
-                                if (supportRequested) {
+                                if (showTour) {
+                                    com.twinlore.app.ui.screens.TourDialog {
+                                        tourDismissed.value = true
+                                        viewModel.dismissTour()
+                                    }
+                                } else if (supportRequested) {
                                     SupportDevDialog(
                                         onSupport = {
                                             viewModel.dismissSupportPrompt()

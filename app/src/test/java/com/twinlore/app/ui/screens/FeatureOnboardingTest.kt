@@ -21,6 +21,20 @@ class FeatureOnboardingTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun `tour offers both videos before playback and can be skipped`() {
+        var dismissed = false
+        compose.setContent {
+            ThemedContent(paletteSelection = null, appFont = AppFont.DEFAULT) {
+                TourDialog { dismissed = true }
+            }
+        }
+        compose.onNodeWithText("Essentials · 0:59").assertExists()
+        compose.onNodeWithText("Advanced · 3:37").assertExists()
+        compose.onNodeWithText("Skip tour").performClick()
+        compose.runOnIdle { assertEquals(true, dismissed) }
+    }
+
+    @Test
     fun `empty Achievements offers a preview and separate provider actions`() {
         var provider = ""
         compose.setContent {

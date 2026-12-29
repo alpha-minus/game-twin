@@ -111,6 +111,7 @@ class SettingsRepository @Inject constructor(
         private val VAULT_STORAGE_FOLDER_URI_KEY = stringPreferencesKey("vault_storage_folder_uri")
         private val HOME_FOLDER_URI_KEY = stringPreferencesKey("home_folder_uri")
         private val INTERNAL_LIBRARY_KEY = booleanPreferencesKey("internal_library")
+        private val TOUR_PENDING_KEY = booleanPreferencesKey("tour_pending")
         private val VISIBLE_FEATURES_KEY = stringSetPreferencesKey("visible_features")
         internal const val INTERNAL_LIBRARY_DIRECTORY = "game-twin-library"
         // The Achievement Journey's presentation choices. They describe how a replay looks rather
@@ -1435,6 +1436,14 @@ class SettingsRepository @Inject constructor(
             }
         }
         Unit
+    }
+
+    // A missing preference includes upgrades with an already configured library.
+    // Only an explicit dismissal should suppress the offer across launches.
+    val tourPending = dataStore.data.map { it[TOUR_PENDING_KEY] != false }.distinctUntilChanged()
+
+    suspend fun dismissTour() {
+        dataStore.edit { it[TOUR_PENDING_KEY] = false }
     }
 
     private fun hasHome(preferences: Preferences) =

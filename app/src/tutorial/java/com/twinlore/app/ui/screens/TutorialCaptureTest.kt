@@ -37,6 +37,16 @@ import com.twinlore.app.ui.fold.PinTopBarButtonContent
 import com.twinlore.app.ui.navigation.BottomBarItem
 import com.twinlore.app.ui.navigation.CompactBottomBar
 import com.twinlore.app.ui.screens.ai.*
+import com.twinlore.app.ui.screens.stats.*
+import com.twinlore.app.ui.fold.guide.FoldGuideTopBar
+import com.twinlore.app.ui.fold.guide.FoldGuideBottomBar
+import com.twinlore.app.ui.fold.guide.FoldPanelSurface
+import com.twinlore.app.data.metrics.MetricSample
+import com.twinlore.app.data.metrics.SystemMetricsSnapshot
+import com.twinlore.app.ui.screens.catalog.AppCatalogScreen
+import com.twinlore.app.ui.screens.catalog.AppCatalogViewModel
+import com.twinlore.app.data.vgmaps.VgmapsEntry
+import com.twinlore.app.data.vgmaps.VgmapsMap
 import java.io.File
 import java.util.Date
 import kotlinx.coroutines.flow.*
@@ -152,17 +162,198 @@ class TutorialCaptureTest {
         val provider = ViewModelProvider(owner, factory)
         provider[SettingsViewModel::class.java]
         provider[LibraryViewModel::class.java]
+        provider[HiltVgmapsPickerViewModel::class.java]
+        whenever(provider[GuideSeriesMatchViewModel::class.java].catalogRevision)
+            .thenReturn(MutableStateFlow(0))
         provider[StrategyWikiMatchViewModel::class.java]
         provider[CodeWheelMatchViewModel::class.java]
-        provider[GameFaqsMatchViewModel::class.java]
+        whenever(provider[GameFaqsMatchViewModel::class.java].match(game)).thenReturn(
+            com.twinlore.app.data.gamefaqs.GameFaqsEntry(game, "SNES", "sample")
+        )
         provider[SteamGuideMatchViewModel::class.java]
     }
+
+    @Test
+    fun tourSetup() {
+        val settings = ViewModelProvider(owner)[SettingsViewModel::class.java]
+        whenever(settings.raApiKeyOverride).thenReturn(MutableStateFlow("sample"))
+        whenever(settings.raValidationState).thenReturn(MutableStateFlow(SettingsViewModel.RaValidationState.Idle))
+        whenever(settings.geminiApiKey).thenReturn(MutableStateFlow(""))
+        whenever(settings.geminiModel).thenReturn(MutableStateFlow("gemini-flash-latest"))
+        capture("setup", 5) { step ->
+            when (step) {
+                0 -> AchievementsIntro({}, {})
+                1 -> SettingsSubpage(SettingsPage.RETRO_ACHIEVEMENTS, {}, viewModel = settings)
+                2 -> AiAssistantIntro({})
+                3 -> SettingsSubpage(SettingsPage.AI_ASSISTANT, {}, viewModel = settings)
+                else -> com.twinlore.app.ui.screens.checklist.ChecklistEmptyStateCard({}, {}, {}, {})
+            }
+        }
+    }
+
+    @Test
+    @Config(shadows = [CaptureStorage::class])
+    fun tourSettings() {
+        val settings = ViewModelProvider(owner)[SettingsViewModel::class.java]
+        with(settings) {
+            whenever(licenseUiState).thenReturn(MutableStateFlow(com.twinlore.app.data.license.LicenseUiState.Free))
+            whenever(licenseTier).thenReturn(MutableStateFlow(com.twinlore.app.data.license.LicenseTier.NONE))
+            whenever(scanState).thenReturn(MutableStateFlow(com.twinlore.app.data.library.MediaIndexer.ScanState.Idle))
+            whenever(tapGameHighScore).thenReturn(MutableStateFlow(0))
+            whenever(pendingRetroArchHelpDialog).thenReturn(MutableStateFlow(false))
+            whenever(pendingESDEHelpDialog).thenReturn(MutableStateFlow(null))
+            whenever(pendingCocoonHelpDialog).thenReturn(MutableStateFlow(null))
+            whenever(appWallpaperImage).thenReturn(MutableStateFlow(null))
+            whenever(syncUpdateNotices).thenReturn(MutableStateFlow(emptyList()))
+            whenever(syncRestorableConflicts).thenReturn(MutableStateFlow(emptyList()))
+            whenever(syncRestorePoints).thenReturn(MutableStateFlow(emptyList()))
+            whenever(internalLibraryUri).thenReturn(android.net.Uri.parse("file:///sample"))
+            whenever(homeFolderUri).thenReturn(flowOf("file:///sample"))
+            whenever(integrityState).thenReturn(MutableStateFlow(LibraryIntegrityState.Healthy))
+            whenever(isIntegrityRescanning).thenReturn(MutableStateFlow(false))
+            whenever(historyScan).thenReturn(MutableStateFlow(null))
+            whenever(historyScanning).thenReturn(MutableStateFlow(false))
+            whenever(historyScanFailed).thenReturn(MutableStateFlow(false))
+            whenever(playHistoryStatus).thenReturn(MutableStateFlow(listOf(
+                PlayHistorySourceStatus(LastPlayedSource.ES_DE, PlayHistoryConnection.Connected)
+            )))
+            whenever(automaticHistory).thenReturn(flowOf(true))
+            whenever(statusBarMode).thenReturn(flowOf(StatusBarMode.PERFORMANCE))
+            whenever(libraryViewMode).thenReturn(flowOf(LibraryViewMode.LAUNCHER))
+            whenever(ledEnabled).thenReturn(flowOf(true))
+            whenever(ledBrightness).thenReturn(flowOf(80))
+        }
+        capture("settings", 9) { SettingsScreen() }
+    }
+
+    private fun navigateSettings(index: Int) {
+        fun show(label: String, click: Boolean = false) {
+            val node = compose.onNodeWithText(label)
+            node.performScrollTo()
+            compose.mainClock.advanceTimeBy(400)
+            if (click) {
+                node.performClick()
+                compose.mainClock.advanceTimeBy(500)
+            }
+        }
+        when (index) {
+            1 -> { show("Auto Game Detection", true); show("Scan again") }
+            2 -> show("Auto-Create Games")
+            3 -> { show("Library Data & Sync", true); show("Choose library folder") }
+            4 -> show("Sync now")
+            5 -> { show("Look & Feel", true); show("Status Bar") }
+            6 -> show("Library view")
+            7 -> show("Adaptive Accent Color")
+            8 -> show("LED Brightness")
+        }
+    }
+
+    @Test
+    fun tourHistory() {
+        val settings = ViewModelProvider(owner)[SettingsViewModel::class.java]
+        val scan = PlayHistoryScan(
+            sources = listOf(PlayHistorySourceStatus(LastPlayedSource.ES_DE, PlayHistoryConnection.Connected)),
+            lastPlayed = game,
+        )
+        whenever(settings.historyScan).thenReturn(MutableStateFlow(scan))
+        whenever(settings.historyScanning).thenReturn(MutableStateFlow(false))
+        whenever(settings.historyScanFailed).thenReturn(MutableStateFlow(false))
+        capture("history", 3) {
+            val detect = rememberAutoDetectAction(settings)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LibraryEmptyState({}, detect, {}, focusColor = accent)
+            }
+        }
+    }
+
+    @Test
+    fun tourStatistics() {
+        val stats = mock<GameStatsViewModel>()
+        val games = listOf(game, "Astral Vow", "Duskkeep").mapIndexed { i, name ->
+            GameStat("snes", "./$name.sfc", name, (3 - i) * 3600L, 3 - i)
+        }
+        whenever(stats.uiState).thenReturn(MutableStateFlow(GameStatsUiState(
+            loading = false, hasGamelists = true, topGames = games,
+            totals = StatsTotals(21600, 6, 3, 3600),
+        )))
+        whenever(stats.artwork).thenReturn(MutableStateFlow(emptyMap()))
+        whenever(stats.gameMedia).thenReturn(MutableStateFlow(emptyMap()))
+        whenever(stats.physicalMedia).thenReturn(MutableStateFlow(emptyMap()))
+        whenever(stats.systemLogos).thenReturn(MutableStateFlow(emptyMap()))
+        whenever(stats.detail).thenReturn(MutableStateFlow(null))
+        capture("statistics", 1) { GameStatsScreen({}, viewModel = stats) }
+    }
+
+    @Test
+    fun tourDownloads() {
+        val model = ViewModelProvider(owner)[HiltVgmapsPickerViewModel::class.java]
+        val picker = mock<VgmapsPickerViewModel>()
+        val entry = VgmapsEntry(game, "SNES", "sample")
+        val url = File(dir, "doc2.png").toURI().toString()
+        val maps = listOf(VgmapsMap("Patent Office", url))
+        whenever(model.forGame(game)).thenReturn(picker)
+        whenever(picker.state).thenReturn(MutableStateFlow(
+            VgmapsPickerState.Ready(listOf(entry), entry, maps, setOf(url))
+        ))
+        capture("downloads", 3) { step ->
+            VaultFrame(1) { Document(0) }
+            when (step) {
+                0 -> SaveTypeBottomSheet(true, 3, 3, {}, {}, {}, {})
+                1 -> VgmapsPickerScreen(game, {}, {}, {})
+                else -> BrowserImageContextMenu(android.net.Uri.fromFile(File(dir, "doc2.png")).toString(), {}, {}, {})
+            }
+        }
+    }
+
+    @Test
+    fun tourCatalog() {
+        val catalog = mock<AppCatalogViewModel>()
+        val apps = listOf("Dolphin", "RetroArch").map {
+            RecommendedApp(it, it, "", Category.Emulator, "", "", "{}")
+        }
+        val selection = MutableStateFlow(emptySet<String>())
+        with(catalog) {
+            whenever(selectedTab).thenReturn(MutableStateFlow(Category.Emulator))
+            whenever(deviceType).thenReturn(MutableStateFlow(DeviceType.DualScreen))
+            whenever(searchQuery).thenReturn(MutableStateFlow(""))
+            whenever(filteredApps).thenReturn(MutableStateFlow(apps))
+            whenever(allApps).thenReturn(MutableStateFlow(apps))
+            whenever(selectedKeys).thenReturn(selection)
+            whenever(isRefreshing).thenReturn(MutableStateFlow(false))
+            whenever(isCombinedPack).thenReturn(MutableStateFlow(false))
+            whenever(downloadStates).thenReturn(MutableStateFlow(emptyMap()))
+        }
+        capture("catalog", 2) { step ->
+            LaunchedEffect(step) { if (step == 1) selection.value = apps.map { it.id }.toSet() }
+            AppCatalogScreen({}, viewModel = catalog, mainViewModel = main)
+        }
+    }
+
+    @Test
+    fun tourOverlay() =
+        capture("overlay", 2) { step ->
+            Column {
+                FoldGuideTopBar(
+                    game, true, {}, if (step == 0) StatusBarMode.STANDARD else StatusBarMode.PERFORMANCE,
+                    {}, {}, SystemMetricsSnapshot(
+                        cpu = MetricSample(0.5f, "1.5"), gpu = MetricSample(0.3f, "300"),
+                        ram = MetricSample(0.6f, "4.8"), power = MetricSample(0.4f, "-4.2"),
+                        temp = MetricSample(0.5f, "39"),
+                    ),
+                )
+                Box(Modifier.weight(1f)) { Document(2) }
+                FoldGuideBottomBar(0.dp, FoldPanelSurface.IMAGE, false, true, {}, {}, {})
+            }
+        }
 
     private fun capture(name: String, count: Int, content: @Composable (Int) -> Unit) {
         var step by mutableIntStateOf(0)
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+            CompositionLocalProvider(
+                LocalViewModelStoreOwner provides owner,
+                com.twinlore.app.ui.LocalImageLoader provides coil.Coil.imageLoader(compose.activity),
+            ) {
                 ThemedContent(ThemePalette.OBSIDIAN, AppFont.DEFAULT) {
                     Surface(Modifier.fillMaxSize()) { content(step) }
                 }
@@ -176,6 +367,12 @@ class TutorialCaptureTest {
             compose.mainClock.advanceTimeBy(80)
             compose.waitForIdle()
             compose.mainClock.advanceTimeBy(if (name == "journey" && index > 0) 48 else 600)
+            if (name == "history" && index > 0) {
+                val label = if (index == 1) "Detect last played game" else "Continue without access"
+                compose.onNodeWithText(label).performClick()
+                compose.mainClock.advanceTimeBy(400)
+            }
+            if (name == "settings") navigateSettings(index)
             if (name == "browser" && index > 0) {
                 when (index) {
                     1 -> compose.onNodeWithContentDescription("Search the web").performClick()
@@ -184,6 +381,15 @@ class TutorialCaptureTest {
                     4 -> compose.onNode(hasSetTextAction()).performImeAction()
                 }
                 compose.mainClock.advanceTimeBy(400)
+            }
+            val guideMenu = name == "guides" && index == 4
+            if (guideMenu) {
+                compose.onNodeWithText("Browse Guide").performClick()
+                compose.mainClock.advanceTimeBy(500)
+                // The popup is a separate window. Let it measure before advancing its fade-in.
+                compose.waitForIdle()
+                compose.mainClock.advanceTimeBy(500)
+                compose.onNodeWithText("Go to $game walkthrough").assertExists()
             }
             if (name == "tools" && index > 0) {
                 compose.onNodeWithText("Sleep").performScrollTo()
@@ -195,16 +401,26 @@ class TutorialCaptureTest {
                 val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                 val canvas = android.graphics.Canvas(bmp)
                 view.draw(canvas)
-                if (name == "tools" || (name == "images" && index == 2)) {
+                if (guideMenu || name == "downloads" || (name == "history" && index > 0) || name == "tools" || (name == "images" && index == 2)) {
                     val panel =
                         android.view.inspector.WindowInspector.getGlobalWindowViews().last {
                             it != compose.activity.window.decorView
                         }
-                    canvas.drawColor(0x89000000.toInt())
-                    canvas.translate(
-                        (view.width - panel.width) / 2f,
-                        (view.height - panel.height) / 2f,
-                    )
+                    if (guideMenu) {
+                        check(panel.width > 0 && panel.height > 0)
+                        val position = IntArray(2)
+                        panel.getLocationOnScreen(position)
+                        // Robolectric can position the popup above the simulated display.
+                        // Anchor its visible rows below Browse Guide in that case.
+                        val top = if (position[1] < 0) 206 else position[1]
+                        canvas.translate(position[0].toFloat(), top.toFloat())
+                    } else {
+                        canvas.drawColor(0x89000000.toInt())
+                        canvas.translate(
+                            (view.width - panel.width) / 2f,
+                            (view.height - panel.height) / 2f,
+                        )
+                    }
                     panel.draw(canvas)
                 }
                 File(dir, "$name$index.png").outputStream().use {
@@ -333,8 +549,8 @@ class TutorialCaptureTest {
 
     @Test
     fun guides() =
-        capture("guides", 4) { index ->
-            val step = index % 3
+        capture("guides", 5) { index ->
+            val step = if (index == 4) 0 else index % 3
             VaultFrame(1, if (step == 0) game else docs[step - 1].title, essentials = index != 3) {
                 if (step == 0)
                     GuidePickerContent(
@@ -413,7 +629,7 @@ class TutorialCaptureTest {
 
     @Test
     fun checklist() =
-        capture("checklists", 4) { n ->
+        capture("checklists", 5) { n ->
             val vm =
                 remember(n) {
                     mock<ChecklistViewModel>().apply {
@@ -422,7 +638,7 @@ class TutorialCaptureTest {
                         whenever(tabs)
                             .thenReturn(
                                 MutableStateFlow(
-                                    listOf(ChecklistTab("t", "v", "Quests", 3, 0, 0, 0))
+                                    listOf(ChecklistTab("t", "v", if (n == 4) "Notes" else "Quests", 3, 0, 0, 0))
                                 )
                             )
                         whenever(activeTabId).thenReturn(MutableStateFlow("t"))
@@ -432,17 +648,21 @@ class TutorialCaptureTest {
                         whenever(tapGameHighScore).thenReturn(MutableStateFlow(0))
                         whenever(events).thenReturn(emptyFlow())
                         whenever(completionByTabId)
-                            .thenReturn(MutableStateFlow(mapOf("t" to (n to 3))))
+                            .thenReturn(MutableStateFlow(mapOf("t" to (if (n == 4) (0 to 3) else (n to 3)))))
                         val section =
                             ChecklistSection("s", "v", "t", "Patent Office", true, 0, 0, 0)
                         val items =
-                            listOf(
+                            (if (n == 4) listOf(
+                                "Door code: 0451",
+                                "Shop opens at dusk",
+                                "Spare key under the east stairs",
+                            ) else listOf(
                                     "Find the Fold Suit",
                                     "Sneak past Al I. Bi",
                                     "File the escape plan",
-                                )
+                                ))
                                 .mapIndexed { i, title ->
-                                    ChecklistItem("$i", "v", "t", "s", title, i < n, i, 0, 0)
+                                    ChecklistItem("$i", "v", "t", "s", title, n < 4 && i < n, i, 0, 0)
                                 }
                         whenever(sectionsWithItems)
                             .thenReturn(
@@ -506,10 +726,10 @@ class TutorialCaptureTest {
     @Test
     fun images() =
         capture("images", 5) { step ->
-            val screenshot = step in 1..3
+            val screenshot = step == 1
             VaultFrame(2, if (screenshot) "Screenshot" else "Sector 7  /  Patent Office", essentials = step != 4) {
                 val marks =
-                    listOf(MapMarker("a", .84f, .46f, 1f, 0f, 0f, 1))
+                    listOf(MapMarker("a", .717f, .56f, 1f, 0f, 0f, 1))
                         .take(if (step == 3) 1 else 0)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     Document(if (screenshot) 4 else 2)
@@ -548,6 +768,11 @@ class TutorialCaptureTest {
     fun library() {
         val ctx = compose.activity.applicationContext
         val cache = mock<com.twinlore.app.data.library.ArtworkThumbnailCache>()
+        val metrics = ctx.resources.displayMetrics
+        val decode = gridDecodeSize(
+            metrics.widthPixels, 3, GridDisplayRatio.RATIO_3_4.aspectRatio,
+            (GRID_SPACING_DP * metrics.density).toInt(),
+        )
         val resolver = mock<com.twinlore.app.data.library.ResourceResolver>()
         kotlinx.coroutines.runBlocking {
             repeat(3) { i ->
@@ -558,52 +783,65 @@ class TutorialCaptureTest {
                     resolver,
                     "v$i",
                     "art$i",
-                    256,
-                    341,
+                    decode.width,
+                    decode.height,
                     cache,
                 )
             }
         }
+        val settings = ViewModelProvider(owner)[SettingsViewModel::class.java]
+        whenever(settings.metricsSnapshot).thenReturn(MutableStateFlow(SystemMetricsSnapshot()))
+        val library = ViewModelProvider(owner)[LibraryViewModel::class.java]
+        val vaults = listOf(game, "Astral Vow", "Duskkeep").mapIndexed { index, name ->
+            Vault(
+                "v$index", name, null, null, systemeid = null, gameId = null, source = null,
+                artworkResourceId = "art$index", lastOpened = null, createdAt = Date(),
+            )
+        }
         capture("library", 1) {
-            Column {
-                LibraryTopMenuBar(
-                    "",
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    firstButtonFocusRequester = remember { FocusRequester() },
+            Box(Modifier.fillMaxSize()) {
+                LibraryGridMode(
+                    sortedVaults = vaults,
+                    achievementInfoById = emptyMap(),
+                    showAchievementBars = false,
+                    focusedVaultId = vaults.first().id,
+                    displayFocusColor = FocusColor.CRIMSON,
+                    displayAccentColorRaw = accent,
+                    accentColorProvider = { accent },
+                    scrapingVaultIds = emptySet(),
+                    detectionTransitionInProgress = false,
+                    focusSoundEnabled = false,
+                    hapticFeedbackIntensity = HapticFeedbackIntensity.NONE,
+                    artDisplayMode = ArtDisplayMode.FIT,
+                    columns = 3,
+                    topMenuFocusRequester = remember { FocusRequester() },
+                    requestFocusTrigger = 0,
+                    isTopBarFocused = false,
+                    blurArtworkInvalidateTimestamp = null,
+                    ledEnabled = false, ledBrightness = 0, ledSaturationBoost = 0f,
+                    ledTurnOffTime = LedTurnOffTime.SEC_15,
+                    gridAspectRatio = GridDisplayRatio.RATIO_3_4.aspectRatio,
+                    showLibraryItemNames = true,
+                    isDarkTheme = true,
+                    focusColorFallback = accent,
+                    searchQuery = "",
+                    isScraping = false,
+                    addButtonFocusRequester = remember { FocusRequester() },
+                    canFocusGrid = true,
+                    libraryViewModel = library,
+                    mainViewModel = main,
+                    onSelectVaultForContextMenu = {},
+                    onRefreshTransition = {},
+                    onShowCreateVault = {},
+                    onShowSearch = {},
+                    onRequestGridFocus = {},
+                    triggerLibraryRefresh = {},
+                    gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
                 )
-                Row(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    listOf(game, "The Last Vent", "Circuit Court").forEachIndexed { index, name ->
-                        val vault =
-                            Vault(
-                                "v$index",
-                                name,
-                                null,
-                                null,
-                                systemeid = null,
-                                gameId = null,
-                                source = null,
-                                artworkResourceId = "art$index",
-                                lastOpened = null,
-                                createdAt = Date(),
-                            )
-                        VaultGridItem(
-                            vault,
-                            Modifier.weight(1f),
-                            onClick = {},
-                            isDarkTheme = true,
-                            ledEnabled = false,
-                        )
-                    }
-                }
+                LibraryBottomHintBar(
+                    true, LibraryViewMode.GRID_EXTRA_LARGE, LibrarySortField.DATE_ADDED,
+                    SortDirection.DESC, false, {}, {}, {}, {}, {}, {}, {}, ButtonGlyphStyle.XBOX, false,
+                )
             }
         }
     }
@@ -722,5 +960,15 @@ class TutorialCaptureTest {
                     )
                 }
         }
+    }
+}
+
+// The recorder has no mounted device storage. Avoid querying a nonexistent primary volume.
+@org.robolectric.annotation.Implements(android.os.Environment::class)
+class CaptureStorage : org.robolectric.shadows.ShadowEnvironment() {
+    companion object {
+        @JvmStatic
+        @org.robolectric.annotation.Implementation
+        fun isExternalStorageManager() = false
     }
 }
