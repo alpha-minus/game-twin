@@ -412,10 +412,12 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        // Collect unconditionally so the following prompt states keep stable Compose slots.
+                        val appState by viewModel.currentState.collectAsState()
                         val tourPending by viewModel.tourPending.collectAsState(initial = false)
                         val tourDismissed = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         val showTour = tourPending && !tourDismissed.value &&
-                            viewModel.currentState.collectAsState().value is com.twinlore.app.domain.AppState.Library &&
+                            appState is com.twinlore.app.domain.AppState.Library &&
                             pending?.anyLost != true && tooNew == null
                         val syncPrompt by viewModel.syncPrompt.collectAsState()
                         if (!showTour) syncPrompt?.let { prompt ->
