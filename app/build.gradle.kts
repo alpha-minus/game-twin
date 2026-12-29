@@ -300,6 +300,13 @@ ksp {
 }
 
 
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        // Compress DEX in distributed APKs while keeping debug installs unchanged.
+        variant.packaging.dex.useLegacyPackaging.set(true)
+    }
+}
+
 dependencies {
     // Core AndroidX (explicit version for compatibility)
     implementation("androidx.core:core-ktx:1.10.1")

@@ -1,8 +1,6 @@
 package com.twinlore.app.ui.screens
 
-import android.net.Uri
 import android.widget.VideoView
-import androidx.annotation.RawRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,14 +66,14 @@ internal fun FeaturePreviewButton(feature: AppFeature, iconOnly: Boolean = false
 private fun FeaturePreviewDialog(title: String, feature: AppFeature, onDismiss: () -> Unit) {
     var playing by rememberSaveable { mutableStateOf(true) }
     val clip = when (feature) {
-        AppFeature.GUIDES -> R.raw.preview_guides
-        AppFeature.IMAGES -> R.raw.preview_images
-        AppFeature.ACHIEVEMENTS -> R.raw.preview_achievements
-        AppFeature.CHECKLISTS -> R.raw.preview_checklists
-        AppFeature.BROWSER -> R.raw.preview_browser
-        AppFeature.AI_ASSISTANT -> R.raw.preview_ai
-        AppFeature.SLEEP -> R.raw.preview_sleep
-        AppFeature.JOURNEY -> R.raw.preview_journey
+        AppFeature.GUIDES -> "preview_guides"
+        AppFeature.IMAGES -> "preview_images"
+        AppFeature.ACHIEVEMENTS -> "preview_achievements"
+        AppFeature.CHECKLISTS -> "preview_checklists"
+        AppFeature.BROWSER -> "preview_browser"
+        AppFeature.AI_ASSISTANT -> "preview_ai"
+        AppFeature.SLEEP -> "preview_sleep"
+        AppFeature.JOURNEY -> "preview_journey"
     }
     Dialog(
         onDismissRequest = onDismiss,
@@ -129,24 +127,26 @@ private fun FeaturePreviewDialog(title: String, feature: AppFeature, onDismiss: 
 }
 
 @Composable
-private fun PreviewVideo(@RawRes resource: Int, playing: Boolean, modifier: Modifier) {
+private fun PreviewVideo(resource: String, playing: Boolean, modifier: Modifier) {
     var failed by rememberSaveable { mutableStateOf(false) }
     Box(modifier, contentAlignment = Alignment.Center) {
         if (failed) {
             Text(stringResource(R.string.feature_preview_error))
         } else {
-            AndroidView(
-                factory = { context ->
-                    VideoView(context).apply {
-                        setOnPreparedListener { it.isLooping = true }
-                        setOnErrorListener { _, _, _ -> failed = true; true }
-                        setVideoURI(Uri.parse("android.resource://${context.packageName}/$resource"))
-                    }
-                },
-                update = { video -> if (playing) video.start() else video.pause() },
-                onRelease = VideoView::stopPlayback,
-                modifier = Modifier.aspectRatio(10f / 9f),
-            )
+            TutorialVideo(resource) { file ->
+                AndroidView(
+                    factory = { context ->
+                        VideoView(context).apply {
+                            setOnPreparedListener { it.isLooping = true }
+                            setOnErrorListener { _, _, _ -> failed = true; true }
+                            setVideoPath(file.absolutePath)
+                        }
+                    },
+                    update = { video -> if (playing) video.start() else video.pause() },
+                    onRelease = VideoView::stopPlayback,
+                    modifier = Modifier.aspectRatio(10f / 9f),
+                )
+            }
         }
     }
 }
