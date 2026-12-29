@@ -185,35 +185,16 @@ def fixtures(directory):
             dot(68, 31, 8, W)
         icon.save(directory / f"b{i}.png")
     art = scenic()
-    for i, (name, subtitle, color) in enumerate(
-        [
-            ("CEASE", "& DESCEND", "#39235c"),
-            ("THE LAST", "VENT", "#134951"),
-            ("CIRCUIT", "COURT", "#9c394a"),
-        ]
-    ):
-        im = Image.new("RGB", (420, 560), color)
-        d = ImageDraw.Draw(im)
-        if i == 0:
-            im.paste(art.crop((190, 0, 610, 400)), (0, 0))
-        else:
-            for j in range(7):
-                x = j * 22
-                rect(
-                    15 + x,
-                    8 + x,
-                    390 - 2 * x,
-                    359 - 2 * x,
-                    None,
-                    12,
-                    C if i == 1 else G,
-                )
-            im.paste(
-                Image.open(directory / f"b{3-i}.png").resize((140, 140)), (140, 126)
-            )
-        txt(210, 431, name, 57, W, True, "mm")
-        txt(210, 504, subtitle, 49, G, True, "mm")
-        im.save(directory / f"cover{i}.png")
+    im = Image.new("RGB", (420, 560), "#39235c")
+    d = ImageDraw.Draw(im)
+    im.paste(art.crop((190, 0, 610, 400)), (0, 0))
+    txt(210, 431, "CEASE", 57, W, True, "mm")
+    txt(210, 504, "& DESCEND", 49, G, True, "mm")
+    im.save(directory / "cover0.png")
+    covers = Path(__file__).parent / "tour" / "covers"
+    for i, title in enumerate(("astral-vow", "duskkeep"), start=1):
+        with Image.open(covers / f"{title}.jpg") as cover:
+            cover.save(directory / f"cover{i}.png")
     art.save(directory / "shot.png")
     map_art().save(directory / "doc2.png")
     im = Image.new("RGB", (1200, 700), "#161719")

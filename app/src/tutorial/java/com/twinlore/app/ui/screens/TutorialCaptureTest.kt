@@ -265,7 +265,7 @@ class TutorialCaptureTest {
     @Test
     fun tourStatistics() {
         val stats = mock<GameStatsViewModel>()
-        val games = listOf(game, "The Last Vent", "Circuit Court").mapIndexed { i, name ->
+        val games = listOf(game, "Astral Vow", "Duskkeep").mapIndexed { i, name ->
             GameStat("snes", "./$name.sfc", name, (3 - i) * 3600L, 3 - i)
         }
         whenever(stats.uiState).thenReturn(MutableStateFlow(GameStatsUiState(
@@ -769,7 +769,7 @@ class TutorialCaptureTest {
         val settings = ViewModelProvider(owner)[SettingsViewModel::class.java]
         whenever(settings.metricsSnapshot).thenReturn(MutableStateFlow(SystemMetricsSnapshot()))
         val library = ViewModelProvider(owner)[LibraryViewModel::class.java]
-        val vaults = listOf(game, "The Last Vent", "Circuit Court").mapIndexed { index, name ->
+        val vaults = listOf(game, "Astral Vow", "Duskkeep").mapIndexed { index, name ->
             Vault(
                 "v$index", name, null, null, systemeid = null, gameId = null, source = null,
                 artworkResourceId = "art$index", lastOpened = null, createdAt = Date(),

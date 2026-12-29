@@ -248,8 +248,9 @@ python3 scripts/render-previews.py app/build/tutorials --encode
 
 Check `app/build/tutorials/review.jpg` and play the MP4s after a UI change.
 Tap positions in `scripts/render-previews.py` refer to the 1200 × 960 capture before
-the caption band is added. The script draws all fictional game art, map tiles,
-documents, covers and badges locally. Only the silent videos ship in the app.
+the caption band is added. The script loads the illustrated Astral Vow and Duskkeep
+covers from `scripts/tour/covers` and draws the remaining sample artwork locally.
+Only the silent videos ship in the app.
 
 ### First-start tour
 
