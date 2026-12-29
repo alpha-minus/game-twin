@@ -19,6 +19,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.twinlore.app.data.ignSearchFallback
+import com.twinlore.app.data.ignMissingPageJs
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
@@ -390,6 +392,8 @@ internal fun WebViewContent(
     // Ref so JS interface can call latest onScrollMarkerHighlightTap (factory runs once)
     val scrollMarkerHighlightTapRef = remember { mutableStateOf<((Int) -> Unit)?>(null) }
     scrollMarkerHighlightTapRef.value = onScrollMarkerHighlightTap
+
+    val currentGameName by rememberUpdatedState(gameName)
 
     // Ref so WebViewClient can call latest onOpenLinkInBrowser (factory captures once, ref stays current)
     val openLinkInBrowserRef = remember { mutableStateOf(onOpenLinkInBrowser) }
@@ -1256,8 +1260,25 @@ internal fun WebViewContent(
                         return overridden
                     }
                     
+                    override fun onReceivedHttpError(
+                        view: WebView,
+                        request: android.webkit.WebResourceRequest,
+                        errorResponse: android.webkit.WebResourceResponse
+                    ) {
+                        if (!request.isForMainFrame || errorResponse.statusCode != 404) return
+                        val url = request.url.toString()
+                        val search = ignSearchFallback(currentGameName, url) ?: return
+                        if (view.url == url) view.loadUrl(search)
+                    }
+
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
+                        val search = ignSearchFallback(currentGameName, url)
+                        if (search != null && view != null && view.url == url) {
+                            view.evaluateJavascript(ignMissingPageJs) { missing ->
+                                if (missing == "true" && view.url == url) view.loadUrl(search)
+                            }
+                        }
                         // Fragment-only change detection: if the base URL (without #fragment) is
                         // the same as the last page we fully processed, this is an in-page hash
                         // change (e.g. Reddit #lightbox, Neoseeker image gallery). Skip all heavy
