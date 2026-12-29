@@ -2250,7 +2250,7 @@ fun LibraryScreen(
                     )
                 }
                 filteredVaults.isEmpty() && libraryViewMode != LibraryViewMode.LAUNCHER -> {
-                    EmptyState(
+                    LibraryEmptyState(
                         onAddVault = {
                             if (homeFolderUri == null) {
                                 pendingActionAfterFolderPick = "add"
@@ -6096,7 +6096,7 @@ private fun LauncherModeContent(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
-                        EmptyState(
+                        LibraryEmptyState(
                             onAddVault = {
                                 if (launcherHomeFolderUri == null) {
                                     showLauncherHomeFolderDialog = true
@@ -7097,7 +7097,7 @@ internal const val WALLPAPER_MAX_BLUR_RADIUS = 24
  * Empty state when library has no vaults
  */
 @Composable
-private fun EmptyState(
+internal fun LibraryEmptyState(
     onAddVault: () -> Unit,
     onDetectLastPlayed: () -> Unit,
     onBrowseEmulators: () -> Unit,

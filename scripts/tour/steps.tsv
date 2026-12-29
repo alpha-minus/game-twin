@@ -1,0 +1,45 @@
+5	history0.png	0	Add your last game	Play a game in ES-DE or RetroArch. Open Game Twin and tap Detect last played game.	364,396
+5	history1.png	0	Find play history	Allow file access to search the device, or continue with folders already shared.
+5	history2.png	0	Check the title	Tap Done to add your last game. No match? Choose Set up manually and pick your launcher folder.	695,550
+5	settings2.png	0	Follow new games	In Settings › Auto Game Detection, enable Auto-Detect Launched Games and Auto-Create Games.	748,504	748,628
+5	20	0	Find a walkthrough	Open the game. In Guide, tap Browse Guide and try the suggested walkthrough.	565,211	446,298
+4	20	0	Browse other sources	No suggestion? Pick GameFAQs or another source. Open a guide.	433,375
+5	downloads0.png	0	Save for offline use	Tap the download arrow, then Save guide. For several chapters, use Save guide set.	210,410
+4	guides	0	Read offline	Return to Guide and choose your saved walkthrough.
+6	downloads1.png	0	Get a map	Open Image › Browse Image › VGMaps. Tick the maps you want and tap Download.	350,293	733,160
+5	browser	1	Find a web image	In Browser, search for a map. Game Twin adds the game name for you.
+5	downloads2.png	0	Save a web image	Press and hold the image. Choose Save Image, then open it in Image.	270,462
+5	images	5	Mark a destination	Hold a spot on the saved map and choose a marker to find it again.
+
+6	sleep	2	Choose your tools	Open Tools in a vault. Enable Achievements, Checklists and AI Assistant for all games.
+4	setup0.png	0	Track unlocks	Open Achieve and choose Set up RetroAchievements.	309,214
+7	setup1.png	0	Connect your account	Save your API key if prompted. Enter your RetroAchievements username and tap Connect.	737,274	281,350	215,404
+8	achievements
+10	journey
+5	checklists	2	Build a checklist	In Checklist, tap + to add a goal. Add one item for each collectible.
+9	checklists
+6	checklists	3	Copy tasks	Copy a Markdown list, one task per line. Start each with a dash and a space, like “- Find the key”.
+6	setup4.png	0	Paste the list	Choose Import checklist and paste from your clipboard. On an existing list, use the three-dot menu.	211,258
+5	1	0	Free both screens	Tap the outlined overlay button in the game’s top bar. Allow Game Twin to display over other apps.	860,395
+7	overlay0.png	0	Check a map in play	Open Image in the overlay. Use Swap to move it to the other screen. Tap the handle to fold or reopen it.	403,621	693,621
+6	settings5.png	0	Show system meters	In Settings › Look & Feel, cycle Status Bar to Performance. Return to your game.	701,615
+6	10	0	Check CPU and RAM	Read the meters beside the clock. Tap the status area to toggle them.	213,396	475,396
+10	images
+4	setup2.png	0	Ask for hints	In the AI tab, choose Set up AI Assistant.	285,267
+6	setup3.png	0	Connect Gemini	Add your Gemini API key. Check screenshots for private details before sending them to Google.	737,294
+9	ai
+5	settings7.png	0	Match the cover	In Settings › Look & Feel, enable Adaptive Accent Color.	748,165
+5	settings5.png	0	Light the controls	Enable LED follows accent color. Set brightness and saturation to taste.	748,382	470,450
+4	52	2	Test the LEDs	On a supported handheld, switch games to see the colors change.
+5	settings6.png	0	Use the app launcher	In Settings › Look & Feel, cycle Library view to Apps.	740,157
+5	24	0	Launch another app	Go back to Library, expand All apps and tap an app to launch it.
+6	catalog0.png	0	Install an emulator	Choose Browse emulators. Tap the download arrow beside an emulator and review Android’s prompt.	616,462
+6	catalog0.png	0	Keep it updated	Tap Add to Obtainium beside the emulator. Confirm the app in Obtainium.	670,462
+8	catalog1.png	0	Add several at once	Select apps and export the JSON file. In Obtainium, open Import/Export › Obtainium import and pick it.	169,447	169,520	770,164
+5	settings1.png	0	Connect ES-DE	In Auto Game Detection, scan for ES-DE or choose its folder manually.	305,492
+6	statistics0.png	0	Compare play time	Open Journey › Statistics to see which games you play most.
+7	settings3.png	0	Move your library	Open Settings › Library Data & Sync › Choose library folder. Pick a parent folder and confirm.	272,491	295,620
+7	settings4.png	0	Link two devices	Mirror the entire GameTwin folder with a sync app such as Syncthing. Wait for the first copy to finish.
+7	settings3.png	0	Load the shared copy	On device two, choose the mirrored folder in Library Data & Sync. Confirm loading the existing library.	300,619
+7	16	0	Bring progress over	Let the folder sync after playing. Review the changes on your other device and tap Sync.	658,581
+10	sleep

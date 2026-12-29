@@ -501,6 +501,14 @@ private fun SettingsScreenContent(
             )
         }
         
+        var showTour by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        NavigableMenuItem(
+            text = stringResource(R.string.tour_title),
+            focusId = "settings_tour",
+            onClick = { showTour = true },
+        )
+        if (showTour) TourDialog { showTour = false }
+
         // ── Look & Feel ──
         ExpandableSettingsSection(title = "Look & Feel", focusId = "settings_section_look_and_feel") {
             PaletteSetting(

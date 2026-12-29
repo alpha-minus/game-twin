@@ -26,6 +26,7 @@ class SettingsRepositoryOnboardingTest {
     @After
     fun clearOnboardingPreferences() = runTest {
         context.dataStore.edit {
+            it.remove(booleanPreferencesKey("tour_pending"))
             it.remove(stringPreferencesKey("device_id"))
             it.remove(stringSetPreferencesKey("visible_features"))
             it.remove(booleanPreferencesKey("internal_library"))
@@ -34,6 +35,23 @@ class SettingsRepositoryOnboardingTest {
             it.remove(booleanPreferencesKey("ai_bottom_tab_visible"))
         }
         Unit
+    }
+
+    @Test
+    fun `tour remains available until dismissed and stays dismissed on restart`() = runTest {
+        val settings = SettingsRepository(context)
+        settings.initializeOnboarding { false }
+        assertTrue(settings.tourPending.first())
+        settings.dismissTour()
+        settings.initializeOnboarding { false }
+        assertFalse(settings.tourPending.first())
+    }
+
+    @Test
+    fun `recovery of an existing library does not offer a first start tour`() = runTest {
+        val settings = SettingsRepository(context)
+        settings.initializeOnboarding { true }
+        assertFalse(settings.tourPending.first())
     }
 
     @Test
