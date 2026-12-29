@@ -1,16 +1,15 @@
 package com.twinlore.app.data.gamefaqs
 
-import android.content.Context
+import com.twinlore.app.data.catalog.GameTwinCatalogs
 import com.twinlore.app.data.canonicalMatchTokens
 import com.twinlore.app.data.numberSignature
-import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONArray
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * In-memory directory of curated GameFAQs featured FAQs loaded once from a
- * bundled JSON asset. Fuzzy-matches a vault game name to the single best
+ * In-memory directory of curated GameFAQs featured FAQs with bundled and downloaded
+ * copies. Fuzzy-matches a vault game name to the single best
  * [GameFaqsEntry], or null.
  *
  * Mirrors [com.twinlore.app.data.strategywiki.StrategyWikiCatalog] — same
@@ -20,14 +19,10 @@ import javax.inject.Singleton
  */
 @Singleton
 class GameFaqsCatalog @Inject constructor(
-    @ApplicationContext private val appContext: Context,
+    private val catalogs: GameTwinCatalogs,
 ) {
-    private val entries: List<GameFaqsEntry> by lazy {
-        val json = appContext.assets.open(ASSET_PATH).bufferedReader().use { it.readText() }
-        parse(json)
-    }
 
-    fun match(gameName: String): GameFaqsEntry? = bestMatch(entries, gameName)
+    fun match(gameName: String): GameFaqsEntry? = bestMatch(catalogs.gameFaqs.get(), gameName)
 
     companion object {
         const val ASSET_PATH = "gamefaqs_catalog.json"

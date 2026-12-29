@@ -44,7 +44,6 @@ import com.twinlore.app.data.FocusColor
 import com.twinlore.app.data.GuideSeries
 import com.twinlore.app.data.SeriesMatchResult
 import com.twinlore.app.data.ignGuideUrl
-import com.twinlore.app.data.matchSeries
 import com.twinlore.app.data.neoseekerSearchUrl
 import com.twinlore.app.data.sanitiseSiteSearchName
 import com.twinlore.app.ui.LocalCachedFocusColor
@@ -85,15 +84,17 @@ fun GuideFindMenu(
     onOpenSupportUrl: (String) -> Unit = {},
     onDownloadCodeWheel: (com.twinlore.app.data.codewheel.CodeWheelEntry) -> Unit = {},
 ) {
-    val seriesMatch = remember(gameName) { matchSeries(gameName) }
+    val seriesVm: GuideSeriesMatchViewModel = hiltViewModel()
+    val catalogRevision by seriesVm.catalogRevision.collectAsState()
+    val seriesMatch = remember(gameName, catalogRevision) { seriesVm.match(gameName) }
     val strategyWikiVm: StrategyWikiMatchViewModel = hiltViewModel()
-    val strategyWikiMatch = remember(gameName) { strategyWikiVm.match(gameName) }
+    val strategyWikiMatch = remember(gameName, catalogRevision) { strategyWikiVm.match(gameName) }
     val codeWheelVm: CodeWheelMatchViewModel = hiltViewModel()
-    val codeWheelMatch = remember(gameName) { codeWheelVm.match(gameName) }
+    val codeWheelMatch = remember(gameName, catalogRevision) { codeWheelVm.match(gameName) }
     val gameFaqsVm: GameFaqsMatchViewModel = hiltViewModel()
-    val gameFaqsMatch = remember(gameName) { gameFaqsVm.match(gameName) }
+    val gameFaqsMatch = remember(gameName, catalogRevision) { gameFaqsVm.match(gameName) }
     val steamGuideVm: SteamGuideMatchViewModel = hiltViewModel()
-    val steamGuideMatch = remember(gameName) { steamGuideVm.match(gameName) }
+    val steamGuideMatch = remember(gameName, catalogRevision) { steamGuideVm.match(gameName) }
 
     // Not a ViewModel: this is composed inside the fold panel's overlay
     // window too, where there is no activity for hiltViewModel() to scope
