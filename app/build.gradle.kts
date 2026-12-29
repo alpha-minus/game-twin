@@ -220,7 +220,8 @@ android {
                 // decode flaked depending on which classmates had initialized graphics
                 // first; smaller groups have run the suite green repeatedly.
                 // Keep the Compose and native graphics suites in fresh JVMs on hosted CI.
-                val isolated = listOf("*JourneyPlayerInputTest", "*JourneyScreenStateTest", "*ArtworkThumbnailCacheTest")
+                // MainActivity initializes the process-wide preferences and library during TourStartupTest.
+                val isolated = listOf("*JourneyPlayerInputTest", "*JourneyScreenStateTest", "*ArtworkThumbnailCacheTest", "*TourStartupTest")
                 when (providers.gradleProperty("ciTestGroup").orNull) {
                     "isolated" -> {
                         isolated.forEach { test.filter.includeTestsMatching(it) }

@@ -1468,6 +1468,18 @@ class MainViewModel @Inject constructor(
         _vaultSessionAiChromeVisible.value = visible
     }
 
+    val tourPending = settingsRepository.tourPending
+
+    fun dismissTour() {
+        viewModelScope.launch {
+            try {
+                settingsRepository.dismissTour()
+            } catch (e: java.io.IOException) {
+                android.util.Log.w("MainViewModel", "Could not save tour dismissal", e)
+            }
+        }
+    }
+
     val visibleFeatures = settingsRepository.visibleFeatures
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 

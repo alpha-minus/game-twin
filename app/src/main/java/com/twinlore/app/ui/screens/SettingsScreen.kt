@@ -1212,14 +1212,8 @@ private fun SettingsScreenContent(
             val syncRestorePoints by settingsViewModel.syncRestorePoints.collectAsState()
             val internalUri = settingsViewModel.internalLibraryUri.toString()
             val usingInternal = homeFolderUri == internalUri
-            val location = when {
-                usingInternal -> "Internal storage"
-                homeFolderUri == null -> "No folder connected"
-                else -> displayNameForUri(homeFolderUri)
-            }
             ExpandableSettingsSection(
                 title = "Library Data & Sync",
-                subtitle = location,
                 focusId = "settings_section_storage",
             ) {
             if (usingInternal) {
@@ -2141,6 +2135,13 @@ private fun SettingsScreenContent(
         // ── 8. About ──
         ExpandableSettingsSection(title = "About", focusId = "settings_section_about") {
             AppVersionSetting()
+            var showTour by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+            NavigableMenuItem(
+                text = stringResource(R.string.tour_title),
+                focusId = "settings_tour",
+                onClick = { showTour = true },
+            )
+            if (showTour) TourDialog { showTour = false }
             CheckForUpdatesSetting(settingsViewModel = settingsViewModel)
             NavigableMenuItem(
                 text = stringResource(R.string.impressum_menu_title),
