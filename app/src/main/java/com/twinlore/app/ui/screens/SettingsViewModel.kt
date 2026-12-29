@@ -741,6 +741,9 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun hasPlayHistoryStorageAccess(): Boolean =
+        com.twinlore.app.data.esde.EsdeFsAccess.isGranted()
+
     fun scanPlayHistory() {
         if (historyScanJob?.isActive == true) return
         _historyScan.value = null
@@ -748,7 +751,7 @@ class SettingsViewModel @Inject constructor(
         _historyScanning.value = true
         historyScanJob = viewModelScope.launch {
             try {
-                if (!com.twinlore.app.data.esde.EsdeFsAccess.isGranted()) {
+                if (!hasPlayHistoryStorageAccess()) {
                     settingsRepository.setAllFilesPromptDeclined(true)
                 }
                 val result = automaticPlayHistory.scan()

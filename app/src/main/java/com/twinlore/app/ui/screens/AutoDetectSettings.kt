@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.twinlore.app.data.PlayHistorySourceStatus
-import com.twinlore.app.data.esde.EsdeFsAccess
 import com.twinlore.app.data.historyLabel
 import com.twinlore.app.ui.navigation.NavigableMenuItem
 import com.twinlore.app.ui.utils.openAllFilesAccessSettings
@@ -173,7 +172,7 @@ internal fun rememberAutoDetectAction(
     return {
         if (!presenting) {
             presenting = true
-            if (EsdeFsAccess.isGranted()) viewModel.scanPlayHistory()
+            if (viewModel.hasPlayHistoryStorageAccess()) viewModel.scanPlayHistory()
             else askForAccess = true
         }
     }

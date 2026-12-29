@@ -28,6 +28,7 @@ class AutoDetectDialogsTest {
     fun `detecting from the library offers the scan before manual setup`() {
         val scan = MutableStateFlow<PlayHistoryScan?>(null)
         val viewModel = mock<SettingsViewModel> {
+            on { hasPlayHistoryStorageAccess() } doReturn false
             on { historyScanning } doReturn MutableStateFlow(false)
             on { historyScan } doReturn scan
             on { historyScanFailed } doReturn MutableStateFlow(false)
