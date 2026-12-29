@@ -163,6 +163,8 @@ class TutorialCaptureTest {
         provider[SettingsViewModel::class.java]
         provider[LibraryViewModel::class.java]
         provider[HiltVgmapsPickerViewModel::class.java]
+        whenever(provider[GuideSeriesMatchViewModel::class.java].catalogRevision)
+            .thenReturn(MutableStateFlow(0))
         provider[StrategyWikiMatchViewModel::class.java]
         provider[CodeWheelMatchViewModel::class.java]
         provider[GameFaqsMatchViewModel::class.java]
@@ -706,7 +708,7 @@ class TutorialCaptureTest {
             val screenshot = step in 1..3
             VaultFrame(2, if (screenshot) "Screenshot" else "Sector 7  /  Patent Office", essentials = step != 4) {
                 val marks =
-                    listOf(MapMarker("a", .84f, .46f, 1f, 0f, 0f, 1))
+                    listOf(MapMarker("a", .935f, .565f, 1f, 0f, 0f, 1))
                         .take(if (step == 3) 1 else 0)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     Document(if (screenshot) 4 else 2)

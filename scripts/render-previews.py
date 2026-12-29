@@ -4,7 +4,6 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from functools import lru_cache
 import math
-import random
 import subprocess
 
 C = "#79eed0"
@@ -39,57 +38,6 @@ def poly(points, c):
 
 def line(points, c, w=4):
     d.line(points, c, w, joint="curve")
-
-
-def scenic():
-    global d
-    bg = Image.new("RGB", (200, 112), "#13142b")
-    d = ImageDraw.Draw(bg)
-    rng = random.Random(44)
-    for i in range(110):
-        x = rng.randrange(200)
-        y = rng.randrange(90)
-        d.point((x, y), rng.choice([W, C, "#636084"]))
-    dot(123, 36, 23, "#8473ce")
-    dot(129, 31, 20, "#353468")
-    for x in range(0, 200, 9):
-        y = rng.randrange(48, 80)
-        rect(x, y, 8, 90, "#2b2b53", 0)
-        for j in range(3):
-            rect(x + 1, y + 3 + j * 5, 2, 1, "#8064ac", 0)
-    for x in [9, 40, 152, 181]:
-        rect(x, 0, 9, 92, "#20213f", 0)
-        rect(x, 0, 2, 88, "#514975", 0)
-        for y in range(0, 87, 20):
-            rect(x, y, 10, 3, "#81659b", 0)
-    for x in range(0, 200, 18):
-        rect(x, 88, 16, 24, "#383967", 0)
-        rect(x, 88, 16, 2, C, 0)
-        rect(x + 2, 94, 12, 10, "#14192c", 0)
-        line([(x + 3, 102), (x + 11, 96)], "#353660", 2)
-    rect(143, 66, 56, 21, "#253650", 0)
-    for x in range(146, 200, 6):
-        rect(x, 68, 2, 17, "#6874a3", 0)
-    rect(143, 63, 56, 3, G, 0)
-    rect(149, 51, 43, 9, B, 0)
-    for x in [155, 168, 181]:
-        line([(x, 53), (x + 4, 56), (x, 58)], G, 2)
-    # Sue has a square glass helmet, twin aerials and a jetpack.
-    for x in (74, 87):
-        rect(x, 48, 1, 7, M, 0)
-        rect(x - 1, 47, 3, 2, G, 0)
-        rect(x, 79, 4, 8, "#73679c", 0)
-        rect(x, 85, 7, 2, C, 0)
-    rect(65, 64, 7, 14, R, 1)
-    rect(67, 78, 3, 4, G, 1)
-    rect(72, 66, 19, 14, "#ee5787", 2)
-    rect(73, 72, 17, 3, "#ad3673", 0)
-    rect(71, 53, 22, 15, C, 3)
-    rect(76, 56, 16, 10, B, 2)
-    for x in (81, 88):
-        rect(x, 59, 1, 4, W, 0)
-    rect(88, 70, 8, 6, "#fff4c4", 1)
-    return bg.resize((800, 448), Image.Resampling.NEAREST)
 
 
 def map_art():
@@ -184,16 +132,11 @@ def fixtures(directory):
             dot(55, 39, 23, base)
             dot(68, 31, 8, W)
         icon.save(directory / f"b{i}.png")
-    art = scenic()
-    im = Image.new("RGB", (420, 560), "#39235c")
-    d = ImageDraw.Draw(im)
-    im.paste(art.crop((190, 0, 610, 400)), (0, 0))
-    txt(210, 431, "CEASE", 57, W, True, "mm")
-    txt(210, 504, "& DESCEND", 49, G, True, "mm")
-    im.save(directory / "cover0.png")
-    covers = Path(__file__).parent / "tour" / "covers"
-    for i, title in enumerate(("astral-vow", "duskkeep"), start=1):
-        with Image.open(covers / f"{title}.jpg") as cover:
+    assets = Path(__file__).parent / "tour"
+    with Image.open(assets / "cease-and-descend.png") as screenshot:
+        art = screenshot.convert("RGB")
+    for i, title in enumerate(("cease-and-descend", "astral-vow", "duskkeep")):
+        with Image.open(assets / "covers" / f"{title}.jpg") as cover:
             cover.save(directory / f"cover{i}.png")
     art.save(directory / "shot.png")
     map_art().save(directory / "doc2.png")
@@ -251,7 +194,7 @@ clips = {
     "images": [
         (0, "images0", "Open Image on your second screen", None),
         (2, "images0", "Tap the camera to capture the other screen", (140, 103)),
-        (4, "images1", "Press and hold a spot on your screenshot", (1008, 402)),
+        (4, "images1", "Press and hold a spot on your screenshot", (1122, 482)),
         (6.6, "images2", "Choose a marker", (359, 465)),
         (8.1, "images3", "Your vault keeps the screenshot and pin", None),
     ],
