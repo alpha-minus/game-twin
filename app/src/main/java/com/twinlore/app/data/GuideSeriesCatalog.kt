@@ -188,6 +188,14 @@ enum class GuideSeries(
             // higher recall from short entry titles.
         ),
     ),
+    FinalFantasy(
+        displayName = "Jegged",
+        keyword = "final fantasy",
+        hubUrl = "https://jegged.com/Games/",
+        entries = listOf("VII", "VIII", "IX", "X", "X-2", "XII").map { number ->
+            SeriesEntry("Final Fantasy $number", "https://jegged.com/Games/Final-Fantasy-$number/Walkthrough/")
+        },
+    ),
 }
 
 /**
@@ -247,12 +255,38 @@ fun matchSeries(gameName: String): SeriesMatchResult? {
     }
     for (series in orderedSeries) {
         val keywordInName = normalized.contains(series.keyword)
-        val direct = matchEntryByTokens(series, gameTokens, keywordInName)
+        val direct = when (series) {
+            GuideSeries.FinalFantasy -> matchFinalFantasy(normalized)
+            GuideSeries.Pokemon -> matchEntryByTokens(series, pokemonTokens(normalized), keywordInName)
+            else -> matchEntryByTokens(series, gameTokens, keywordInName)
+        }
         if (direct != null) return SeriesMatchResult.Direct(series, direct)
         if (keywordInName) return SeriesMatchResult.Hub(series)
     }
     return null
 }
+
+// Keep word order and require a known edition. Token overlap would send VII Remake
+// to the original VII walkthrough and could confuse X with X-2.
+private fun matchFinalFantasy(normalized: String): SeriesEntry? {
+    val number = when (normalized.removeSuffix(" remastered").removeSuffix(" hd remaster")) {
+        "final fantasy vii", "final fantasy 7" -> "VII"
+        "final fantasy viii", "final fantasy 8" -> "VIII"
+        "final fantasy ix", "final fantasy 9" -> "IX"
+        "final fantasy x", "final fantasy 10" -> "X"
+        "final fantasy x 2", "final fantasy 10 2" -> "X-2"
+        "final fantasy xii", "final fantasy 12",
+        "final fantasy xii the zodiac age", "final fantasy 12 the zodiac age" -> "XII"
+        else -> return null
+    }
+    return GuideSeries.FinalFantasy.entries.first { it.title == "Final Fantasy $number" }
+}
+
+// Spaced cartridge names otherwise match Red/Blue or Gold/Silver.
+private fun pokemonTokens(normalized: String): Set<String> =
+    normalized.replace(Regex("""\b(fire red|leaf green|heart gold|soul silver)\b""")) {
+        it.value.replace(" ", "")
+    }.split(' ').toSet()
 
 /**
  * Generic stopwords filtered from both game tokens and entry tokens before

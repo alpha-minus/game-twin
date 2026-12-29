@@ -10,7 +10,7 @@ class GuideSeriesMatcherTest {
 
     @Test
     fun `unrelated name returns null`() {
-        assertNull(matchSeries("Final Fantasy X"))
+        assertNull(matchSeries("Mega Man X"))
         assertNull(matchSeries(""))
         assertNull(matchSeries("   "))
     }
@@ -383,5 +383,33 @@ class GuideSeriesMatcherTest {
         // games that lack the "fire emblem" keyword.
         assertNull(matchSeries("Blade Strangers"))
         assertNull(matchSeries("Dragon Quest III"))
+    }
+
+    @Test
+    fun `Jegged walkthroughs distinguish numbered games and editions`() {
+        val games = mapOf(
+            "Final Fantasy 7" to "VII",
+            "Final Fantasy 8 Remastered" to "VIII",
+            "Final Fantasy 9" to "IX",
+            "Final Fantasy 10 HD Remaster" to "X",
+            "Final Fantasy 10-2" to "X-2",
+            "Final Fantasy XII: The Zodiac Age" to "XII",
+        )
+        for ((name, number) in games) {
+            val result = matchSeries(name) as SeriesMatchResult.Direct
+            assertEquals("https://jegged.com/Games/Final-Fantasy-$number/Walkthrough/", result.entry.url)
+            assertEquals(result, matchSeries("Final Fantasy $number"))
+        }
+        for (name in listOf("VII Remake", "VII Rebirth", "XIII", "X/X-2 HD Remaster")) {
+            assertEquals(SeriesMatchResult.Hub(GuideSeries.FinalFantasy), matchSeries("Final Fantasy $name"))
+        }
+    }
+
+    @Test
+    fun `spaced Pokemon remake names resolve to the remake guides`() {
+        for (name in listOf("Fire Red", "Leaf Green", "Heart Gold", "Soul Silver")) {
+            val result = matchSeries("Pokémon $name Version") as SeriesMatchResult.Direct
+            assertEquals(matchSeries("Pokemon " + name.replace(" ", "")), result)
+        }
     }
 }
