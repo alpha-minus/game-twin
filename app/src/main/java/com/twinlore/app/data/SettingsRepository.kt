@@ -1430,8 +1430,6 @@ class SettingsRepository @Inject constructor(
             if (useInternal && !hasHome(preferences)) {
                 ensureInternalLibraryDirectory()
                 preferences[INTERNAL_LIBRARY_KEY] = true
-                // Only a new library gets the offer. Existing installs can replay it in Settings.
-                if (!preferences.contains(VISIBLE_FEATURES_KEY)) preferences[TOUR_PENDING_KEY] = true
             }
             if (!preferences.contains(VISIBLE_FEATURES_KEY)) {
                 preferences[VISIBLE_FEATURES_KEY] = initialFeatures(preferences).map { it.name }.toSet()
@@ -1440,10 +1438,12 @@ class SettingsRepository @Inject constructor(
         Unit
     }
 
-    val tourPending = dataStore.data.map { it[TOUR_PENDING_KEY] == true }.distinctUntilChanged()
+    // A missing preference includes upgrades with an already configured library.
+    // Only an explicit dismissal should suppress the offer across launches.
+    val tourPending = dataStore.data.map { it[TOUR_PENDING_KEY] != false }.distinctUntilChanged()
 
     suspend fun dismissTour() {
-        dataStore.edit { it.remove(TOUR_PENDING_KEY) }
+        dataStore.edit { it[TOUR_PENDING_KEY] = false }
     }
 
     private fun hasHome(preferences: Preferences) =

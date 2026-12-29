@@ -48,10 +48,26 @@ class SettingsRepositoryOnboardingTest {
     }
 
     @Test
-    fun `recovery of an existing library does not offer a first start tour`() = runTest {
+    fun `recovering a library keeps the tour pending until startup is ready`() = runTest {
         val settings = SettingsRepository(context)
         settings.initializeOnboarding { true }
-        assertFalse(settings.tourPending.first())
+        assertTrue(settings.tourPending.first())
+    }
+
+    @Test
+    fun `upgrade with configured library and tools offers the tour once`() = runTest {
+        val settings = SettingsRepository(context)
+        settings.setHomeFolderUri("content://library")
+        settings.setVisibleFeatures(setOf(AppFeature.SLEEP))
+        settings.initializeOnboarding { error("Configured library should not be scanned") }
+        assertTrue(settings.tourPending.first())
+
+        settings.dismissTour()
+        val restarted = SettingsRepository(context)
+        restarted.initializeOnboarding { error("Configured library should not be scanned") }
+        assertFalse(restarted.tourPending.first())
+        assertEquals("content://library", restarted.homeFolderUri.first())
+        assertEquals(setOf(AppFeature.SLEEP), restarted.visibleFeatures.first())
     }
 
     @Test
@@ -81,6 +97,7 @@ class SettingsRepositoryOnboardingTest {
         val settings = SettingsRepository(context)
         settings.setVisibleFeatures(setOf(AppFeature.SLEEP))
         settings.initializeOnboarding { false }
+        assertTrue(settings.tourPending.first())
         assertEquals(settings.internalLibraryUri.toString(), settings.homeFolderUri.first())
         assertEquals(setOf(AppFeature.SLEEP), settings.visibleFeatures.first())
     }
