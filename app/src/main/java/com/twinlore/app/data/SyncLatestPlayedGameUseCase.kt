@@ -298,7 +298,7 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
                 createIfNotFound
             )
             LastPlayedSource.ACHIEVEMENTS -> executeAchievements(createIfNotFound)
-            LastPlayedSource.NOT_CONFIGURED -> {
+            LastPlayedSource.NEOSTATION, LastPlayedSource.NOT_CONFIGURED -> {
                 Log.w(TAG, "Last played source not configured")
                 null
             }

@@ -1624,7 +1624,7 @@ class LibraryViewModel @Inject constructor(
                             return@launch
                         }
                     }
-                    LastPlayedSource.NOT_CONFIGURED -> {
+                    LastPlayedSource.NEOSTATION, LastPlayedSource.NOT_CONFIGURED -> {
                         _isScraping.value = true
                         _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
                             vaultId = "refresh",
@@ -2131,7 +2131,7 @@ class LibraryViewModel @Inject constructor(
                 LastPlayedSource.ACHIEVEMENTS -> {
                     // No folder to set; credentials are configured in Settings → Achievements.
                 }
-                LastPlayedSource.NOT_CONFIGURED -> {
+                LastPlayedSource.NEOSTATION, LastPlayedSource.NOT_CONFIGURED -> {
                     // No folder to set; source needs to be configured first.
                 }
             }

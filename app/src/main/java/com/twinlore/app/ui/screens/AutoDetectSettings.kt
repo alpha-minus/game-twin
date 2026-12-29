@@ -1,5 +1,9 @@
 package com.twinlore.app.ui.screens
 
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,6 +102,17 @@ internal fun rememberAutoDetectAction(
     var askForAccess by rememberSaveable { mutableStateOf(false) }
     var awaitingAndroid by rememberSaveable { mutableStateOf(false) }
 
+    val neoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                viewModel.scanPlayHistory(uri.toString())
+            } catch (_: SecurityException) {
+                Toast.makeText(context, "Could not keep read access to this folder.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     fun dismiss() {
         presenting = false
         askForAccess = false
@@ -168,7 +183,8 @@ internal fun rememberAutoDetectAction(
                 dismiss()
                 onReady()
             },
-            onRetry = viewModel::scanPlayHistory,
+            onRetry = { viewModel.scanPlayHistory() },
+            onNeoFolder = { neoPicker.launch(null) },
             onManualSetup = {
                 presenting = false
                 viewModel.useManualPlayHistory()
@@ -192,6 +208,7 @@ private fun AutoDetectResultDialog(
     onDismiss: () -> Unit,
     onDone: () -> Unit,
     onRetry: () -> Unit,
+    onNeoFolder: () -> Unit,
     onManualSetup: () -> Unit,
 ) {
     val ready = report?.ready == true
@@ -231,7 +248,7 @@ private fun AutoDetectResultDialog(
                         failed -> "Check storage access and try again."
                         needsLaunch -> "Launch a game to confirm which title to use."
                         ready -> "Launch a game from a connected source."
-                        else -> "Launch a game from ES-DE, Cocoon, or RetroArch, then scan again."
+                        else -> "Launch a game from ES-DE, Cocoon, NeoStation, or RetroArch, then scan again."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -245,6 +262,7 @@ private fun AutoDetectResultDialog(
                         Text("Checked folders Game Twin can already access.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                TextButton(onClick = onNeoFolder) { Text("Choose NeoStation user-data folder") }
                 report?.sources?.takeIf { it.isNotEmpty() }?.let { sources ->
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Sources", style = MaterialTheme.typography.titleSmall)

@@ -2250,7 +2250,8 @@ enum class LastPlayedSource {
     RETROARCH,
     ES_DE,
     COCOON,
-    ACHIEVEMENTS
+    ACHIEVEMENTS,
+    NEOSTATION, // Auto Detect only
 }
 
 /**

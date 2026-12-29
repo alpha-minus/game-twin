@@ -67,6 +67,7 @@ internal data class PlayHistoryCandidate(
 
 internal fun LastPlayedSource.historyLabel(): String = when (this) {
     LastPlayedSource.ES_DE -> "ES-DE"
+    LastPlayedSource.NEOSTATION -> "NeoStation"
     LastPlayedSource.COCOON -> "Cocoon"
     LastPlayedSource.RETROARCH -> "RetroArch"
     LastPlayedSource.ACHIEVEMENTS -> "Achievements"
@@ -156,10 +157,11 @@ class AutomaticPlayHistory @Inject constructor(
 
     suspend fun stop() = mutex.withLock { settings.useManualPlayHistory() }
 
-    suspend fun scan(): PlayHistoryScan = mutex.withLock {
+    suspend fun scan(neoFolder: String? = null): PlayHistoryScan = mutex.withLock {
         withContext(Dispatchers.IO) {
             val previous = saved()
             val explicit = mapOf(
+                LastPlayedSource.NEOSTATION to neoFolder,
                 LastPlayedSource.ES_DE to settings.esdeFolderUri.first(),
                 LastPlayedSource.COCOON to settings.cocoonFolderUri.first(),
                 LastPlayedSource.RETROARCH to settings.retroArchHistoryFolder.first(),
@@ -240,7 +242,7 @@ class AutomaticPlayHistory @Inject constructor(
 
     suspend fun mediaRoots(): Map<LastPlayedSource, String> = withContext(Dispatchers.IO) {
         saved().locations
-            .filter { it.kind() != LastPlayedSource.RETROARCH && read(it).usable }
+            .filter { it.kind() in listOf(LastPlayedSource.ES_DE, LastPlayedSource.COCOON) && read(it).usable }
             .associate { it.kind() to it.root }
     }
 
@@ -263,6 +265,9 @@ class AutomaticPlayHistory @Inject constructor(
 
     internal suspend fun watchSignature(): List<String> = withContext(Dispatchers.IO) {
         saved().locations.map { location ->
+            if (location.kind() == LastPlayedSource.NEOSTATION) {
+                return@map isolated { neoFiles(location)?.signature() }.orEmpty()
+            }
             val file = openLocation(location)
             isolated { file?.let { "${it.uri}:${it.lastModified()}:${it.length()}" } }.orEmpty()
         }
@@ -335,6 +340,7 @@ class AutomaticPlayHistory @Inject constructor(
 
     private fun isFresh(before: Checkpoint, reading: Reading, candidate: PlayHistoryCandidate): Boolean {
         if (before.record == candidate.record) return false
+        if (candidate.source == LastPlayedSource.NEOSTATION && !isNeoLaunch(before.record, candidate)) return false
         if (candidate.source == LastPlayedSource.RETROARCH) {
             return PlayHistoryArbitration.newPlaylistHead(before.history, reading.playlist)
         }
@@ -356,10 +362,33 @@ class AutomaticPlayHistory @Inject constructor(
     private suspend fun hasCloudAccount() =
         raCredentials.getCredentials() != null || steamCredentials.getCredentials() != null
 
+    private val neoReader = NeoStationReader(context)
+
+    private fun neoFiles(location: Location): NeoFiles? {
+        val db = openLocation(location) ?: return null
+        val wal = if (db.uri.scheme == "file") {
+            val sidecar = File(requireNotNull(db.uri.path) + "-wal")
+            require(sidecar.absoluteFile == sidecar.canonicalFile)
+            if (sidecar.exists()) DocumentFile.fromFile(sidecar) else null
+        } else {
+            val siblings = requireNotNull(db.parentFile).listFiles()
+            require(siblings.any { it.uri == db.uri })
+            siblings.firstOrNull { it.name == "data.sqlite-wal" }
+        }
+        return NeoFiles(db, wal)
+    }
+
     private suspend fun read(location: Location): Reading {
         val source = location.kind()
         fun status(state: PlayHistoryConnection, detail: String? = null) =
             PlayHistorySourceStatus(source, state, detail)
+        if (source == LastPlayedSource.NEOSTATION) {
+            return isolated {
+                val candidate = neoReader.latest { requireNotNull(neoFiles(location)) }
+                if (candidate == null) Reading(status(PlayHistoryConnection.Waiting, "Launch a game in NeoStation."))
+                else Reading(status(PlayHistoryConnection.Connected), candidate)
+            } ?: Reading(status(PlayHistoryConnection.Attention, "Check the NeoStation folder and scan again."))
+        }
         val file = openLocation(location)
             ?: return Reading(status(PlayHistoryConnection.Attention, missingHint(source)))
         val text = isolated { readText(file, tail = source != LastPlayedSource.RETROARCH) }
@@ -441,6 +470,7 @@ class AutomaticPlayHistory @Inject constructor(
         val paths = when (source) {
             LastPlayedSource.ES_DE -> listOf("logs/es_log.txt")
             LastPlayedSource.RETROARCH -> listOf("playlists/builtin/content_history.lpl", "playlists/content_history.lpl", "content_history.lpl")
+            LastPlayedSource.NEOSTATION -> listOf("data.sqlite", "user-data/data.sqlite")
             LastPlayedSource.COCOON -> listOf("launch_debug.log")
             else -> emptyList()
         }
@@ -484,6 +514,7 @@ class AutomaticPlayHistory @Inject constructor(
                 // Keep the frontend root for associated downloaded_media when the log is nested.
                 found.putIfAbsent(file.path, location)
             }
+            add(LastPlayedSource.NEOSTATION, directory, "data.sqlite")
             add(LastPlayedSource.ES_DE, directory, "logs/es_log.txt")
             val cocoonRoot = generateSequence(directory) { it.parentFile }.take(4)
                 .firstOrNull { it.name.equals("Cocoon", ignoreCase = true) || File(it, "downloaded_media").isDirectory }
@@ -548,7 +579,7 @@ class AutomaticPlayHistory @Inject constructor(
 
     private companion object {
         const val MAX_BYTES = 4 * 1024 * 1024
-        val localSources = listOf(LastPlayedSource.ES_DE, LastPlayedSource.COCOON, LastPlayedSource.RETROARCH)
+        val localSources = listOf(LastPlayedSource.ES_DE, LastPlayedSource.COCOON, LastPlayedSource.RETROARCH, LastPlayedSource.NEOSTATION)
         val cocoonFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss.SSS", Locale.ROOT)
 
         fun cocoonTime(record: String): Long? = runCatching {
@@ -572,6 +603,7 @@ class AutomaticPlayHistory @Inject constructor(
 
         fun missingHint(source: LastPlayedSource): String = when (source) {
             LastPlayedSource.ES_DE -> "Enable Debug Mode in ES-DE, then launch a game and scan again."
+            LastPlayedSource.NEOSTATION -> "Choose NeoStation’s user-data folder containing data.sqlite."
             LastPlayedSource.COCOON -> "Launch a game in Cocoon, then scan again."
             LastPlayedSource.RETROARCH -> "Enable History in RetroArch, then launch a game and scan again."
             else -> ""

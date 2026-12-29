@@ -1,6 +1,6 @@
 # Auto Detect
 
-Open **Settings → Auto Game Detection → Auto Detect**. With play history unset, **Detect last played game** in the Library starts the same scan. Game Twin checks saved folders first, then readable storage for ES-DE, Cocoon and RetroArch. The scan connects every usable source in one pass.
+Open **Settings → Auto Game Detection → Auto Detect**. With play history unset, **Detect last played game** in the Library starts the same scan. Game Twin checks saved folders first, then readable storage for ES-DE, Cocoon, NeoStation and RetroArch. The scan connects every usable source in one pass.
 
 | When | What appears | Actions |
 | --- | --- | --- |
@@ -9,7 +9,7 @@ Open **Settings → Auto Game Detection → Auto Detect**. With play history uns
 | One or more sources connect | **Auto Detect is ready** · Launch a game from a connected source. A source may be **Connected**, **Waiting for first launch**, **Needs attention**, or **Unavailable**. A clear historical result appears as **Last played**. | **Done**, **Set up manually** |
 | Sources connect but history conflicts | **Auto Detect is ready** · Launch a game to confirm which title to use. | **Done**, **Set up manually** |
 | The scan fails | **Couldn’t check play history** · Check storage access and try again. | **Scan again**, **Set up manually** |
-| Nothing connects | **No play history found** · Launch a game from ES-DE, Cocoon, or RetroArch, then scan again. Check ES-DE Debug Mode if its log is missing. | **Scan again**, **Set up manually** |
+| Nothing connects | **No play history found** · Launch a game from ES-DE, Cocoon, NeoStation, or RetroArch, then scan again. Check ES-DE Debug Mode if its log is missing. | **Scan again**, **Set up manually** |
 | A rescan succeeds in part | **Auto Detect is ready** · Connected sources stay usable. The status beside each source explains the next step. | **Done**, **Set up manually** |
 
 A readable source can connect before its first qualifying launch. After the initial scan the status stays in Settings. A fresh launch follows the existing vault opening and creation preferences. A missing file, inconclusive history, or cancelled scan leaves the current vault in place. Continuing without access uses readable folders and any configured Achievements connection. **Set up manually** opens the existing source and folder controls.
@@ -29,3 +29,11 @@ A readable source can connect before its first qualifying launch. After the init
 - An undated RetroArch playlist reorder alone cannot establish a fresh launch. When historical results conflict and timestamps cannot order them, the setup asks for a new launch.
 - A title reported by ES-DE or Cocoon identifies the recorded frontend launch. Displayed history uses **Last played**.
 - When Settings is open, a newly detected launch is applied when you return to the Library. Automatic play history is resolved by the main activity when returning from the fold panel.
+
+## NeoStation on Android
+
+Run **Auto Detect** and select **Choose NeoStation user-data folder** in the results. In the system picker, open NeoStation from the sidebar and grant access to the folder containing `data.sqlite`. A custom shared user-data folder also works. Game Twin remembers read access and rescans. All files access alone cannot reach the default folder under Android/data.
+
+Auto Detect watches both the database and its write-ahead log. It copies them to private cache, retries once if their metadata changes, reads the latest ROM and removes the temporary files. It needs space for both files plus 16 MiB and accepts databases up to 512 MiB and WAL files up to 64 MiB. NeoStation is an automatic source only. Its history supplies no emulator launch intent.
+
+To check on a handheld, scan before the first launch, launch a ROM while NeoStation stays open, then switch to another ROM. Confirm each title appears once, including before NeoStation closes. Let playtime update and check that the vault does not reopen. Restart Game Twin to verify the grant survives. A recently synced game can resemble a launch. A same-ROM relaunch may be missed if playtime also changed between polls.

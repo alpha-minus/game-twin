@@ -767,7 +767,7 @@ private fun SettingsScreenContent(
             AutoDetectSettings(settingsViewModel, automaticHistory)
             if (!automaticHistory) {
                 val sourceDisplayName = when (lastPlayedSource) {
-                    LastPlayedSource.NOT_CONFIGURED -> "Not Configured"
+                    LastPlayedSource.NEOSTATION, LastPlayedSource.NOT_CONFIGURED -> "Not Configured"
                     LastPlayedSource.RETROARCH -> "RetroArch"
                     LastPlayedSource.ES_DE -> "ES-DE"
                     LastPlayedSource.COCOON -> "Cocoon"
@@ -781,7 +781,7 @@ private fun SettingsScreenContent(
                         )
                     },
                     onClick = {
-                        val all = LastPlayedSource.entries
+                        val all = LastPlayedSource.entries.filterNot { it == LastPlayedSource.NEOSTATION }
                         val idx = all.indexOf(lastPlayedSource)
                         val next = all[(idx + 1) % all.size]
                         settingsViewModel.setLastPlayedSource(next)
@@ -835,7 +835,7 @@ private fun SettingsScreenContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
                     )
-                    LastPlayedSource.NOT_CONFIGURED -> Text(
+                    LastPlayedSource.NEOSTATION, LastPlayedSource.NOT_CONFIGURED -> Text(
                         text = stringResource(R.string.last_played_not_configured_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
