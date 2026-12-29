@@ -5,6 +5,9 @@ import android.widget.VideoView
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,10 +52,19 @@ internal fun TourDialog(onDismiss: () -> Unit) {
                         NavigableButton(
                             text = stringResource(choice.title),
                             onClick = { part = choice },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            icon = Icons.Filled.PlayArrow,
                         )
                     }
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.tour_skip)) }
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Text(stringResource(R.string.tour_skip))
+                    }
                 }
             } else {
                 key(video) {
