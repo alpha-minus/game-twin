@@ -103,9 +103,9 @@ class MainViewModelTest {
         val licenseManager = mock<LicenseManager>()
         val licenseValidationWorker = mock<LicenseValidationWorker>()
         val settingsRepository = mock<SettingsRepository>()
-        val trackedFileSource = mock<TrackedFileSource>()
+        val trackedFileSource = mock<TrackedFileSource> { on { automaticChanges } doReturn emptyFlow() }
         val contentUriFileWatcher = mock<ContentUriFileWatcher>()
-        val syncLatestPlayedGameUseCase = mock<SyncLatestPlayedGameUseCase>()
+        val syncLatestPlayedGameUseCase = mock<SyncLatestPlayedGameUseCase> { onBlocking { isAutomatic() } doReturn false }
         // No pending fuzzy-match candidate by default; handleOpenLastPlayed's guard
         // reads this after execute() to decide whether to showcase the candidate.
         whenever(syncLatestPlayedGameUseCase.pendingFuzzyMatch).thenReturn(MutableStateFlow(null))
@@ -555,7 +555,7 @@ class MainViewModelTest {
             val syncCoordinator2 = mock<LibrarySyncCoordinator>().also { c ->
                 whenever(c.promptState).thenReturn(MutableStateFlow(null))
             }
-            val syncLatestPlayedGameUseCase2 = mock<SyncLatestPlayedGameUseCase>()
+            val syncLatestPlayedGameUseCase2 = mock<SyncLatestPlayedGameUseCase> { onBlocking { isAutomatic() } doReturn false }
             whenever(syncLatestPlayedGameUseCase2.pendingFuzzyMatch).thenReturn(MutableStateFlow(null))
             val vm2 = MainViewModel(
                 StateManager(),
@@ -564,7 +564,7 @@ class MainViewModelTest {
                 mock<LicenseManager>(),
                 mock<LicenseValidationWorker>(),
                 sr,
-                mock<TrackedFileSource>(),
+                mock<TrackedFileSource> { on { automaticChanges } doReturn emptyFlow() },
                 cfw2,
                 syncLatestPlayedGameUseCase2,
                 mock<UpdateManager>(),

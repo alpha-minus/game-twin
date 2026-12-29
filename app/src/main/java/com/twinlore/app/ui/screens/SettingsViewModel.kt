@@ -15,7 +15,12 @@ import com.twinlore.app.data.LibraryViewMode
 import com.twinlore.app.data.LibraryBackgroundStyle
 import com.twinlore.app.data.HapticFeedbackIntensity
 import com.twinlore.app.data.CocoonLogParser
+import com.twinlore.app.data.AutomaticPlayHistory
 import com.twinlore.app.data.LastPlayedSource
+import com.twinlore.app.data.PlayHistoryScan
+import com.twinlore.app.data.PlayHistorySourceStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import com.twinlore.app.data.LandingEntry
 import com.twinlore.app.data.SearchEngine
 import com.twinlore.app.data.LedTurnOffTime
@@ -101,6 +106,7 @@ class SettingsViewModel @Inject constructor(
     private val splashIconCache: com.twinlore.app.data.SplashIconCache,
     private val systemMetrics: SystemMetrics,
     private val journeyDataSource: com.twinlore.app.journey.data.JourneyDataSource,
+    private val automaticPlayHistory: AutomaticPlayHistory,
 ) : BaseViewModel() {
 
     /** Live integrity audit state. Idle until the user taps Rescan. */
@@ -712,6 +718,91 @@ class SettingsViewModel @Inject constructor(
             val foundEntry = retroArchHistoryParser.findLastPlayedGame(uri)
             if (foundEntry == null) {
                 _pendingRetroArchHelpDialog.value = true
+            }
+        }
+    }
+
+    val automaticHistory = settingsRepository.automaticPlayHistory
+    val automaticHistoryWatch = settingsRepository.automaticPlayHistoryWatch
+    private val _playHistoryStatus = MutableStateFlow<List<PlayHistorySourceStatus>>(emptyList())
+    val playHistoryStatus = _playHistoryStatus.asStateFlow()
+    private val _historyScan = MutableStateFlow<PlayHistoryScan?>(null)
+    val historyScan = _historyScan.asStateFlow()
+    private val _historyScanning = MutableStateFlow(false)
+    val historyScanning = _historyScanning.asStateFlow()
+    private val _historyScanFailed = MutableStateFlow(false)
+    val historyScanFailed = _historyScanFailed.asStateFlow()
+    private var historyScanJob: Job? = null
+    private var playHistoryMediaJob: Job? = null
+
+    fun updatePlayHistoryStatus() {
+        viewModelScope.launch {
+            if (automaticPlayHistory.isEnabled()) _playHistoryStatus.value = automaticPlayHistory.status()
+        }
+    }
+
+    fun hasPlayHistoryStorageAccess(): Boolean =
+        com.twinlore.app.data.esde.EsdeFsAccess.isGranted()
+
+    fun scanPlayHistory() {
+        if (historyScanJob?.isActive == true) return
+        _historyScan.value = null
+        _historyScanFailed.value = false
+        _historyScanning.value = true
+        historyScanJob = viewModelScope.launch {
+            try {
+                if (!hasPlayHistoryStorageAccess()) {
+                    settingsRepository.setAllFilesPromptDeclined(true)
+                }
+                val result = automaticPlayHistory.scan()
+                _playHistoryStatus.value = result.sources
+                _historyScan.value = result
+                if (result.ready) reconcilePlayHistoryMedia()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("SettingsViewModel", "Play history scan failed", e)
+                _historyScanFailed.value = true
+            } finally {
+                _historyScanning.value = false
+            }
+        }
+    }
+
+    fun dismissPlayHistoryScan() {
+        historyScanJob?.cancel()
+        _historyScanning.value = false
+        _historyScan.value = null
+        _historyScanFailed.value = false
+    }
+
+    fun useManualPlayHistory() {
+        dismissPlayHistoryScan()
+        viewModelScope.launch {
+            automaticPlayHistory.stop()
+            reconcilePlayHistoryMedia()
+        }
+    }
+
+    fun setAutomaticHistoryWatch(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutomaticPlayHistoryWatch(enabled) }
+    }
+
+    private fun reconcilePlayHistoryMedia() {
+        playHistoryMediaJob?.cancel()
+        playHistoryMediaJob = viewModelScope.launch {
+            try {
+                mediaSearchPathRepository.syncAutoFromSettings()
+                mediaSearchPathRepository.getAll().filter {
+                    it.origin in setOf(
+                        com.twinlore.app.domain.MediaSearchPath.Origin.AUTO_ESDE,
+                        com.twinlore.app.domain.MediaSearchPath.Origin.AUTO_COCOON,
+                    ) && !it.disabled && it.lastScannedAt == null
+                }.forEach { mediaIndexer.rebuildOne(it.id) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("SettingsViewModel", "Play history media paths could not be indexed", e)
             }
         }
     }

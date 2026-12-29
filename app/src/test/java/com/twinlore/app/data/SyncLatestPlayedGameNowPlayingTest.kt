@@ -23,6 +23,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -88,6 +90,8 @@ class SyncLatestPlayedGameNowPlayingTest {
             steamCredentialsRepository = mock<SteamCredentialsRepository>(),
             steamApiClient = mock<SteamApiClient>(),
             fuzzyNameMatcher = fuzzyNameMatcher,
+            automaticPlayHistory = mock { onBlocking { isEnabled() } doReturn false },
+            applicationScope = mock(),
         )
 
         whenever(settingsRepository.lastPlayedSource).thenReturn(flowOf(LastPlayedSource.RETROARCH))
@@ -146,8 +150,20 @@ class SyncLatestPlayedGameNowPlayingTest {
     fun `declining the fuzzy match persists the newly created vault id`() = runTest {
         useCase.execute()
         val newVault = existingVault.copy(id = "vault-new", name = "New Game")
-        whenever(vaultRepository.createVault(any(), anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull(), any(), anyOrNull(), anyOrNull(), anyOrNull()))
-            .thenReturn(Result.success(newVault))
+        whenever(
+            vaultRepository.createVault(
+                name = any(),
+                romPath = anyOrNull(),
+                romFilename = anyOrNull(),
+                systemeid = anyOrNull(),
+                gameId = anyOrNull(),
+                source = any(),
+                raGameId = anyOrNull(),
+                steamAppId = anyOrNull(),
+                launchIntentJson = anyOrNull(),
+                matchRomFilename = eq(true),
+            )
+        ).thenReturn(Result.success(newVault))
         whenever(vaultScrapeCoordinator.scrapeVault(any(), any())).thenReturn(emptyFlow())
         whenever(localMediaBinder.bindForVaultWithRescanIfEmpty(any())).thenReturn(BindReport(vaultId = newVault.id))
 

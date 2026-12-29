@@ -806,6 +806,29 @@ class SettingsRepository @Inject constructor(
         }
     }
 
+    private val automaticPlayHistoryKey = booleanPreferencesKey("automatic_play_history")
+    private val automaticPlayHistoryWatchKey = booleanPreferencesKey("automatic_play_history_watch")
+    val automaticPlayHistoryWatch = dataStore.data.map { it[automaticPlayHistoryWatchKey] ?: true }
+
+    suspend fun setAutomaticPlayHistoryWatch(enabled: Boolean) {
+        dataStore.edit { it[automaticPlayHistoryWatchKey] = enabled }
+    }
+
+    private val automaticPlayHistoryStateKey = stringPreferencesKey("automatic_play_history_state")
+    val automaticPlayHistory = dataStore.data.map { it[automaticPlayHistoryKey] ?: false }
+    internal val automaticPlayHistoryState = dataStore.data.map { it[automaticPlayHistoryStateKey] }
+
+    internal suspend fun saveAutomaticPlayHistory(state: String, enable: Boolean = false) {
+        dataStore.edit {
+            it[automaticPlayHistoryStateKey] = state
+            if (enable) it[automaticPlayHistoryKey] = true
+        }
+    }
+
+    suspend fun useManualPlayHistory() {
+        dataStore.edit { it[automaticPlayHistoryKey] = false }
+    }
+
     /**
      * Get last played source.
      */
@@ -829,6 +852,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setLastPlayedSource(source: LastPlayedSource) {
         dataStore.edit { preferences ->
             preferences[LAST_PLAYED_SOURCE_KEY] = source.name
+            preferences[automaticPlayHistoryKey] = false
         }
     }
 

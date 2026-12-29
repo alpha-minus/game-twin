@@ -41,6 +41,30 @@ class CocoonLogParser @Inject constructor(
         private val RESOLVED_FILE_REGEX = Regex("""Resolved file: (.+?) \(exists=""")
         // Launch SUCCESS / Swap SUCCESS
         private val LAUNCH_SUCCESS_REGEX = Regex("""(?:Launch|Swap) SUCCESS""")
+
+        /**
+         * Find the launch_debug.log file in the given folder or its subfolders.
+         * Returns the DocumentFile if found, null otherwise.
+         */
+        internal fun findLogFile(context: Context, folderUri: Uri): DocumentFile? {
+            val treeDoc = DocumentFile.fromTreeUri(context, folderUri) ?: return null
+            if (!treeDoc.exists() || !treeDoc.canRead()) return null
+
+            // Check root first
+            treeDoc.findFile(LOG_FILENAME)?.let { file ->
+                if (file.exists() && file.canRead()) return file
+            }
+
+            // Search subfolders (one level deep)
+            treeDoc.listFiles().forEach { child ->
+                if (child.isDirectory) {
+                    child.findFile(LOG_FILENAME)?.let { file ->
+                        if (file.exists() && file.canRead()) return file
+                    }
+                }
+            }
+            return null
+        }
     }
 
     data class LaunchEntry(
@@ -52,30 +76,6 @@ class CocoonLogParser @Inject constructor(
         val activityClass: String?,
         val launchIntent: ESDELogParser.ParsedLaunchIntent?
     )
-
-    /**
-     * Find the launch_debug.log file in the given folder or its subfolders.
-     * Returns the DocumentFile if found, null otherwise.
-     */
-    private fun findLogFile(folderUri: Uri): DocumentFile? {
-        val treeDoc = DocumentFile.fromTreeUri(context, folderUri) ?: return null
-        if (!treeDoc.exists() || !treeDoc.canRead()) return null
-
-        // Check root first
-        treeDoc.findFile(LOG_FILENAME)?.let { file ->
-            if (file.exists() && file.canRead()) return file
-        }
-
-        // Search subfolders (one level deep)
-        treeDoc.listFiles().forEach { child ->
-            if (child.isDirectory) {
-                child.findFile(LOG_FILENAME)?.let { file ->
-                    if (file.exists() && file.canRead()) return file
-                }
-            }
-        }
-        return null
-    }
 
     /**
      * Diagnostic state of the Cocoon folder. Cocoon always writes its launch
@@ -100,7 +100,7 @@ class CocoonLogParser @Inject constructor(
             val treeDoc = DocumentFile.fromTreeUri(context, folderUri)
                 ?: return@withContext CocoonFolderState.FolderUnreachable
             if (!treeDoc.exists() || !treeDoc.canRead()) return@withContext CocoonFolderState.FolderUnreachable
-            if (findLogFile(folderUri) != null) CocoonFolderState.Valid
+            if (findLogFile(context, folderUri) != null) CocoonFolderState.Valid
             else CocoonFolderState.NoLaunchLog
         } catch (e: Exception) {
             Log.w(TAG, "checkLogFolder failed for $folderUri", e)
@@ -114,7 +114,7 @@ class CocoonLogParser @Inject constructor(
      */
     suspend fun findLastLaunchedGame(folderUri: Uri): LaunchEntry? = withContext(Dispatchers.IO) {
         try {
-            val logFile = findLogFile(folderUri)
+            val logFile = findLogFile(context, folderUri)
             if (logFile == null) {
                 Log.w(TAG, "launch_debug.log not found in folder or subfolders")
                 return@withContext null
@@ -147,7 +147,10 @@ class CocoonLogParser @Inject constructor(
      * recent block that reported success. Pure function over the log lines so
      * it can be exercised without SAF.
      */
-    internal fun findLastLaunchedGame(allLines: List<String>): LaunchEntry? {
+    internal fun findLastLaunchedGame(allLines: List<String>): LaunchEntry? =
+        findLaunchRecord(allLines)?.second
+
+    internal fun findLaunchRecord(allLines: List<String>): Pair<String, LaunchEntry>? {
         val blocks = splitBlocks(allLines)
         if (blocks.isEmpty()) return null
 
@@ -155,7 +158,7 @@ class CocoonLogParser @Inject constructor(
         for (blockLines in blocks.reversed()) {
             // Only use this block if it succeeded
             if (blockLines.none { LAUNCH_SUCCESS_REGEX.containsMatchIn(it) }) continue
-            parseBlock(blockLines)?.let { return it }
+            parseBlock(blockLines)?.let { return blockLines.first().trim() to it }
         }
         return null
     }

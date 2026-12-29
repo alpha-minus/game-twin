@@ -1469,6 +1469,19 @@ class LibraryViewModel @Inject constructor(
                     message = "Detecting game..."
                 )
 
+                if (syncLatestPlayedGameUseCase.isAutomatic()) {
+                    val vaultId = syncLatestPlayedGameUseCase.executeAutomatic(explicitRefresh = true)
+                    if (vaultId != null && syncLatestPlayedGameUseCase.pendingFuzzyMatch.value == null) {
+                        _vaultsRefreshTrigger.value++
+                        raiseJustFocusedByDetection()
+                        _focusedVaultId.value = vaultId
+                    }
+                    _isScraping.value = false
+                    _scrapingProgress.value = null
+                    _detectionFocusApplied.tryEmit(emitValue)
+                    return@launch
+                }
+
                 // Refresh respects Last played source setting (RetroArch or ES-DE) from Settings
                 val source = settingsRepository.lastPlayedSource.first()
                 // Rich-presence prefetch for the fullscreen view: one getUserSummary so the

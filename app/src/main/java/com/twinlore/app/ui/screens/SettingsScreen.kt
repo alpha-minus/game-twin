@@ -236,6 +236,8 @@ private fun SettingsScreenContent(
     val artDisplayMode by settingsViewModel.artDisplayMode.collectAsState(initial = ArtDisplayMode.FIT)
     val statusBarMode by settingsViewModel.statusBarMode.collectAsState(initial = StatusBarMode.STANDARD)
     val autoBoxArtScraping by settingsViewModel.autoBoxArtScraping.collectAsState(initial = true)
+    val automaticHistory by settingsViewModel.automaticHistory.collectAsState(initial = false)
+    val automaticHistoryWatch by settingsViewModel.automaticHistoryWatch.collectAsState(initial = true)
     val lastPlayedSource by settingsViewModel.lastPlayedSource.collectAsState(initial = LastPlayedSource.RETROARCH)
     val retroArchHistoryFolder by settingsViewModel.retroArchHistoryFolder.collectAsState(initial = null)
     val retroArchHistoryFolderPath by settingsViewModel.retroArchHistoryFolderPath.collectAsState(initial = null)
@@ -757,91 +759,94 @@ private fun SettingsScreenContent(
         // ── Auto Game Detection ──
         ExpandableSettingsSection(title = "Auto Game Detection", focusId = "settings_section_auto_game_detection") {
             Text(
-                text = "Auto-detect what game you're playing from your emulator's launcher and link it to your library.",
+                text = "Connect launcher play history to your game library.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            val sourceDisplayName = when (lastPlayedSource) {
-                LastPlayedSource.NOT_CONFIGURED -> "Not Configured"
-                LastPlayedSource.RETROARCH -> "RetroArch"
-                LastPlayedSource.ES_DE -> "ES-DE"
-                LastPlayedSource.COCOON -> "Cocoon"
-                LastPlayedSource.ACHIEVEMENTS -> "Achievements"
-            }
-            NavigableMenuItem(
-                content = {
-                    SettingsSelectorRow(
-                        label = "Source",
-                        currentValue = sourceDisplayName,
-                    )
-                },
-                onClick = {
-                    val all = LastPlayedSource.entries
-                    val idx = all.indexOf(lastPlayedSource)
-                    val next = all[(idx + 1) % all.size]
-                    settingsViewModel.setLastPlayedSource(next)
-                },
-                focusId = "settings_last_played_source"
-            )
-            when (lastPlayedSource) {
-                LastPlayedSource.RETROARCH -> RetroArchFolderSetting(
-                    // Display path is the short folder name (mirrors ES-DE / Cocoon);
-                    // raw URI remains the source of truth for SAF access via the
-                    // separate retroArchHistoryFolder flow elsewhere. Legacy users
-                    // who picked before this change get null path → "Not Set" until
-                    // they re-pick once.
-                    folderPath = retroArchHistoryFolderPath,
-                    state = retroArchFolderState,
-                    autoOpenHelpFor = pendingRetroArchHelpDialog,
-                    onHelpDismissed = { settingsViewModel.dismissRetroArchHelpDialog() },
-                    onFolderSelected = {
-                        Log.d("FolderPicker", "Launching RetroArch folder picker")
-                        retroArchFolderPickerLauncher.launch(null)
+            AutoDetectSettings(settingsViewModel, automaticHistory)
+            if (!automaticHistory) {
+                val sourceDisplayName = when (lastPlayedSource) {
+                    LastPlayedSource.NOT_CONFIGURED -> "Not Configured"
+                    LastPlayedSource.RETROARCH -> "RetroArch"
+                    LastPlayedSource.ES_DE -> "ES-DE"
+                    LastPlayedSource.COCOON -> "Cocoon"
+                    LastPlayedSource.ACHIEVEMENTS -> "Achievements"
+                }
+                NavigableMenuItem(
+                    content = {
+                        SettingsSelectorRow(
+                            label = "Source",
+                            currentValue = sourceDisplayName,
+                        )
                     },
-                    focusId = "settings_retroarch_folder"
+                    onClick = {
+                        val all = LastPlayedSource.entries
+                        val idx = all.indexOf(lastPlayedSource)
+                        val next = all[(idx + 1) % all.size]
+                        settingsViewModel.setLastPlayedSource(next)
+                    },
+                    focusId = "settings_last_played_source"
                 )
-                LastPlayedSource.ES_DE -> {
-                    ESDEFolderSetting(
-                        folderPath = esdeFolderPath,
-                        state = esdeFolderState,
-                        autoOpenHelpFor = pendingESDEHelpDialog,
-                        onHelpDismissed = { settingsViewModel.dismissESDEHelpDialog() },
+                when (lastPlayedSource) {
+                    LastPlayedSource.RETROARCH -> RetroArchFolderSetting(
+                        // Display path is the short folder name (mirrors ES-DE / Cocoon);
+                        // raw URI remains the source of truth for SAF access via the
+                        // separate retroArchHistoryFolder flow elsewhere. Legacy users
+                        // who picked before this change get null path → "Not Set" until
+                        // they re-pick once.
+                        folderPath = retroArchHistoryFolderPath,
+                        state = retroArchFolderState,
+                        autoOpenHelpFor = pendingRetroArchHelpDialog,
+                        onHelpDismissed = { settingsViewModel.dismissRetroArchHelpDialog() },
                         onFolderSelected = {
-                            Log.d("FolderPicker", "Launching ES-DE folder picker")
-                            esdeFolderPickerLauncher.launch(null)
+                            Log.d("FolderPicker", "Launching RetroArch folder picker")
+                            retroArchFolderPickerLauncher.launch(null)
                         },
-                        focusId = "settings_esde_folder"
+                        focusId = "settings_retroarch_folder"
+                    )
+                    LastPlayedSource.ES_DE -> {
+                        ESDEFolderSetting(
+                            folderPath = esdeFolderPath,
+                            state = esdeFolderState,
+                            autoOpenHelpFor = pendingESDEHelpDialog,
+                            onHelpDismissed = { settingsViewModel.dismissESDEHelpDialog() },
+                            onFolderSelected = {
+                                Log.d("FolderPicker", "Launching ES-DE folder picker")
+                                esdeFolderPickerLauncher.launch(null)
+                            },
+                            focusId = "settings_esde_folder"
+                        )
+                    }
+                    LastPlayedSource.COCOON -> CocoonFolderSetting(
+                        folderPath = cocoonFolderPath,
+                        state = cocoonFolderState,
+                        autoOpenHelpFor = pendingCocoonHelpDialog,
+                        onHelpDismissed = { settingsViewModel.dismissCocoonHelpDialog() },
+                        onFolderSelected = {
+                            Log.d("FolderPicker", "Launching Cocoon folder picker")
+                            cocoonFolderPickerLauncher.launch(null)
+                        },
+                        focusId = "settings_cocoon_folder"
+                    )
+                    LastPlayedSource.ACHIEVEMENTS -> Text(
+                        text = stringResource(R.string.last_played_achievements_source_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+                    )
+                    LastPlayedSource.NOT_CONFIGURED -> Text(
+                        text = stringResource(R.string.last_played_not_configured_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
                     )
                 }
-                LastPlayedSource.COCOON -> CocoonFolderSetting(
-                    folderPath = cocoonFolderPath,
-                    state = cocoonFolderState,
-                    autoOpenHelpFor = pendingCocoonHelpDialog,
-                    onHelpDismissed = { settingsViewModel.dismissCocoonHelpDialog() },
-                    onFolderSelected = {
-                        Log.d("FolderPicker", "Launching Cocoon folder picker")
-                        cocoonFolderPickerLauncher.launch(null)
-                    },
-                    focusId = "settings_cocoon_folder"
-                )
-                LastPlayedSource.ACHIEVEMENTS -> Text(
-                    text = stringResource(R.string.last_played_achievements_source_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-                )
-                LastPlayedSource.NOT_CONFIGURED -> Text(
-                    text = stringResource(R.string.last_played_not_configured_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-                )
             }
             // Show Last Played on Launch. First after Source, because it is what
             // configuring a source is usually for: the app opens on the game you
             // just quit. Needs a configured source; greyed out otherwise.
-            val openLastPlayedApplicable = lastPlayedSource != LastPlayedSource.NOT_CONFIGURED
+            val openLastPlayedApplicable = automaticHistory || lastPlayedSource != LastPlayedSource.NOT_CONFIGURED
             if (!openLastPlayedApplicable) {
                 NavigableMenuItem(
                     content = {
@@ -881,7 +886,7 @@ private fun SettingsScreenContent(
             // Auto-Detect toggle. Disabled (greyed) for sources that don't
             // have an auto-refresh path (RetroArch and the no-file sources). Enabled and bound for ES-DE /
             // Cocoon.
-            val autoDetectApplicable = lastPlayedSource == LastPlayedSource.ES_DE
+            val autoDetectApplicable = automaticHistory || lastPlayedSource == LastPlayedSource.ES_DE
                 || lastPlayedSource == LastPlayedSource.COCOON
             if (!autoDetectApplicable) {
                 NavigableMenuItem(
@@ -906,10 +911,13 @@ private fun SettingsScreenContent(
                     content = {
                         SettingsToggleRow(
                             label = "Auto-Detect Launched Games",
-                            checked = retroArchAutoRefresh
+                            checked = if (automaticHistory) automaticHistoryWatch else retroArchAutoRefresh
                         )
                     },
-                    onClick = { settingsViewModel.setRetroArchAutoRefresh(!retroArchAutoRefresh) },
+                    onClick = {
+                        if (automaticHistory) settingsViewModel.setAutomaticHistoryWatch(!automaticHistoryWatch)
+                        else settingsViewModel.setRetroArchAutoRefresh(!retroArchAutoRefresh)
+                    },
                     focusId = "settings_retroarch_auto_refresh"
                 )
                 Text(

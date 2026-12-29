@@ -189,11 +189,12 @@ open class VaultRepository @Inject constructor(
         source: String? = null,
         raGameId: String? = null,
         steamAppId: String? = null,
-        launchIntentJson: String? = null
+        launchIntentJson: String? = null,
+        matchRomFilename: Boolean = true
     ): Result<Vault> {
         return try {
             // Try to resolve existing vault (skip when creating from RA last-played with no path/filename)
-            val existing = resolveVaultIdentity(romPath, romFilename, name)
+            val existing = resolveVaultIdentity(romPath, romFilename.takeIf { matchRomFilename }, name)
             if (existing != null) {
                 return Result.success(existing)
             }

@@ -96,7 +96,7 @@ class MainViewModelOpenLastPlayedTest {
         stateManager = StateManager()
         settingsRepository = mock<SettingsRepository>()
         contentUriFileWatcher = mock<ContentUriFileWatcher>()
-        syncLatestPlayedGameUseCase = mock<SyncLatestPlayedGameUseCase>()
+        syncLatestPlayedGameUseCase = mock<SyncLatestPlayedGameUseCase> { onBlocking { isAutomatic() } doReturn false }
         // No pending fuzzy-match candidate by default; handleOpenLastPlayed's guard
         // reads this after execute() to decide whether to showcase the candidate.
         // Tests that exercise the guard flip this field mid-test.
@@ -180,7 +180,7 @@ class MainViewModelOpenLastPlayedTest {
         }
         return MainViewModel(
             stateManager, foldHandover, vaultModeStateManager, mock<LicenseManager>(), mock<LicenseValidationWorker>(),
-            settingsRepository, mock<TrackedFileSource>(), contentUriFileWatcher,
+            settingsRepository, mock<TrackedFileSource> { on { automaticChanges } doReturn emptyFlow() }, contentUriFileWatcher,
             syncLatestPlayedGameUseCase, mock<UpdateManager>(),
             mock<Context>(), mock<LibraryFolderManager>(), mock<MigrationCoordinator>(),
             mock<JsonSidecarImporter>(), mock<FileRelocator>(), vaultRepository,
