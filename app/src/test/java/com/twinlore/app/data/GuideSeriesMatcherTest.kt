@@ -1,5 +1,6 @@
 package com.twinlore.app.data
 
+import com.twinlore.app.RepoFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -7,6 +8,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GuideSeriesMatcherTest {
+    private val entries = GuideSeriesCatalog.parse(
+        RepoFiles.asset(GuideSeriesCatalog.ASSET_PATH).readText()
+    )
+
+    private fun matchSeries(gameName: String) = matchSeries(gameName, entries)
+
 
     @Test
     fun `unrelated name returns null`() {

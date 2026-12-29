@@ -1,15 +1,14 @@
 package com.twinlore.app.data.steam
 
-import android.content.Context
+import com.twinlore.app.data.catalog.GameTwinCatalogs
 import com.twinlore.app.data.canonicalMatchTokens
 import com.twinlore.app.data.numberSignature
-import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONArray
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * In-memory directory of curated Steam Community walkthrough guides, loaded once from a bundled JSON asset. Fuzzy-matches a
+ * In-memory directory of curated Steam Community walkthrough guides, with bundled and downloaded copies. Fuzzy-matches a
  * vault game name to the single best [SteamGuideEntry], or null.
  *
  * Mirrors [com.twinlore.app.data.gamefaqs.GameFaqsCatalog] exactly — same
@@ -17,14 +16,10 @@ import javax.inject.Singleton
  */
 @Singleton
 class SteamGuideCatalog @Inject constructor(
-    @ApplicationContext private val appContext: Context,
+    private val catalogs: GameTwinCatalogs,
 ) {
-    private val entries: List<SteamGuideEntry> by lazy {
-        val json = appContext.assets.open(ASSET_PATH).bufferedReader().use { it.readText() }
-        parse(json)
-    }
 
-    fun match(gameName: String): SteamGuideEntry? = bestMatch(entries, gameName)
+    fun match(gameName: String): SteamGuideEntry? = bestMatch(catalogs.steam.get(), gameName)
 
     companion object {
         const val ASSET_PATH = "steam_guides_catalog.json"
