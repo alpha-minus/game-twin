@@ -1,6 +1,6 @@
 # Auto Detect
 
-Open **Settings → Auto Game Detection → Auto Detect**. Game Twin checks saved folders first, then readable storage for ES-DE, Cocoon and RetroArch. The scan connects every usable source in one pass.
+Open **Settings → Auto Game Detection → Auto Detect**. With play history unset, **Detect last played game** in the Library starts the same scan. Game Twin checks saved folders first, then readable storage for ES-DE, Cocoon and RetroArch. The scan connects every usable source in one pass.
 
 | When | What appears | Actions |
 | --- | --- | --- |

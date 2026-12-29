@@ -36,39 +36,13 @@ import com.twinlore.app.ui.utils.openAllFilesAccessSettings
 
 @Composable
 internal fun AutoDetectSettings(viewModel: SettingsViewModel, enabled: Boolean) {
-    val context = LocalContext.current
-    val owner = LocalLifecycleOwner.current
     val statuses by viewModel.playHistoryStatus.collectAsState()
-    val result by viewModel.historyScan.collectAsState()
-    val scanning by viewModel.historyScanning.collectAsState()
-    val failed by viewModel.historyScanFailed.collectAsState()
-    var askForAccess by rememberSaveable { mutableStateOf(false) }
-    var awaitingAndroid by rememberSaveable { mutableStateOf(false) }
-
-    fun startScan() {
-        if (EsdeFsAccess.isGranted()) viewModel.scanPlayHistory()
-        else askForAccess = true
-    }
-
     LaunchedEffect(enabled) { if (enabled) viewModel.updatePlayHistoryStatus() }
-    DisposableEffect(owner, viewModel) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                if (awaitingAndroid) {
-                    awaitingAndroid = false
-                    viewModel.scanPlayHistory()
-                } else {
-                    viewModel.updatePlayHistoryStatus()
-                }
-            }
-        }
-        owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer) }
-    }
+    val startScan = rememberAutoDetectAction(viewModel, refreshStatusOnResume = enabled)
 
     NavigableMenuItem(
         text = if (enabled) "Scan again" else "Auto Detect",
-        onClick = ::startScan,
+        onClick = startScan,
         focusId = "settings_scan_play_history",
     )
     if (enabled) {
@@ -82,9 +56,48 @@ internal fun AutoDetectSettings(viewModel: SettingsViewModel, enabled: Boolean) 
         )
     }
 
-    when {
+}
+
+@Composable
+internal fun rememberAutoDetectAction(
+    viewModel: SettingsViewModel,
+    onReady: () -> Unit = {},
+    onManualSetup: () -> Unit = {},
+    refreshStatusOnResume: Boolean = false,
+): () -> Unit {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val result by viewModel.historyScan.collectAsState()
+    val scanning by viewModel.historyScanning.collectAsState()
+    val failed by viewModel.historyScanFailed.collectAsState()
+    var presenting by rememberSaveable { mutableStateOf(false) }
+    var askForAccess by rememberSaveable { mutableStateOf(false) }
+    var awaitingAndroid by rememberSaveable { mutableStateOf(false) }
+
+    fun dismiss() {
+        presenting = false
+        askForAccess = false
+        viewModel.dismissPlayHistoryScan()
+    }
+
+    DisposableEffect(owner, viewModel, refreshStatusOnResume) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (awaitingAndroid) {
+                    awaitingAndroid = false
+                    viewModel.scanPlayHistory()
+                } else if (refreshStatusOnResume) {
+                    viewModel.updatePlayHistoryStatus()
+                }
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+
+    if (presenting) when {
         askForAccess -> AlertDialog(
-            onDismissRequest = { askForAccess = false },
+            onDismissRequest = ::dismiss,
             title = { Text("Find play history on this device") },
             text = { Text("Allow All files access in Android settings so Game Twin can find launcher logs and RetroArch history on internal storage and SD cards. Game Twin reads these files to identify games.") },
             confirmButton = {
@@ -105,7 +118,7 @@ internal fun AutoDetectSettings(viewModel: SettingsViewModel, enabled: Boolean) 
             },
         )
         scanning -> AlertDialog(
-            onDismissRequest = viewModel::dismissPlayHistoryScan,
+            onDismissRequest = ::dismiss,
             title = { Text("Checking for play history…") },
             text = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -113,13 +126,13 @@ internal fun AutoDetectSettings(viewModel: SettingsViewModel, enabled: Boolean) 
                     Text("Checking saved folders and readable storage.")
                 }
             },
-            confirmButton = { TextButton(onClick = viewModel::dismissPlayHistoryScan) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = ::dismiss) { Text("Cancel") } },
         )
         result != null || failed -> {
             val report = result
             val ready = report?.ready == true
             AlertDialog(
-                onDismissRequest = viewModel::dismissPlayHistoryScan,
+                onDismissRequest = ::dismiss,
                 title = { Text(if (ready) "Auto Detect is ready" else if (failed) "Couldn’t check play history" else "No play history found") },
                 text = {
                     Column(
@@ -141,14 +154,27 @@ internal fun AutoDetectSettings(viewModel: SettingsViewModel, enabled: Boolean) 
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        if (ready) viewModel.dismissPlayHistoryScan()
-                        else viewModel.scanPlayHistory()
+                        if (ready) {
+                            dismiss()
+                            onReady()
+                        } else viewModel.scanPlayHistory()
                     }) { Text(if (ready) "Done" else "Scan again") }
                 },
                 dismissButton = {
-                    TextButton(onClick = viewModel::useManualPlayHistory) { Text("Set up manually") }
+                    TextButton(onClick = {
+                        presenting = false
+                        viewModel.useManualPlayHistory()
+                        onManualSetup()
+                    }) { Text("Set up manually") }
                 },
             )
+        }
+    }
+    return {
+        if (!presenting) {
+            presenting = true
+            if (EsdeFsAccess.isGranted()) viewModel.scanPlayHistory()
+            else askForAccess = true
         }
     }
 }

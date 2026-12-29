@@ -954,7 +954,8 @@ fun LibraryScreen(
     val justFocusedByDetectionVersion by libraryViewModel.justFocusedByDetectionVersion.collectAsState()
     val artDisplayModeState = libraryViewModel.artDisplayMode.collectAsState(initial = com.twinlore.app.data.ArtDisplayMode.FIT)
     val needsFolderSelection by libraryViewModel.needsFolderSelection.collectAsState()
-    val lastPlayedSource by settingsViewModel.lastPlayedSource.collectAsState(initial = com.twinlore.app.data.LastPlayedSource.RETROARCH)
+    val lastPlayedSource by settingsViewModel.lastPlayedSource.collectAsState(initial = com.twinlore.app.data.LastPlayedSource.NOT_CONFIGURED)
+    val automaticHistory by settingsViewModel.automaticHistory.collectAsState(initial = false)
     val focusedVaultId by libraryViewModel.focusedVaultId.collectAsState()
     val vaultsInitialLoadComplete by libraryViewModel.vaultsInitialLoadComplete.collectAsState()
     val isTopBarFocused by libraryViewModel.isTopBarFocused.collectAsState()
@@ -1259,7 +1260,7 @@ fun LibraryScreen(
     // Detection: fade to black first, then run refresh (so focus is applied while black), then fade back. Use version counter as key so clearing trigger doesn't cancel this effect.
     // Skip auto-refresh when the user explicitly navigated back (back-press); the focused vault is already correct.
     var detectionTransitionVersion by remember { mutableIntStateOf(0) }
-    val triggerLibraryRefresh: () -> Unit = remember(homeFolderUri) {
+    val refreshPlayHistory: () -> Unit = remember(homeFolderUri) {
         {
             if (homeFolderUri == null) {
                 pendingActionAfterFolderPick = "refresh"
@@ -1267,6 +1268,19 @@ fun LibraryScreen(
             } else {
                 detectionTransitionVersion++
             }
+        }
+    }
+    var showFolderExplanationDialog by remember { mutableStateOf(false) }
+    val startAutoDetect = rememberAutoDetectAction(
+        viewModel = settingsViewModel,
+        onReady = refreshPlayHistory,
+        onManualSetup = { showFolderExplanationDialog = true },
+    )
+    val triggerLibraryRefresh: () -> Unit = {
+        if (!automaticHistory && lastPlayedSource == com.twinlore.app.data.LastPlayedSource.NOT_CONFIGURED) {
+            startAutoDetect()
+        } else {
+            refreshPlayHistory()
         }
     }
     var launcherFocusedAppPackage by remember { mutableStateOf<String?>(null) }
@@ -1492,8 +1506,7 @@ fun LibraryScreen(
         }
     }
     
-    // Show explanation dialog before folder picker when needed
-    var showFolderExplanationDialog by remember { mutableStateOf(false) }
+    // The source picker is available after the user chooses manual setup.
     var hasShownPicker by remember { mutableStateOf(false) }
     val needsSourceSetup by libraryViewModel.needsSourceSetup.collectAsState()
     val sourceSetupFailure by libraryViewModel.sourceSetupFailure.collectAsState()
@@ -1507,12 +1520,13 @@ fun LibraryScreen(
         if (!showFolderExplanationDialog) libraryViewModel.clearSourceSetupFailure()
     }
 
-    // When needsSourceSetup becomes true, show the setup dialog
-    LaunchedEffect(needsSourceSetup) {
-        if (needsSourceSetup && !showFolderExplanationDialog) {
-            showFolderExplanationDialog = true
+    LaunchedEffect(needsSourceSetup, needsFolderSelection) {
+        if ((needsSourceSetup || needsFolderSelection) && !showFolderExplanationDialog && !hasShownPicker) {
             libraryViewModel.clearNeedsSourceSetup()
+            libraryViewModel.cancelFolderSelection()
+            startAutoDetect()
         }
+        if (!needsFolderSelection) hasShownPicker = false
     }
 
     // Toast emissions from per-vault local-media re-scan (long-press menu).
@@ -1521,20 +1535,6 @@ fun LibraryScreen(
             android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
-
-    // When needsFolderSelection becomes true, show explanation dialog first
-    LaunchedEffect(needsFolderSelection) {
-        if (needsFolderSelection && !hasShownPicker && !showFolderExplanationDialog) {
-            showFolderExplanationDialog = true
-        } else if (!needsFolderSelection) {
-            // Reset flags when needsFolderSelection becomes false. Leave the dialog up
-            // when it was reopened to report a failed setup pick.
-            hasShownPicker = false
-            if (sourceSetupFailure == null) showFolderExplanationDialog = false
-        }
-    }
-    
-    // Launch folder picker after user confirms in explanation dialog
 
     // Remember we've triggered a refresh for the current vaultToFocus (avoid refresh loop).
     // Reset when vaultToFocus changes so each new focus request gets one refresh attempt.
@@ -2884,7 +2884,7 @@ fun LibraryScreen(
             )
         }
 
-        // Setup dialog for play history source selection
+        // Play history source selection after explicit manual setup.
         if (showFolderExplanationDialog) {
             LastPlayedFolderExplanationDialog(
                 onSetRetroArch = {
