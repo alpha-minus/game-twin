@@ -29,7 +29,7 @@ class FeatureOnboardingTest {
             }
         }
         compose.onNodeWithText("Essentials · 0:59").assertExists()
-        compose.onNodeWithText("Advanced · 3:27").assertExists()
+        compose.onNodeWithText("Advanced · 3:37").assertExists()
         compose.onNodeWithText("Skip tour").performClick()
         compose.runOnIdle { assertEquals(true, dismissed) }
     }

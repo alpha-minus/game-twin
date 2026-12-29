@@ -256,19 +256,20 @@ documents, covers and badges locally. Only the silent videos ship in the app.
 The two offline MP4s in `app/src/main/res/raw/tour_*.mp4` combine the previews,
 additional Compose captures and Game Twin release media. To rebuild with the
 checked-in previews, run the following from the repository root with Python 3.10+,
-curl and the tools above.
+curl, Noto Sans Mono Regular and the tools above.
 
 ```sh
 python3 scripts/render-previews.py app/build/tutorials
-./gradlew -PcaptureTutorials=true -PciTestGroup=remaining :app:testDebugUnitTest --tests '*TutorialCaptureTest.tour*'
+./gradlew -PcaptureTutorials=true -PciTestGroup=remaining :app:testDebugUnitTest --tests '*TutorialCaptureTest.*'
 python3 scripts/tour/render.py app/build/tour-media
 ```
 
 The last command downloads missing release media from the GitHub attachments
 in `scripts/tour/sources.txt`. The app needs no network access to play the tour.
 Each section of `scripts/tour/steps.tsv` is one video. A row lists seconds and
-source (preview name, capture PNG or numbered attachment). For captioned scenes
-append the source offset in seconds, heading, instructions and optional tap
+source (preview name, capture PNG or numbered attachment) and offset in seconds.
+Preview clips reuse their timed captions by default. To specify a caption,
+append the instruction and optional tap
 coordinates as tab-separated fields. Coordinates are x,y on the final 960 × 864
 frame. Check tap positions after UI changes and keep durations in sync with
 the tour labels in `strings.xml`.

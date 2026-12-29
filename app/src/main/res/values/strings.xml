@@ -120,9 +120,9 @@
     <string name="feature_ai_setup">Set up AI Assistant</string>
     <string name="feature_checklist_external_ai">Copy a prompt for an AI tool</string>
     <string name="tour_title">Take a tour</string>
-    <string name="tour_intro">Save a guide and a map, then set up game detection. Advanced follows automatically. Replay either video anytime in Settings.</string>
+    <string name="tour_intro">Add your last game, save guides and maps, and take a screenshot. Advanced follows automatically. Replay either video anytime in Settings.</string>
     <string name="tour_essentials">Essentials · 0:59</string>
-    <string name="tour_advanced">Advanced · 3:27</string>
+    <string name="tour_advanced">Advanced · 3:37</string>
     <string name="tour_skip">Skip tour</string>
 </resources>
 

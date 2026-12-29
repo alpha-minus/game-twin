@@ -606,7 +606,7 @@ class TutorialCaptureTest {
 
     @Test
     fun checklist() =
-        capture("checklists", 4) { n ->
+        capture("checklists", 5) { n ->
             val vm =
                 remember(n) {
                     mock<ChecklistViewModel>().apply {
@@ -615,7 +615,7 @@ class TutorialCaptureTest {
                         whenever(tabs)
                             .thenReturn(
                                 MutableStateFlow(
-                                    listOf(ChecklistTab("t", "v", "Quests", 3, 0, 0, 0))
+                                    listOf(ChecklistTab("t", "v", if (n == 4) "Notes" else "Quests", 3, 0, 0, 0))
                                 )
                             )
                         whenever(activeTabId).thenReturn(MutableStateFlow("t"))
@@ -625,17 +625,21 @@ class TutorialCaptureTest {
                         whenever(tapGameHighScore).thenReturn(MutableStateFlow(0))
                         whenever(events).thenReturn(emptyFlow())
                         whenever(completionByTabId)
-                            .thenReturn(MutableStateFlow(mapOf("t" to (n to 3))))
+                            .thenReturn(MutableStateFlow(mapOf("t" to (if (n == 4) (0 to 3) else (n to 3)))))
                         val section =
                             ChecklistSection("s", "v", "t", "Patent Office", true, 0, 0, 0)
                         val items =
-                            listOf(
+                            (if (n == 4) listOf(
+                                "Door code: 0451",
+                                "Shop opens at dusk",
+                                "Spare key under the east stairs",
+                            ) else listOf(
                                     "Find the Fold Suit",
                                     "Sneak past Al I. Bi",
                                     "File the escape plan",
-                                )
+                                ))
                                 .mapIndexed { i, title ->
-                                    ChecklistItem("$i", "v", "t", "s", title, i < n, i, 0, 0)
+                                    ChecklistItem("$i", "v", "t", "s", title, n < 4 && i < n, i, 0, 0)
                                 }
                         whenever(sectionsWithItems)
                             .thenReturn(
@@ -741,6 +745,11 @@ class TutorialCaptureTest {
     fun library() {
         val ctx = compose.activity.applicationContext
         val cache = mock<com.twinlore.app.data.library.ArtworkThumbnailCache>()
+        val metrics = ctx.resources.displayMetrics
+        val decode = gridDecodeSize(
+            metrics.widthPixels, 3, GridDisplayRatio.RATIO_3_4.aspectRatio,
+            (GRID_SPACING_DP * metrics.density).toInt(),
+        )
         val resolver = mock<com.twinlore.app.data.library.ResourceResolver>()
         kotlinx.coroutines.runBlocking {
             repeat(3) { i ->
@@ -751,52 +760,65 @@ class TutorialCaptureTest {
                     resolver,
                     "v$i",
                     "art$i",
-                    256,
-                    341,
+                    decode.width,
+                    decode.height,
                     cache,
                 )
             }
         }
+        val settings = ViewModelProvider(owner)[SettingsViewModel::class.java]
+        whenever(settings.metricsSnapshot).thenReturn(MutableStateFlow(SystemMetricsSnapshot()))
+        val library = ViewModelProvider(owner)[LibraryViewModel::class.java]
+        val vaults = listOf(game, "The Last Vent", "Circuit Court").mapIndexed { index, name ->
+            Vault(
+                "v$index", name, null, null, systemeid = null, gameId = null, source = null,
+                artworkResourceId = "art$index", lastOpened = null, createdAt = Date(),
+            )
+        }
         capture("library", 1) {
-            Column {
-                LibraryTopMenuBar(
-                    "",
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    firstButtonFocusRequester = remember { FocusRequester() },
+            Box(Modifier.fillMaxSize()) {
+                LibraryGridMode(
+                    sortedVaults = vaults,
+                    achievementInfoById = emptyMap(),
+                    showAchievementBars = false,
+                    focusedVaultId = vaults.first().id,
+                    displayFocusColor = FocusColor.CRIMSON,
+                    displayAccentColorRaw = accent,
+                    accentColorProvider = { accent },
+                    scrapingVaultIds = emptySet(),
+                    detectionTransitionInProgress = false,
+                    focusSoundEnabled = false,
+                    hapticFeedbackIntensity = HapticFeedbackIntensity.NONE,
+                    artDisplayMode = ArtDisplayMode.FIT,
+                    columns = 3,
+                    topMenuFocusRequester = remember { FocusRequester() },
+                    requestFocusTrigger = 0,
+                    isTopBarFocused = false,
+                    blurArtworkInvalidateTimestamp = null,
+                    ledEnabled = false, ledBrightness = 0, ledSaturationBoost = 0f,
+                    ledTurnOffTime = LedTurnOffTime.SEC_15,
+                    gridAspectRatio = GridDisplayRatio.RATIO_3_4.aspectRatio,
+                    showLibraryItemNames = true,
+                    isDarkTheme = true,
+                    focusColorFallback = accent,
+                    searchQuery = "",
+                    isScraping = false,
+                    addButtonFocusRequester = remember { FocusRequester() },
+                    canFocusGrid = true,
+                    libraryViewModel = library,
+                    mainViewModel = main,
+                    onSelectVaultForContextMenu = {},
+                    onRefreshTransition = {},
+                    onShowCreateVault = {},
+                    onShowSearch = {},
+                    onRequestGridFocus = {},
+                    triggerLibraryRefresh = {},
+                    gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
                 )
-                Row(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    listOf(game, "The Last Vent", "Circuit Court").forEachIndexed { index, name ->
-                        val vault =
-                            Vault(
-                                "v$index",
-                                name,
-                                null,
-                                null,
-                                systemeid = null,
-                                gameId = null,
-                                source = null,
-                                artworkResourceId = "art$index",
-                                lastOpened = null,
-                                createdAt = Date(),
-                            )
-                        VaultGridItem(
-                            vault,
-                            Modifier.weight(1f),
-                            onClick = {},
-                            isDarkTheme = true,
-                            ledEnabled = false,
-                        )
-                    }
-                }
+                LibraryBottomHintBar(
+                    true, LibraryViewMode.GRID_EXTRA_LARGE, LibrarySortField.DATE_ADDED,
+                    SortDirection.DESC, false, {}, {}, {}, {}, {}, {}, {}, ButtonGlyphStyle.XBOX, false,
+                )
             }
         }
     }

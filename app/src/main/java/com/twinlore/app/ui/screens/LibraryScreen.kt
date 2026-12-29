@@ -4738,7 +4738,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LibraryOverlayTopBar(
 
 /** Bottom controller-hint bar, always visible with the content. Extracted for register relief. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.LibraryBottomHintBar(
+internal fun androidx.compose.foundation.layout.BoxScope.LibraryBottomHintBar(
     visible: Boolean,
     libraryViewMode: LibraryViewMode,
     librarySortField: LibrarySortField,
@@ -4789,7 +4789,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LibraryBottomHintBar(
  * site passes only values + a few setter lambdas.
  */
 @Composable
-private fun LibraryGridMode(
+internal fun LibraryGridMode(
     sortedVaults: List<Vault>,
     achievementInfoById: Map<String, AchievementSortInfo>,
     showAchievementBars: Boolean,
