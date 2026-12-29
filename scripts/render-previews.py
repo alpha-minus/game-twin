@@ -105,6 +105,20 @@ def map_art():
         (500, 520, "Lift"),
     ]:
         txt(x, y, s, 27 if s == "Patent Office" else 32)
+
+    # Printed pickups belong to the saved map. The player adds a separate pin.
+    def pickup(x, y, symbol, color):
+        rect(x - 24, y - 24, 48, 48, B, 8, color)
+        txt(x, y - 1, symbol, 30, color, a="mm")
+
+    for x, y in ((200, 237), (635, 438), (860, 440)):
+        pickup(x, y, "M", G)
+    for x, y in ((103, 519), (570, 636), (1080, 320)):
+        pickup(x, y, "E", C)
+    pickup(761, 696, "M", G)
+    txt(799, 696, "Missile", 28)
+    pickup(944, 696, "E", C)
+    txt(982, 696, "Energy", 28)
     return bg
 
 
@@ -193,10 +207,12 @@ clips = {
     ],
     "images": [
         (0, "images0", "Open Image on your second screen", None),
-        (2, "images0", "Tap the camera to capture the other screen", (140, 103)),
-        (4, "images1", "Press and hold a spot on your screenshot", (1122, 482)),
-        (6.6, "images2", "Choose a marker", (359, 465)),
-        (8.1, "images3", "Your vault keeps the screenshot and pin", None),
+        (2, "images0", "Tap the camera to save a visual note", (140, 103)),
+        (4, "images1", "Keep a clue to revisit later", None),
+        (7, "images0", "Open a saved map in Image", None),
+        (8.5, "images0", "Hold a missile upgrade (M) to mark it", (860, 504)),
+        (11, "images2", "Choose a pin", (359, 465)),
+        (12.5, "images3", "Return here for the upgrade", None),
     ],
     "achievements": [
         (0, "guides3", "Tap Achieve", (468, 877)),
@@ -245,7 +261,7 @@ clips = {
 }
 lengths = dict(
     guides=10,
-    images=10,
+    images=14,
     achievements=8,
     checklists=9,
     browser=9,
@@ -319,7 +335,7 @@ def render(directory, feature, time):
     if target:
         x, y = target
         y += 120
-        hold = feature == "images" and asset == "images1"
+        hold = feature == "images" and asset == "images0" and start >= 7
         length = 1.55 if hold else 1.0
         t = max(0, min(1, (time - stop + length) / length))
         if t:

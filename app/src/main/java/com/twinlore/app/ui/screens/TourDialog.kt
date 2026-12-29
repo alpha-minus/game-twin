@@ -43,7 +43,7 @@ internal fun TourDialog(onDismiss: () -> Unit) {
                     Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(stringResource(R.string.tour_title), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.tour_welcome), style = MaterialTheme.typography.headlineSmall)
                     Text(stringResource(R.string.tour_intro))
                     TourPart.entries.forEach { choice ->
                         NavigableButton(

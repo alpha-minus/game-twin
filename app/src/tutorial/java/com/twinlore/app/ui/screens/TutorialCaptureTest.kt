@@ -167,7 +167,9 @@ class TutorialCaptureTest {
             .thenReturn(MutableStateFlow(0))
         provider[StrategyWikiMatchViewModel::class.java]
         provider[CodeWheelMatchViewModel::class.java]
-        provider[GameFaqsMatchViewModel::class.java]
+        whenever(provider[GameFaqsMatchViewModel::class.java].match(game)).thenReturn(
+            com.twinlore.app.data.gamefaqs.GameFaqsEntry(game, "SNES", "sample")
+        )
         provider[SteamGuideMatchViewModel::class.java]
     }
 
@@ -380,6 +382,15 @@ class TutorialCaptureTest {
                 }
                 compose.mainClock.advanceTimeBy(400)
             }
+            val guideMenu = name == "guides" && index == 4
+            if (guideMenu) {
+                compose.onNodeWithText("Browse Guide").performClick()
+                compose.mainClock.advanceTimeBy(500)
+                // The popup is a separate window. Let it measure before advancing its fade-in.
+                compose.waitForIdle()
+                compose.mainClock.advanceTimeBy(500)
+                compose.onNodeWithText("Go to $game walkthrough").assertExists()
+            }
             if (name == "tools" && index > 0) {
                 compose.onNodeWithText("Sleep").performScrollTo()
                 compose.mainClock.advanceTimeBy(350)
@@ -390,16 +401,26 @@ class TutorialCaptureTest {
                 val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                 val canvas = android.graphics.Canvas(bmp)
                 view.draw(canvas)
-                if (name == "downloads" || (name == "history" && index > 0) || name == "tools" || (name == "images" && index == 2)) {
+                if (guideMenu || name == "downloads" || (name == "history" && index > 0) || name == "tools" || (name == "images" && index == 2)) {
                     val panel =
                         android.view.inspector.WindowInspector.getGlobalWindowViews().last {
                             it != compose.activity.window.decorView
                         }
-                    canvas.drawColor(0x89000000.toInt())
-                    canvas.translate(
-                        (view.width - panel.width) / 2f,
-                        (view.height - panel.height) / 2f,
-                    )
+                    if (guideMenu) {
+                        check(panel.width > 0 && panel.height > 0)
+                        val position = IntArray(2)
+                        panel.getLocationOnScreen(position)
+                        // Robolectric can position the popup above the simulated display.
+                        // Anchor its visible rows below Browse Guide in that case.
+                        val top = if (position[1] < 0) 206 else position[1]
+                        canvas.translate(position[0].toFloat(), top.toFloat())
+                    } else {
+                        canvas.drawColor(0x89000000.toInt())
+                        canvas.translate(
+                            (view.width - panel.width) / 2f,
+                            (view.height - panel.height) / 2f,
+                        )
+                    }
                     panel.draw(canvas)
                 }
                 File(dir, "$name$index.png").outputStream().use {
@@ -528,8 +549,8 @@ class TutorialCaptureTest {
 
     @Test
     fun guides() =
-        capture("guides", 4) { index ->
-            val step = index % 3
+        capture("guides", 5) { index ->
+            val step = if (index == 4) 0 else index % 3
             VaultFrame(1, if (step == 0) game else docs[step - 1].title, essentials = index != 3) {
                 if (step == 0)
                     GuidePickerContent(
@@ -705,10 +726,10 @@ class TutorialCaptureTest {
     @Test
     fun images() =
         capture("images", 5) { step ->
-            val screenshot = step in 1..3
+            val screenshot = step == 1
             VaultFrame(2, if (screenshot) "Screenshot" else "Sector 7  /  Patent Office", essentials = step != 4) {
                 val marks =
-                    listOf(MapMarker("a", .935f, .565f, 1f, 0f, 0f, 1))
+                    listOf(MapMarker("a", .717f, .56f, 1f, 0f, 0f, 1))
                         .take(if (step == 3) 1 else 0)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     Document(if (screenshot) 4 else 2)

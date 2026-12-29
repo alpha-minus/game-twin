@@ -20,12 +20,13 @@ class TourStartupTest {
     @Test
     fun `cold start shows tour and skipping restores the library without crashing`() {
         // Exercise the real prompt collectors as DataStore changes the initial pending state.
-        val title = compose.activity.getString(R.string.tour_title)
+        val title = compose.activity.getString(R.string.tour_welcome)
         val skip = compose.activity.getString(R.string.tour_skip)
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText(title).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.tour_intro)).assertIsDisplayed()
         compose.onNodeWithText(skip).performScrollTo().performClick()
         compose.onNodeWithText(title).assertDoesNotExist()
         compose.waitUntil(timeoutMillis = 15_000) {

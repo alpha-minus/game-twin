@@ -1,7 +1,6 @@
 1 https://github.com/user-attachments/assets/20605671-ecdc-4e47-8ad3-3322f1a823d9
 10 https://github.com/user-attachments/assets/e524a2ba-f166-41ea-9b1b-a856ddf8e3ab
 16 https://github.com/user-attachments/assets/f7d2f4fd-7e61-4a1e-8b2c-f4d95e8e3922
-20 https://github.com/user-attachments/assets/0aec5238-a66f-4b90-a081-ae6cfcfd2677
 24 https://github.com/user-attachments/assets/b9d1ec7d-322c-447a-b73b-7cd482e3ed22
 52 https://github.com/user-attachments/assets/3bee69c7-1ab9-46aa-85db-5046a6a66e63
 55 https://github.com/user-attachments/assets/584bb4ed-ce8a-4e58-b3dd-df124822b9a9
