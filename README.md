@@ -53,11 +53,26 @@ On dual-screen devices, release builds capture the screen opposite the Game Twin
 
 ---
 
+## Tutorial videos
+
+Start with [Essentials (0:59)](tutorials/v1/tour_essentials.mp4) for a quick introduction, or watch [Advanced (3:37)](tutorials/v1/tour_advanced.mp4) for a closer look at the tools.
+
+| Feature | Preview | Feature | Preview |
+| --- | --- | --- | --- |
+| Guides | [0:10](tutorials/v1/preview_guides.mp4) | Images | [0:14](tutorials/v1/preview_images.mp4) |
+| Achievements | [0:08](tutorials/v1/preview_achievements.mp4) | Journey | [0:10](tutorials/v1/preview_journey.mp4) |
+| Checklists | [0:09](tutorials/v1/preview_checklists.mp4) | Browser | [0:09](tutorials/v1/preview_browser.mp4) |
+| AI Assistant | [0:09](tutorials/v1/preview_ai.mp4) | Sleep | [0:10](tutorials/v1/preview_sleep.mp4) |
+
+In the app, choose a tour or open a preview in **Tools**. The first viewing needs an internet connection. Game Twin saves each video on your device for offline playback and checks for updates when you open it again.
+
+---
+
 ## Privacy
 
 No analytics, no ads, no behavioural tracking, no user account, and no server operated by me. Your library, guides, maps, checklists, images and any credentials you enter stay on your device and in the folders you choose to sync.
 
-The app does reach the network for things you ask it to do: artwork and metadata, the RetroAchievements and Steam APIs with credentials you supply, GitHub for updates, the built-in browser, and Google Gemini if you switch the AI assistant on with your own key.
+The app does reach the network for things you ask it to do: artwork and metadata, the RetroAchievements and Steam APIs with credentials you supply, GitHub for updates and tutorial videos, the built-in browser, and Google Gemini if you switch the AI assistant on with your own key.
 
 **Read the full policy for exactly what is sent, to whom, and on what legal basis:**
 [Datenschutzerklärung (DE)](https://game-twin.app/datenschutz-app) · [Privacy policy (EN)](https://game-twin.app/privacy-app)

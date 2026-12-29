@@ -47,6 +47,8 @@ Speicherdauer: Der Anbieter speichert diese Daten nicht. Wie lange GitHub Verbin
 
 Die Liste der empfohlenen Apps bietet zu jedem Eintrag zusätzlich eine Websuche und eine YouTube-Suche nach der Einrichtungsanleitung für diese App an. Wer eine davon öffnet, übergibt den Namen dieser App an Google beziehungsweise an YouTube und verlässt dabei Game Twin: Die Suche öffnet sich im Browser Ihres Geräts und nicht im integrierten Browser, sodass für sie die Einstellungen dieses Browsers und die Datenschutzerklärung des erreichten Dienstes gelten. Solange Sie keine dieser Schaltflächen antippen, wird nichts übermittelt.
 
+Wenn du eine Tour oder Vorschau öffnest, ruft Game Twin ein Videoverzeichnis von GitHub ab und lädt das gewählte Video herunter, falls es fehlt oder veraltet ist. GitHub erhält deine IP-Adresse, technische Anfragedaten und den angeforderten Dateipfad. Das Video bleibt für die Offline-Wiedergabe im privaten App-Speicher, bis es ersetzt wird oder die App-Daten gelöscht werden.
+
 ### 3.3 Abruf von Artwork und Metadaten
 
 Zweck: Anzeige von Titelbildern, Beschreibungen, Code-Rädern und ähnlichem Referenzmaterial zu den Spielen in Ihrer Bibliothek.  

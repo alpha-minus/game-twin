@@ -1,6 +1,5 @@
 package com.twinlore.app.ui.screens
 
-import android.net.Uri
 import android.widget.VideoView
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,9 +25,9 @@ import com.twinlore.app.ui.LocalThemePalette
 import com.twinlore.app.ui.navigation.NavigableButton
 import kotlinx.coroutines.delay
 
-private enum class TourPart(val title: Int, val video: Int) {
-    ESSENTIALS(R.string.tour_essentials, R.raw.tour_essentials),
-    ADVANCED(R.string.tour_advanced, R.raw.tour_advanced),
+private enum class TourPart(val title: Int, val video: String) {
+    ESSENTIALS(R.string.tour_essentials, "tour_essentials"),
+    ADVANCED(R.string.tour_advanced, "tour_advanced"),
 }
 
 @Composable
@@ -110,25 +109,27 @@ private fun TourPlayer(part: TourPart, onNext: () -> Unit, onDismiss: () -> Unit
                 if (failed) {
                     Text(stringResource(R.string.feature_preview_error))
                 } else {
-                    AndroidView(
-                        modifier = Modifier.aspectRatio(10f / 9f),
-                        factory = { context ->
-                            VideoView(context).apply {
-                                setOnPreparedListener {
-                                    lengthMs = it.duration
-                                    seekTo(position)
-                                    player = this
-                                    if (playing) start()
+                    TutorialVideo(part.video) { file ->
+                        AndroidView(
+                            modifier = Modifier.aspectRatio(10f / 9f),
+                            factory = { context ->
+                                VideoView(context).apply {
+                                    setOnPreparedListener {
+                                        lengthMs = it.duration
+                                        seekTo(position)
+                                        player = this
+                                        if (playing) start()
+                                    }
+                                    setOnCompletionListener {
+                                        if (part == TourPart.ESSENTIALS) onNext() else onDismiss()
+                                    }
+                                    setOnErrorListener { _, _, _ -> failed = true; true }
+                                    setVideoPath(file.absolutePath)
                                 }
-                                setOnCompletionListener {
-                                    if (part == TourPart.ESSENTIALS) onNext() else onDismiss()
-                                }
-                                setOnErrorListener { _, _, _ -> failed = true; true }
-                                setVideoURI(Uri.parse("android.resource://${context.packageName}/${part.video}"))
-                            }
-                        },
-                        onRelease = { player = null; it.stopPlayback() },
-                    )
+                            },
+                            onRelease = { player = null; it.stopPlayback() },
+                        )
+                    }
                 }
             }
         }

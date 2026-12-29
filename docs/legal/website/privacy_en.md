@@ -49,6 +49,8 @@ Retention: the provider does not store this data. How long GitHub logs connectio
 
 The list of recommended apps also offers, for each entry, a web search and a YouTube search for that app's setup guide. Opening one hands the name of that app to Google or to YouTube and leaves Game Twin: the search opens in your device's browser rather than the built-in one, so the settings of that browser and the privacy notice of the service you reach apply to it. Nothing is sent unless you tap one of those buttons.
 
+When you open a tour or feature preview, Game Twin requests a video index from GitHub and downloads the selected video if it is missing or outdated. GitHub receives your IP address, technical request details and the requested file path. The app keeps the video in private device storage for offline playback until replaced or app data is removed.
+
 ### 3.3 Fetching artwork and metadata
 
 Purpose: showing cover art, descriptions, code wheels and similar reference material for the games in your library.  

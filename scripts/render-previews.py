@@ -370,7 +370,7 @@ def render(directory, feature, time):
 
 
 def encode(directory, feature):
-    path = Path(f"app/src/main/res/raw/preview_{feature}.mp4")
+    path = Path(f"tutorials/v1/preview_{feature}.mp4")
     command = [
         "ffmpeg",
         "-loglevel",

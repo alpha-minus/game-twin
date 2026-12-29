@@ -112,6 +112,9 @@
     <string name="feature_preview_play">Play</string>
     <string name="feature_preview_close">Close</string>
     <string name="feature_preview_error">Couldn’t load the preview.</string>
+    <string name="tutorial_unavailable">Video unavailable. Check your connection and try again.</string>
+    <string name="tutorial_retry">Retry</string>
+    <string name="tutorial_downloading">Downloading video… %1$d%%</string>
     <string name="feature_ra_setup">Set up RetroAchievements</string>
     <string name="feature_ra_key_first">Save your API key to connect a username.</string>
     <string name="feature_ra_connect">Connect</string>

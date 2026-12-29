@@ -1,0 +1,21 @@
+"""Generate the v1 video index after committing media to the public repository."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+
+root = Path(__file__).resolve().parents[1]
+manifest = root / "app/src/main/assets/tutorials-v1.json"
+entries = {}
+for path in sorted((root / "tutorials/v1").glob("*.mp4")):
+    relative = path.relative_to(root)
+    revision = subprocess.check_output(
+        ["git", "log", "-1", "--format=%H", "--", str(relative)], cwd=root, text=True
+    ).strip()
+    if not revision or subprocess.call(["git", "diff", "--quiet", revision, "--", str(relative)], cwd=root):
+        raise SystemExit(f"Commit {relative} first")
+    entries[path.stem] = dict(path=f"{revision}/{relative}", bytes=path.stat().st_size,
+                              sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+if len(entries) != 10:
+    raise SystemExit("Expected eight previews and two tours")
+manifest.write_text(json.dumps(entries, indent=2) + "\n")

@@ -250,11 +250,11 @@ Check `app/build/tutorials/review.jpg` and play the MP4s after a UI change.
 Tap positions in `scripts/render-previews.py` refer to the 1200 × 960 capture before
 the caption band is added. The script loads the illustrated covers from
 `scripts/tour/covers` and the gameplay scene from `scripts/tour/cease-and-descend.png`.
-Only the silent videos ship in the app.
+The silent videos live in `tutorials/v1/` outside the APK.
 
 ### First-start tour
 
-The two offline MP4s in `app/src/main/res/raw/tour_*.mp4` combine the previews,
+The two MP4s in `tutorials/v1/tour_*.mp4` combine the previews,
 additional Compose captures and Game Twin release media. To rebuild with the
 checked-in previews, run the following from the repository root with Python 3.10+,
 curl, Noto Sans Mono Regular and the tools above.
@@ -266,7 +266,7 @@ python3 scripts/tour/render.py app/build/tour-media
 ```
 
 The last command downloads missing release media from the GitHub attachments
-in `scripts/tour/sources.txt`. The app needs no network access to play the tour.
+in `scripts/tour/sources.txt`. The app downloads each video on first use.
 Each section of `scripts/tour/steps.tsv` is one video. A row lists seconds and
 source (preview name, capture PNG or numbered attachment) and offset in seconds.
 Preview clips reuse their timed captions by default. To specify a caption,
@@ -274,3 +274,15 @@ append the instruction and optional tap
 coordinates as tab-separated fields. Coordinates are x,y on the final 960 × 864
 frame. Check tap positions after UI changes and keep durations in sync with
 the tour labels in `strings.xml`.
+
+
+### Updating tutorial videos without an APK release
+
+Commit the replacement MP4s in `tutorials/v1/` using the existing names. Run
+`python3 scripts/tutorial-manifest.py` from the repository root in a full checkout.
+Commit the generated `app/src/main/assets/tutorials-v1.json` separately. Publish both
+commits to the public Game Twin repository, preserving the media commit SHA
+(no squash or rebase after generating the index). Verify the pinned URLs before
+merging the index into `main`. Clients check that index on playback and fall back
+to their verified local copy or the index packaged in the app. Keep v1 compatible
+with older clients. Use a new index version for incompatible changes.

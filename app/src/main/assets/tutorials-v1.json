@@ -1,0 +1,52 @@
+{
+  "preview_achievements": {
+    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/preview_achievements.mp4",
+    "bytes": 180355,
+    "sha256": "5fd48ed85186f08122abfa459b1ca258280efd2194c9799916f06890c12ff4c5"
+  },
+  "preview_ai": {
+    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/preview_ai.mp4",
+    "bytes": 265711,
+    "sha256": "778cf593ae1cc91ef3e85d0d3e909d88b8e41fc782fe6c251a20d70548c7a183"
+  },
+  "preview_browser": {
+    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/preview_browser.mp4",
+    "bytes": 278855,
+    "sha256": "76b3e1b4e916ee7cb8cc08a42a8570d6253d280453c2eb72af86339358a21f31"
+  },
+  "preview_checklists": {
+    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/preview_checklists.mp4",
+    "bytes": 275105,
+    "sha256": "dcb25de70a67b59cbf1eb26764a2be5512c9167183ce91793fd981eff2079dd8"
+  },
+  "preview_guides": {
+    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/preview_guides.mp4",
+    "bytes": 468801,
+    "sha256": "dcb01e100c6947e12376fe0865c13bcabda4ab00ad98b958af7b7a619318dd1b"
+  },
+  "preview_images": {
+    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/preview_images.mp4",
+    "bytes": 2456179,
+    "sha256": "9881d6f73e88454679b37bcc7df495a854cb3915c3e95666f7a8ae316304fd48"
+  },
+  "preview_journey": {
+    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/preview_journey.mp4",
+    "bytes": 1377522,
+    "sha256": "9723f0f8d822b4a7bb7de46ae30f6ec1c6e3bf223f7fd1d93892cad91fd8f5d5"
+  },
+  "preview_sleep": {
+    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/preview_sleep.mp4",
+    "bytes": 901887,
+    "sha256": "60506837840793954abd2f61f92042eceb2a8ff44c5f22936e7d5b4a17f38f26"
+  },
+  "tour_advanced": {
+    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/tour_advanced.mp4",
+    "bytes": 10036851,
+    "sha256": "f03cebdfab9ba3397ec834f8cf064e447b80245ff98a0a1ef5e15d9524f9d0db"
+  },
+  "tour_essentials": {
+    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/tour_essentials.mp4",
+    "bytes": 2541621,
+    "sha256": "4d5c300444d41b70221b6eddc5a3e3b8242b48979c410168d784fd7df1fa952d"
+  }
+}

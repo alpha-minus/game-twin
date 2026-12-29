@@ -10,7 +10,7 @@ import textwrap
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
-RAW = HERE.parents[1] / 'app/src/main/res/raw'
+RAW = HERE.parents[1] / 'tutorials/v1'
 CAPTURES = HERE.parents[1] / 'app/build/tutorials'
 CACHE = Path(sys.argv[1]).resolve()
 CACHE.mkdir(exist_ok=True, parents=True)
