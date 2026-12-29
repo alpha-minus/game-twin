@@ -72,7 +72,7 @@ object AppModule {
                 LastPlayedSource.ES_DE -> esdeUri
                 LastPlayedSource.COCOON -> cocoonUri
                 LastPlayedSource.ACHIEVEMENTS -> null
-                LastPlayedSource.NOT_CONFIGURED -> null
+                LastPlayedSource.NEOSTATION, LastPlayedSource.NOT_CONFIGURED -> null
             }
         }
         // Auto-refresh applies to file-based detection sources only: ES-DE

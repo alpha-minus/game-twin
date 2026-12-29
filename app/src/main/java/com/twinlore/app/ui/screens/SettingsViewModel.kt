@@ -744,7 +744,7 @@ class SettingsViewModel @Inject constructor(
     fun hasPlayHistoryStorageAccess(): Boolean =
         com.twinlore.app.data.esde.EsdeFsAccess.isGranted()
 
-    fun scanPlayHistory() {
+    fun scanPlayHistory(neoFolder: String? = null) {
         if (historyScanJob?.isActive == true) return
         _historyScan.value = null
         _historyScanFailed.value = false
@@ -754,7 +754,7 @@ class SettingsViewModel @Inject constructor(
                 if (!hasPlayHistoryStorageAccess()) {
                     settingsRepository.setAllFilesPromptDeclined(true)
                 }
-                val result = automaticPlayHistory.scan()
+                val result = automaticPlayHistory.scan(neoFolder)
                 _playHistoryStatus.value = result.sources
                 _historyScan.value = result
                 if (result.ready) reconcilePlayHistoryMedia()
