@@ -279,14 +279,14 @@ private fun PlayHistoryStatuses(sources: List<PlayHistorySourceStatus>, modifier
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = colors.surfaceVariant.copy(alpha = 0.32f),
+        color = colors.onSurface.copy(alpha = 0.06f),
         contentColor = colors.onSurface,
         shape = MaterialTheme.shapes.medium,
     ) {
         Column {
             sources.forEachIndexed { index, source ->
                 if (index > 0) {
-                    Divider(Modifier.padding(horizontal = 12.dp), color = colors.outlineVariant)
+                    Divider(Modifier.padding(horizontal = 12.dp), color = colors.onSurface.copy(alpha = 0.14f))
                 }
                 val status = when (source.state) {
                     PlayHistoryConnection.Connected -> DetectionStatus.Success
