@@ -77,12 +77,11 @@ data class FoldBlockedLink(val url: String)
  * it for the app too.
  */
 data class FoldDetectedGame(
-    val vaultId: String,
-    val title: String,
+    val vault: com.twinlore.app.domain.Vault,
     val launchMarker: String?,
-    /** Its cover art, as something Coil can load, so the offer shows the game and not just a name. */
-    val artworkUri: String? = null,
-)
+) {
+    val vaultId: String get() = vault.id
+}
 
 /**
  * Everything the panel draws, in one value.
@@ -129,11 +128,8 @@ data class FoldGuideUiState(
     val blockedLink: FoldBlockedLink? = null,
     /** A game started behind the panel, waiting to be accepted or waved off. */
     val detectedGame: FoldDetectedGame? = null,
-    /**
-     * The emblem the offer's Support button wears, or null when there is
-     * nothing to ask for: a supporter, or a license state not yet known.
-     */
-    val supportEmblem: AppIcon? = null,
+    /** Hidden until the license has been resolved as free. */
+    val showGetSe: Boolean = false,
     val swapAvailable: Boolean = false,
     val barCollapsed: Boolean = false,
     val handleSizeDp: Int = FoldHandleStyle.DEFAULT_SIZE_DP,

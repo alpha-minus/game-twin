@@ -51,6 +51,15 @@ import java.util.concurrent.TimeUnit
 @OptIn(ExperimentalCoroutinesApi::class)
 class FoldGuidePanelPresenterTest {
 
+    private fun detectedGame(id: String) = FoldDetectedGame(
+        vault = com.twinlore.app.domain.Vault(
+            id = id, name = "Chrono Trigger", romPath = null, romFilename = null,
+            systemeid = null, gameId = null, source = null, lastOpened = null,
+            createdAt = java.util.Date(0),
+        ),
+        launchMarker = "marker-1",
+    )
+
     private val dispatcher = StandardTestDispatcher()
 
     private class FakeLicense(
@@ -266,13 +275,13 @@ class FoldGuidePanelPresenterTest {
     @Test
     fun `a game started behind the panel is offered, not taken`() = runTest(dispatcher) {
         data.guide = tab()
-        data.detected = FoldDetectedGame("vault-2", "Chrono Trigger", "marker-1")
+        data.detected = detectedGame("vault-2")
         val presenter = presenter()
         stateManager.setState(AppState.VaultSession(VAULT, VaultTab.Guide))
         presenter.onPanelOpened()
         advanceUntilIdle()
 
-        assertEquals(FoldDetectedGame("vault-2", "Chrono Trigger", "marker-1"), presenter.state.value.detectedGame)
+        assertEquals(detectedGame("vault-2"), presenter.state.value.detectedGame)
         assertEquals("nothing switches until asked", VAULT, presenter.state.value.let { stateVaultId() })
         assertTrue("and nothing is settled until answered", data.handledMarkers.isEmpty())
     }
@@ -280,7 +289,7 @@ class FoldGuidePanelPresenterTest {
     @Test
     fun `switching follows the game and moves the app with it`() = runTest(dispatcher) {
         data.guide = tab()
-        data.detected = FoldDetectedGame("vault-2", "Chrono Trigger", "marker-1")
+        data.detected = detectedGame("vault-2")
         val presenter = presenter()
         stateManager.setState(AppState.VaultSession(VAULT, VaultTab.Guide))
         presenter.onPanelOpened()
@@ -302,7 +311,7 @@ class FoldGuidePanelPresenterTest {
     @Test
     fun `staying keeps the page and still settles the launch`() = runTest(dispatcher) {
         data.guide = tab()
-        data.detected = FoldDetectedGame("vault-2", "Chrono Trigger", "marker-1")
+        data.detected = detectedGame("vault-2")
         val presenter = presenter()
         stateManager.setState(AppState.VaultSession(VAULT, VaultTab.Guide))
         presenter.onPanelOpened()
@@ -326,7 +335,7 @@ class FoldGuidePanelPresenterTest {
             TestScope(dispatcher),
         )
         advanceUntilIdle()
-        assertEquals(com.twinlore.app.data.AppIcon.DEFAULT, free.state.value.supportEmblem)
+        assertTrue(free.state.value.showGetSe)
 
         val licensed = FoldGuidePanelPresenter(
             stateManager, data, foldSettings(), systemMetrics(), FoldHandover(),
@@ -334,7 +343,7 @@ class FoldGuidePanelPresenterTest {
             TestScope(dispatcher),
         )
         advanceUntilIdle()
-        assertNull(licensed.state.value.supportEmblem)
+        assertFalse(licensed.state.value.showGetSe)
 
         val unknown = FoldGuidePanelPresenter(
             stateManager, data, foldSettings(), systemMetrics(), FoldHandover(),
@@ -342,7 +351,7 @@ class FoldGuidePanelPresenterTest {
             TestScope(dispatcher),
         )
         advanceUntilIdle()
-        assertNull(unknown.state.value.supportEmblem)
+        assertFalse(unknown.state.value.showGetSe)
     }
 
     // The dialog is the app's to show, so the button leaves a note and the
@@ -350,7 +359,7 @@ class FoldGuidePanelPresenterTest {
     @Test
     fun `support leaves the note the app reads on arrival and keeps the offer`() = runTest(dispatcher) {
         data.guide = tab()
-        data.detected = FoldDetectedGame("vault-2", "Chrono Trigger", "marker-1")
+        data.detected = detectedGame("vault-2")
         val handover = FoldHandover()
         val presenter = FoldGuidePanelPresenter(
             stateManager, data, foldSettings(), systemMetrics(), handover, FakeLicense(), mock(),
@@ -371,7 +380,7 @@ class FoldGuidePanelPresenterTest {
     @Test
     fun `the game already showing is never offered`() = runTest(dispatcher) {
         data.guide = tab()
-        data.detected = FoldDetectedGame(VAULT, "Same Game", "marker-1")
+        data.detected = detectedGame(VAULT)
         val presenter = presenter()
         stateManager.setState(AppState.VaultSession(VAULT, VaultTab.Guide))
         presenter.onPanelOpened()

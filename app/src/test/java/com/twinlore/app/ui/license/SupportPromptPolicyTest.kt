@@ -8,7 +8,7 @@ class SupportPromptPolicyTest {
 
     private val day = 24L * 60 * 60 * 1000
     private val now = 1_000_000_000_000L
-    private val week = 7L * day
+    private val cooldown = 30L * day
 
     private fun milestone(
         nowMs: Long = now,
@@ -55,29 +55,28 @@ class SupportPromptPolicyTest {
 
     @Test
     fun `consumed milestone does not fire again`() {
-        assertNull(milestone(vaultCount = 3, promptsShown = 1, lastShownMs = now - 2 * week, consumed = setOf("vaults3")))
+        assertNull(milestone(vaultCount = 3, promptsShown = 1, lastShownMs = now - 2 * cooldown, consumed = setOf("vaults3")))
     }
 
     @Test
-    fun `second prompt within seven days stays quiet even with a pending credit`() {
-        assertNull(milestone(vaultCount = 3, exportCount = 3, promptsShown = 1, lastShownMs = now - day, consumed = setOf("vaults3")))
+    fun `second prompt within thirty days stays quiet even with a pending credit`() {
+        assertNull(milestone(vaultCount = 10, exportCount = 3, promptsShown = 1, lastShownMs = now - cooldown + 1, consumed = setOf("vaults3")))
     }
 
     @Test
     fun `pending credit fires at the next event after the window`() {
-        // The user crossed exports3 the same day vaults3 prompted; a week later
-        // (say at the 7th export) the pending exports3 credit fires.
+        assertNull(milestone(vaultCount = 3, exportCount = 9, promptsShown = 1, lastShownMs = now - cooldown))
         assertEquals(
-            SupportMilestone.EXPORTS_3,
-            milestone(vaultCount = 3, exportCount = 7, promptsShown = 1, lastShownMs = now - week, consumed = setOf("vaults3")),
+            SupportMilestone.EXPORTS_10,
+            milestone(vaultCount = 3, exportCount = 10, promptsShown = 1, lastShownMs = now - cooldown, consumed = setOf("vaults3")),
         )
     }
 
     @Test
-    fun `exactly at the seven day boundary fires`() {
+    fun `exactly at the thirty day boundary fires`() {
         assertEquals(
             SupportMilestone.VAULTS_10,
-            milestone(vaultCount = 10, promptsShown = 1, lastShownMs = now - week, consumed = setOf("vaults3")),
+            milestone(vaultCount = 10, promptsShown = 1, lastShownMs = now - cooldown, consumed = setOf("vaults3")),
         )
     }
 
@@ -85,14 +84,14 @@ class SupportPromptPolicyTest {
     fun `tenth vault is the second prompt`() {
         assertEquals(
             SupportMilestone.VAULTS_10,
-            milestone(vaultCount = 10, exportCount = 0, promptsShown = 1, lastShownMs = now - 2 * week, consumed = setOf("vaults3")),
+            milestone(vaultCount = 10, exportCount = 0, promptsShown = 1, lastShownMs = now - 2 * cooldown, consumed = setOf("vaults3")),
         )
     }
 
     @Test
     fun `after two prompts nothing ever fires again`() {
         assertNull(
-            milestone(vaultCount = 100, exportCount = 100, promptsShown = 2, lastShownMs = now - 10 * week, consumed = setOf("vaults3", "exports3")),
+            milestone(vaultCount = 100, exportCount = 100, promptsShown = 2, lastShownMs = now - 10 * cooldown, consumed = setOf("vaults3", "exports3")),
         )
     }
 }

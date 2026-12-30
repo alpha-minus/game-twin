@@ -887,12 +887,9 @@ class FoldGuidePanelPresenter @Inject constructor(
         // for. Unknown shows nothing: a button that appears and vanishes as
         // the license record loads is worse than one that arrives late.
         appScope.launch {
-            kotlinx.coroutines.flow.combine(
-                com.twinlore.app.data.effectiveAppIconFlow(settingsRepository, licenseManager),
-                licenseManager.licenseUiState,
-            ) { icon, license ->
-                if (license is com.twinlore.app.data.license.LicenseUiState.Free) icon else null
-            }.collect { emblem -> _state.update { it.copy(supportEmblem = emblem) } }
+            licenseManager.licenseUiState.collect { license ->
+                _state.update { it.copy(showGetSe = license is com.twinlore.app.data.license.LicenseUiState.Free) }
+            }
         }
         appScope.launch {
             settingsRepository.foldPanelIntroSeen.collect { seen ->

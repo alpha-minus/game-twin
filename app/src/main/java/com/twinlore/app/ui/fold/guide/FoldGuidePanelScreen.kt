@@ -427,18 +427,6 @@ fun FoldGuidePanelScreen(
         // Above the bar, below the content: a link that was refused is about
         // the thing being read, and the answer to it is the App button one row
         // further down.
-        // Above the blocked-link banner, in the same slot and for the same
-        // reason: it is about something that just happened, and the answer to
-        // it is a button rather than the page.
-        state.detectedGame?.let { game ->
-            FoldDetectedGameBanner(
-                game = game,
-                supportEmblem = state.supportEmblem,
-                onSwitch = actions.onSwitchDetectedGame,
-                onDismiss = actions.onDismissDetectedGame,
-                onSupport = actions.onSupportFromPanel,
-            )
-        }
         state.blockedLink?.let { link ->
             FoldBlockedLinkBanner(
                 link = link,
@@ -460,6 +448,20 @@ fun FoldGuidePanelScreen(
             onReturnToLibrary = actions.onReturnToLibrary,
             onBarWidth = { bottomBarWidth = it },
         )
+        }
+
+        // Keep the current reader mounted underneath so Stay preserves its position.
+        state.detectedGame?.let { game ->
+            androidx.compose.runtime.key(game.vaultId, game.launchMarker) {
+                FoldDetectedGameShowcase(
+                    game = game,
+                    icon = state.appIcon,
+                    showGetSe = state.showGetSe,
+                    onSwitch = actions.onSwitchDetectedGame,
+                    onDismiss = actions.onDismissDetectedGame,
+                    onSupport = actions.onSupportFromPanel,
+                )
+            }
         }
 
         // Over the surface and its bars: the bin's question, which must be
