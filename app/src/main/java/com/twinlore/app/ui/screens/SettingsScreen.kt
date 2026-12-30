@@ -433,8 +433,6 @@ private fun SettingsScreenContent(
                 onFontSelected = { settingsViewModel.setAppFont(it) },
                 focusId = "settings_font"
             )
-            val textSize by settingsViewModel.appTextSize.collectAsState(initial = 100)
-            AppTextSizeRow(textSize, settingsViewModel::setAppTextSize)
             val currentAppIcon by settingsViewModel.appIcon.collectAsState()
             val appIconTier by settingsViewModel.licenseTier.collectAsState()
             val tapHighScore by settingsViewModel.tapGameHighScore.collectAsState()

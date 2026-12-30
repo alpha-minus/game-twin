@@ -3,9 +3,14 @@ package com.twinlore.app.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.twinlore.app.ui.ThemedContent
+import com.twinlore.app.data.AppFont
+import com.twinlore.app.data.ThemePalette
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import com.twinlore.app.data.AppIcon
+import com.twinlore.app.ui.navigation.navigationGlyph
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
@@ -25,16 +30,43 @@ class NotesContentTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun tapsReachEditorAndSettingsAboveInactiveBrowser() {
+    fun pixelAppIconSwitchesAllVaultAndOverlayButtonsIndependentlyOfFont() {
+        val pixel = mutableStateOf(false)
+        val icons = Icons.Default.run {
+            listOf(ArrowBack, MenuBook, Map, Image, EmojiEvents, Checklist, Edit, Language,
+                AutoAwesome, Bedtime, MoreHoriz, Settings, SwapVert, PictureInPictureAlt, PushPin)
+        }
+        var names = emptyList<String>()
+        compose.setContent {
+            ThemedContent(
+                ThemePalette.OBSIDIAN,
+                if (pixel.value) AppFont.DEFAULT else AppFont.PIXEL,
+                appIcon = if (pixel.value) AppIcon.PIXEL else AppIcon.DEFAULT,
+            ) {
+                names = icons.map { navigationGlyph(it).name }
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(icons.map { it.name }, names)
+            pixel.value = true
+        }
+        compose.runOnIdle {
+            assertTrue(names.all { it.startsWith("Pixel") })
+            assertTrue("PixelNotes" in names)
+            assertEquals(icons.size, names.distinct().size)
+        }
+    }
+
+    @Test
+    fun tapsReachEditorAboveInactiveBrowser() {
         val note = mutableStateOf(VaultNote("game"))
         var wantsKeyboard = false
         var browserClicks = 0
+        var savedZoom = 1f
         compose.setContent {
-            MaterialTheme {
+            ThemedContent(ThemePalette.OBSIDIAN, AppFont.DEFAULT) {
                 Box {
-                    NotesContent(note.value, false, { note.value = it }, Modifier, { wantsKeyboard = it }, null) {
-                        Text("Text options")
-                    }
+                    NotesContent(note.value, false, { note.value = it }, Modifier, { wantsKeyboard = it }, null, 1f) { savedZoom = it }
                     // Browser stays composed after Notes in the vault session.
                     FocusableTabContainer(isActive = false) {
                         Box(Modifier.fillMaxSize().clickable { browserClicks++ })
@@ -43,12 +75,35 @@ class NotesContentTest {
             }
         }
         val editor = compose.onNodeWithContentDescription("Vault notes")
+        editor.performTouchInput {
+            down(0, centerLeft + Offset(width * 0.35f, 0f))
+            down(1, centerLeft + Offset(width * 0.65f, 0f))
+            updatePointerTo(0, centerLeft + Offset(width * 0.2f, 0f))
+            updatePointerTo(1, centerLeft + Offset(width * 0.8f, 0f))
+            move()
+            up(1)
+            up(0)
+        }
+        compose.runOnIdle {
+            assertEquals(2f, savedZoom, 0.01f)
+            assertFalse(wantsKeyboard)
+        }
+        editor.performTouchInput {
+            down(0, centerLeft + Offset(width * 0.2f, 0f))
+            down(1, centerLeft + Offset(width * 0.8f, 0f))
+            updatePointerTo(0, centerLeft + Offset(width * 0.35f, 0f))
+            updatePointerTo(1, centerLeft + Offset(width * 0.65f, 0f))
+            move()
+            up(1)
+            up(0)
+        }
+        compose.runOnIdle { assertEquals(1f, savedZoom, 0.01f) }
         editor.performTouchInput { click(Offset(3f, 3f)) }
         editor.assertIsFocused()
         compose.runOnIdle { assertTrue(wantsKeyboard) }
         editor.performTextInput("Gate 7319")
-        compose.onNodeWithText("Text settings").performTouchInput { click() }
-        compose.onNodeWithText("Text options").assertIsDisplayed()
+        compose.onNodeWithText("Text settings").assertDoesNotExist()
+        compose.onNodeWithText("Done").performTouchInput { click() }
         compose.runOnIdle {
             assertFalse(wantsKeyboard)
             assertEquals("Gate 7319", note.value.body)
@@ -56,6 +111,5 @@ class NotesContentTest {
         }
         editor.performTouchInput { click(center) }
         editor.assertIsFocused()
-        compose.onNodeWithText("Text options").assertDoesNotExist()
     }
 }

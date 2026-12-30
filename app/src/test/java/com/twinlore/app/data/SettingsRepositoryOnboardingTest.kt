@@ -29,7 +29,7 @@ class SettingsRepositoryOnboardingTest {
             it.remove(booleanPreferencesKey("tour_pending"))
             it.remove(stringPreferencesKey("device_id"))
             it.remove(booleanPreferencesKey("notes_configured"))
-            it.remove(androidx.datastore.preferences.core.intPreferencesKey("app_text_size_percent"))
+            it.remove(androidx.datastore.preferences.core.floatPreferencesKey("notes_text_zoom"))
             it.remove(stringSetPreferencesKey("visible_features"))
             it.remove(booleanPreferencesKey("internal_library"))
             it.remove(stringPreferencesKey("home_folder_uri"))
@@ -157,13 +157,13 @@ class SettingsRepositoryOnboardingTest {
     }
 
     @Test
-    fun `app text size persists independently of the current vault`() = runTest {
+    fun `notes text size persists independently of the current vault`() = runTest {
         val settings = SettingsRepository(context)
-        assertEquals(100, settings.appTextSize.first())
-        settings.setAppTextSize(120)
-        assertEquals(120, SettingsRepository(context).appTextSize.first())
-        settings.setAppTextSize(200)
-        assertEquals(130, settings.appTextSize.first())
+        assertEquals(1f, settings.notesTextZoom.first(), 0f)
+        settings.setNotesTextZoom(1.2f)
+        assertEquals(1.2f, SettingsRepository(context).notesTextZoom.first(), 0f)
+        settings.setNotesTextZoom(4f)
+        assertEquals(3f, settings.notesTextZoom.first(), 0f)
     }
 
     @Test

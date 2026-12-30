@@ -404,9 +404,8 @@ internal fun WebViewContent(
     currentBookmarkUrlRef.value = currentBookmarkUrl
 
     // Ref so onPageFinished (factory closure) always reads the latest zoom level
-    val displayZoom = zoomLevel * com.twinlore.app.ui.LocalAppTextScale.current
-    val zoomLevelRef = remember { mutableStateOf(displayZoom) }
-    zoomLevelRef.value = displayZoom
+    val zoomLevelRef = remember { mutableStateOf(zoomLevel) }
+    zoomLevelRef.value = zoomLevel
 
     // Read State objects directly — no SideEffect needed. The caller passes
     // MutableState refs so shouldInterceptRequest sees updates immediately
@@ -2257,7 +2256,7 @@ internal fun WebViewContent(
     // beforehand, apply the new textZoom, and restore after layout settles via rAF.
     // The slider's minimum is computed once per page in LaunchedEffect(isLoading) via
     // probeMinUsefulZoom — the knee is page-dependent, not zoom-dependent.
-    LaunchedEffect(displayZoom, webViewInstance) {
+    LaunchedEffect(zoomLevel, webViewInstance) {
         webViewInstance?.let { view ->
             // Capture current scroll ratio in JS, then apply textZoom on the UI thread
             view.evaluateJavascript("""
@@ -2269,7 +2268,7 @@ internal fun WebViewContent(
                     window._zoomScrollRatio = maxScroll > 0 ? (scrollTop / maxScroll) : -1;
                 })();
             """.trimIndent(), null)
-            view.settings.textZoom = (displayZoom * 100).toInt()
+            view.settings.textZoom = (zoomLevel * 100).toInt()
             // Restore scroll position after layout updates
             view.evaluateJavascript("""
                 (function() {

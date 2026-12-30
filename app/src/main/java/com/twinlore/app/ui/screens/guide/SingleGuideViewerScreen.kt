@@ -318,16 +318,15 @@ fun SingleGuideViewerScreen(
     LaunchedEffect(textZoomOverride) {
         if (textZoomOverride != null) textZoomFraction = textZoomOverride
     }
-    val displayZoom = textZoomFraction * com.twinlore.app.ui.LocalAppTextScale.current
-    val currentTextZoomFraction by rememberUpdatedState(displayZoom)
-    LaunchedEffect(webViewRef.value, displayZoom) {
+    val currentTextZoomFraction by rememberUpdatedState(textZoomFraction)
+    LaunchedEffect(webViewRef.value, textZoomFraction) {
         val wv = webViewRef.value ?: return@LaunchedEffect
         // textZoom still drives saved web guides, which never opt out of the
         // autosizer. Converted text guides ignore it entirely (see
         // buildTextZoomJs) and take their size from the injected font-size.
-        wv.settings.textZoom = (displayZoom * 100).toInt().coerceIn(50, 200)
+        wv.settings.textZoom = (textZoomFraction * 100).toInt().coerceIn(50, 200)
         wv.evaluateJavascript(
-            com.twinlore.app.ui.screens.offline.buildTextZoomJs(displayZoom), null
+            com.twinlore.app.ui.screens.offline.buildTextZoomJs(textZoomFraction), null
         )
     }
 

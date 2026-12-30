@@ -71,7 +71,7 @@ class SettingsRepository @Inject constructor(
         
         // Settings keys
         private val THEME_KEY = stringPreferencesKey("theme")
-        private val TEXT_SIZE_KEY = intPreferencesKey("app_text_size_percent")
+        private val NOTES_TEXT_ZOOM_KEY = floatPreferencesKey("notes_text_zoom")
         private val FONT_KEY = stringPreferencesKey("font")
         private val SELECTED_APP_ICON_KEY = stringPreferencesKey("selected_app_icon")
         private val ART_DISPLAY_MODE_KEY = stringPreferencesKey("art_display_mode")
@@ -323,12 +323,12 @@ class SettingsRepository @Inject constructor(
     }
 
     /**
-     * Get font setting
+     * Shared by Notes in the vault and overlay, independent of guide bookmarks.
      */
-    val appTextSize = dataStore.data.map { it[TEXT_SIZE_KEY] ?: 100 }.distinctUntilChanged()
+    val notesTextZoom = dataStore.data.map { it[NOTES_TEXT_ZOOM_KEY] ?: 1f }.distinctUntilChanged()
 
-    suspend fun setAppTextSize(percent: Int) {
-        dataStore.edit { it[TEXT_SIZE_KEY] = percent.coerceIn(80, 130) }
+    suspend fun setNotesTextZoom(zoom: Float) {
+        dataStore.edit { it[NOTES_TEXT_ZOOM_KEY] = zoom.coerceIn(0.5f, 3f) }
     }
 
     val appFont: Flow<AppFont> = dataStore.data.map { preferences ->

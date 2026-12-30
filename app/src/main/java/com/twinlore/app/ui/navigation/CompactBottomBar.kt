@@ -279,7 +279,7 @@ private fun CompactIconButton(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = navigationGlyph(icon),
                 contentDescription = contentDescription,
                 modifier = Modifier.size(18.dp),
                 tint = iconTint

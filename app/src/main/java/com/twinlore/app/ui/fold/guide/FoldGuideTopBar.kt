@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.fold.guide
 
+import com.twinlore.app.ui.navigation.navigationGlyph
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -146,7 +147,7 @@ fun ReturnTopBarButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Default.PictureInPictureAlt,
+            imageVector = navigationGlyph(Icons.Default.PictureInPictureAlt),
             contentDescription = FOLD_GUIDE_RETURN_LABEL,
             tint = tint,
             modifier = Modifier.size(iconSize),

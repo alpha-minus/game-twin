@@ -312,7 +312,6 @@ class MainActivity : ComponentActivity() {
             // by whatever composable actually needs it (bottom bar, settings
             // screen, etc.) — but that happens after first frame.
             val paletteSelection by settingsRepository.themePalette.collectAsState(initial = null)
-            val textSizePercent by settingsRepository.appTextSize.collectAsState(initial = 100)
             val appFont by settingsRepository.appFont.collectAsState(initial = AppFont.DEFAULT)
             // Seed with the synchronously-cached selection so the very first
             // splash frame is already the user's themed icon. Reading the async
@@ -330,7 +329,7 @@ class MainActivity : ComponentActivity() {
                 com.twinlore.app.ui.LocalRandomAnimationPool provides
                     com.twinlore.app.data.ambience.randomPool(randomExcluded),
             ) {
-                ThemedContent(paletteSelection = paletteSelection, appFont = appFont, textSizePercent = textSizePercent) {
+                ThemedContent(paletteSelection = paletteSelection, appFont = appFont, appIcon = appIcon) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = androidx.compose.material3.MaterialTheme.colorScheme.background

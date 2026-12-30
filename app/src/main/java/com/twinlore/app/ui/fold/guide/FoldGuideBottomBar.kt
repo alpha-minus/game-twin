@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.fold.guide
 
+import com.twinlore.app.ui.navigation.navigationGlyph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -286,7 +287,7 @@ private fun BarEntry(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = navigationGlyph(icon),
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.size(FOLD_BAR_ENTRY_ICON),
