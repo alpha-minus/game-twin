@@ -8,6 +8,7 @@ import sys
 import textwrap
 
 from PIL import Image, ImageDraw, ImageFont
+from scenes import scene
 
 HERE = Path(__file__).resolve().parent
 RAW = HERE.parents[1] / 'tutorials/v1'
@@ -55,17 +56,17 @@ def tap(draw, point, t):
 def viewport(media, offset, count):
     # The original clips have a 96px caption strip. Retain the app viewport
     # and reuse their timed instructions below it, like the new captures.
+    if media in ("thor", "launcher", "sync"):
+        for i in range(count):
+            yield scene(media, offset + i / FPS)
+        return
     video = not media.isdigit() and not media.endswith('.png')
     source = (RAW / f'preview_{media}.mp4' if video else
               CACHE / media if media.isdigit() else CAPTURES / media)
-    still = not video and media not in ('52', '55')
+    still = not video
     args = ['ffmpeg', '-v', 'error', '-threads', '1']
-    if media == '24':
-        args += ['-f', 'image2', '-c:v', 'mjpeg']
     args += ['-i', str(source), '-ss', str(offset)]
     filters = ['crop=960:768:0:96'] if video else []
-    if media in ('52', '55'):
-        filters += ['scale=480:-2', 'hqdn3d=5:4:7:5']
     filters += ['scale=960:720:force_original_aspect_ratio=decrease:flags=lanczos',
                 'pad=960:720:(ow-iw)/2:(oh-ih)/2']
     if not still:
