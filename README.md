@@ -57,6 +57,8 @@ On dual-screen devices, release builds capture the screen opposite the Game Twin
 
 Watch [Essentials (4:18)](tutorials/v1/tour_essentials.mp4) to add a game, save a guide, mark a map, browse VGMaps and choose tools. The last two chapters show Overlay Mode on dual-screen and single-screen handhelds.
 
+[Full Features (2:25)](tutorials/v1/tour_full_features.mp4) covers screenshots, AI Assistant, Browser, checklists, achievements, Journey and Sleep. It plays after Essentials or on its own.
+
 | Feature | Preview | Feature | Preview |
 | --- | --- | --- | --- |
 | Guides | [0:10](tutorials/v1/preview_guides.mp4) | Images | [0:14](tutorials/v1/preview_images.mp4) |

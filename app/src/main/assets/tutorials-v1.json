@@ -57,5 +57,11 @@
     "bytes": 6983968,
     "sha256": "1af3c2f96097a8e045bf37b950ddd52d65ef9eb0054199905169b5559c560e19",
     "chapters": "22985868478659dcc1f32511da4577863636273fb48b50abadd1285c4cea4951"
+  },
+  "tour_full_features": {
+    "path": "8c1714e58f735c9dfe55cd5d97e621c20eb61b9b/tutorials/v1/tour_full_features.mp4",
+    "bytes": 6075020,
+    "sha256": "2b55cdd9e46e43ca00812ccfb0b22d1cbb1991537e11b13e37f88b39d815da79",
+    "chapters": "5c91e4ad3da7f299f3ce7efbcaee403cd14a780783a11380193f17306e9f820f"
   }
 }

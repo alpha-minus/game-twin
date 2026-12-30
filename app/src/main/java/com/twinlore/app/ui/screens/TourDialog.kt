@@ -26,38 +26,38 @@ import com.twinlore.app.ui.LocalThemePalette
 import com.twinlore.app.ui.navigation.NavigableButton
 import kotlinx.coroutines.delay
 
-private const val ESSENTIALS = "tour_essentials"
+private enum class Tour(val video: String, val title: Int) {
+    ESSENTIALS("tour_essentials", R.string.tour_essentials),
+    FULL_FEATURES("tour_full_features", R.string.tour_full_features),
+}
 
 @Composable
 internal fun TourDialog(onDismiss: () -> Unit) {
-    var watching by rememberSaveable { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableStateOf<Tour?>(null) }
+    val tour = selected
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            modifier = Modifier.widthIn(max = if (!watching) 440.dp else 1100.dp).fillMaxWidth(0.96f),
+            modifier = Modifier.widthIn(max = if (tour == null) 440.dp else 1100.dp).fillMaxWidth(0.96f),
             shape = MaterialTheme.shapes.large,
             color = LocalThemePalette.current.background,
         ) {
-            if (!watching) {
+            if (tour == null) {
                 Column(
                     Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(stringResource(R.string.tour_welcome), style = MaterialTheme.typography.headlineSmall)
                     Text(stringResource(R.string.tour_intro))
-                    NavigableButton(
-                        text = stringResource(R.string.tour_essentials),
-                        onClick = { watching = true },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        icon = Icons.Filled.PlayArrow,
-                    )
-                    Text(
-                        stringResource(R.string.tour_advanced_soon),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
+                    Tour.entries.forEach { choice ->
+                        NavigableButton(
+                            text = stringResource(choice.title),
+                            onClick = { selected = choice },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            icon = Icons.Filled.PlayArrow,
+                        )
+                    }
                     OutlinedButton(
                         onClick = onDismiss,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -67,7 +67,12 @@ internal fun TourDialog(onDismiss: () -> Unit) {
                     }
                 }
             } else {
-                TourPlayer(onDismiss)
+                // Each clip owns its VideoView, playback position and download state.
+                key(tour) {
+                    TourPlayer(tour, onDismiss) {
+                        if (tour == Tour.ESSENTIALS) selected = Tour.FULL_FEATURES else onDismiss()
+                    }
+                }
             }
         }
     }
@@ -76,10 +81,10 @@ internal fun TourDialog(onDismiss: () -> Unit) {
 private fun timestamp(ms: Int) = "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
 
 @Composable
-private fun TourPlayer(onDismiss: () -> Unit) {
+private fun TourPlayer(tour: Tour, onDismiss: () -> Unit, onComplete: () -> Unit) {
     val assets = LocalContext.current.assets
-    val chapters = remember(assets) {
-        assets.open("$ESSENTIALS.tsv").bufferedReader().useLines { lines ->
+    val chapters = remember(assets, tour) {
+        assets.open("${tour.video}.tsv").bufferedReader().useLines { lines ->
             lines.map { line ->
                 val (seconds, title) = line.split('\t')
                 seconds.toInt() * 1000 to title
@@ -120,7 +125,7 @@ private fun TourPlayer(onDismiss: () -> Unit) {
                 if (failed) {
                     Text(stringResource(R.string.feature_preview_error))
                 } else {
-                    TutorialVideo(ESSENTIALS) { file ->
+                    TutorialVideo(tour.video) { file ->
                         AndroidView(
                             modifier = Modifier.aspectRatio(10f / 9f),
                             factory = { context ->
@@ -132,7 +137,7 @@ private fun TourPlayer(onDismiss: () -> Unit) {
                                         player = this
                                     }
                                     setOnCompletionListener {
-                                        onDismiss()
+                                        onComplete()
                                     }
                                     setOnErrorListener { _, _, _ -> failed = true; true }
                                     setVideoPath(file.absolutePath)
@@ -150,7 +155,7 @@ private fun TourPlayer(onDismiss: () -> Unit) {
             }
         }
         val controls: @Composable () -> Unit = {
-            Text(stringResource(R.string.tour_essentials), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(tour.title), style = MaterialTheme.typography.titleMedium)
             if (!failed) {
                 val current = chapters.indexOfLast { it.first <= position }.coerceAtLeast(0)
                 Box {

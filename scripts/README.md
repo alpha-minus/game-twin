@@ -265,7 +265,13 @@ python3 scripts/render-previews.py app/build/tutorials
 python3 scripts/tour/render.py app/build/tour-media
 ```
 
-The renderer reads `scripts/tour/steps.tsv`. Each row starts with a duration
+To rebuild Full Features from the encoded previews, run
+`python3 scripts/tour/render.py app/build/tour-media full_features`.
+In `scripts/tour/full_features.tsv`, each preview offset starts a segment
+that ends at the next offset for that clip or its end. The screenshot
+segment stops before the map demonstration.
+
+For Essentials, the renderer reads `scripts/tour/steps.tsv`. Each row starts with a duration
 in seconds, a scene name and a reserved offset of zero. Use a title row to
 start a chapter. The renderer writes the chapter times and titles to
 `app/src/main/assets/tour_essentials.tsv`.

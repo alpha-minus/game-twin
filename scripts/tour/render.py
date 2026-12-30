@@ -1,4 +1,4 @@
-"""Build Essentials from Compose controls, artwork and scripted transitions."""
+"""Build both tours from Compose controls, artwork and scripted transitions."""
 from functools import lru_cache
 from pathlib import Path
 import math
@@ -63,6 +63,20 @@ def preview(name, at):
     return Image.frombytes('RGB', (960, 720), data)
 
 
+def preview_segment(media, start, stop, count):
+    """Strip the preview caption and fit its action to the new reading time."""
+    rate = count / (stop - start)
+    filters = (f'crop=960:768:0:96,scale=900:720,pad=960:720:30:0,'
+               f'trim=duration={stop-start},setpts=PTS-STARTPTS,fps={rate},tpad=stop_mode=clone:stop={count}')
+    command = ['ffmpeg', '-v', 'error', '-ss', str(start), '-i',
+               str(RAW / f'preview_{media}.mp4'), '-vf', filters,
+               '-frames:v', str(count), '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as decoder:
+        for _ in range(count):
+            yield Image.frombytes('RGB', (WIDTH, VIEW), decoder.stdout.read(WIDTH * VIEW * 3))
+    assert decoder.returncode == 0
+
+
 def viewport(media, offset, count):
     for i in range(count):
         if i == 0 or media in ('scroll', 'saving', 'unfold', 'fold', 'dualOpen', 'dualClose'):
@@ -76,6 +90,7 @@ def render(name, steps):
     total = sum(round(float(row[0]) * FPS) for row in rows)
     assert 120 * FPS < total <= 600 * FPS
     chapters = []
+    lengths = runpy.run_path(str(HERE.parent / 'render-previews.py'))['lengths']
     output = CACHE / f'tour_{name}.mp4'
     command = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
                '-s', '960x864', '-r', str(FPS), '-i', '-', '-c:v', 'libx264',
@@ -85,7 +100,7 @@ def render(name, steps):
     draw = ImageDraw.Draw(frame)
     elapsed = 0
     with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
-        for seconds, media, offset, *fields in rows:
+        for index, (seconds, media, offset, *fields) in enumerate(rows):
             count = round(float(seconds) * FPS)
             points = [tuple(map(int, p.split(','))) for p in fields[1:]]
             if media in ('title', 'end'):
@@ -93,10 +108,16 @@ def render(name, steps):
                     chapters.append((elapsed // FPS, fields[0]))
                 card = Image.new('RGB', (WIDTH, VIEW), '#101014')
                 pen = ImageDraw.Draw(card)
-                pen.text((74, 284), 'GAME TWIN' if media == 'end' else f'{name.upper()}   /   {len(chapters):02}', '#ff5273', font(26))
+                pen.text((74, 284), 'GAME TWIN' if media == 'end' else f'{name.replace("_", " ").upper()}   /   {len(chapters):02}', '#ff5273', font(26))
                 pen.text((70, 342), fields[0], 'white', font(48))
                 pen.rectangle((74, 434, 166, 440), fill=CRIMSON)
                 shots = [card] * count
+            elif name == 'full_features':
+                following = rows[index+1] if index+1 < len(rows) else None
+                stop = float(following[2]) if following and following[1] == media else lengths[media]
+                if media == 'images':
+                    stop = min(stop, 7)  # End after the screenshot, before the map tutorial.
+                shots = preview_segment(media, float(offset), stop, count)
             else:
                 shots = viewport(media, float(offset), count)
             for i, shot in enumerate(shots):
@@ -121,8 +142,11 @@ def render(name, steps):
     print(name, total / FPS, flush=True)
 
 
-runpy.run_path(str(HERE.parent / 'render-previews.py'))['fixtures'](CACHE)
-steps = (HERE / 'steps.tsv').read_text().strip()
+name = sys.argv[2] if len(sys.argv) > 2 else 'essentials'
+if name == 'essentials':
+    runpy.run_path(str(HERE.parent / 'render-previews.py'))['fixtures'](CACHE)
+script = {'essentials': 'steps.tsv', 'full_features': 'full_features.tsv'}[name]
+steps = (HERE / script).read_text().strip()
 for row in steps.splitlines():
     subtitle(row.split('\t')[3])
-render('essentials', steps)
+render(name, steps)
