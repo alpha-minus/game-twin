@@ -30,6 +30,10 @@ import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal val localHistorySources = listOf(LastPlayedSource.ES_DE, LastPlayedSource.COCOON, LastPlayedSource.RETROARCH, LastPlayedSource.NEOSTATION)
+
+data class PlayHistoryFolder(val source: LastPlayedSource, val uri: String)
+
 data class PlayHistoryScan(
     val sources: List<PlayHistorySourceStatus>,
     val lastPlayed: String? = null,
@@ -157,35 +161,39 @@ class AutomaticPlayHistory @Inject constructor(
 
     suspend fun stop() = mutex.withLock { settings.useManualPlayHistory() }
 
-    suspend fun scan(neoFolder: String? = null): PlayHistoryScan = mutex.withLock {
+    suspend fun scan(folder: PlayHistoryFolder? = null): PlayHistoryScan = mutex.withLock {
         withContext(Dispatchers.IO) {
             val previous = saved()
             val explicit = mapOf(
-                LastPlayedSource.NEOSTATION to neoFolder,
                 LastPlayedSource.ES_DE to settings.esdeFolderUri.first(),
                 LastPlayedSource.COCOON to settings.cocoonFolderUri.first(),
                 LastPlayedSource.RETROARCH to settings.retroArchHistoryFolder.first(),
             )
             val grants = isolated { context.contentResolver.persistedUriPermissions }?.filter { it.isReadPermission }
                 .orEmpty().take(16).map { it.uri.toString() }
-            val known = localSources.associateWith { source ->
+            val known = localHistorySources.associateWith { source ->
+                if (folder != null && source == folder.source) {
+                    // Validate only the chosen tree. A fallback could mask a wrong folder.
+                    return@associateWith listOfNotNull(findInSavedTree(source, folder.uri, "picker"))
+                }
                 val savedLocations = previous.locations.filter { it.kind() == source }
                 val manual = explicit[source]?.let { findInSavedTree(source, it, "manual") }
                 val existingGrants = grants.filter { it != explicit[source] }.mapNotNull { uri ->
                     findInSavedTree(source, uri, "grant")?.takeIf { openLocation(it) != null }
                 }
-                (listOfNotNull(manual) + savedLocations + existingGrants).distinctBy { it.key() }
+                val selected = savedLocations.filter { it.origin == "picker" }
+                (selected + listOfNotNull(manual) + savedLocations + existingGrants).distinctBy { it.key() }
             }
             val fullAccess = EsdeFsAccess.isGranted()
             val knownReadings = known.mapValues { (_, files) -> files.map { it to read(it) } }
-            val unresolved = localSources.filter { source ->
-                knownReadings.getValue(source).none { it.second.usable }
+            val unresolved = localHistorySources.filter { source ->
+                source != folder?.source && knownReadings.getValue(source).none { it.second.usable }
             }.toSet()
             val discovered = if (fullAccess && unresolved.isNotEmpty()) discover(unresolved) else emptyList()
             val locations = mutableListOf<Location>()
             val origins = mutableListOf<Location>()
             val readings = mutableListOf<Reading>()
-            for (source in localSources) {
+            for (source in localHistorySources) {
                 val knownForSource = knownReadings.getValue(source)
                 val found = discovered.filter { it.kind() == source }
                     .map { it to read(it) }.filter { it.second.usable }
@@ -195,9 +203,14 @@ class AutomaticPlayHistory @Inject constructor(
                     origins += connection.first
                     readings += connection.second
                 } else {
-                    locations += knownForSource.map { it.first }
+                    locations += if (source == folder?.source) previous.locations.filter { it.kind() == source }
+                        else knownForSource.map { it.first }
                     val status = when {
-                        found.size > 1 -> PlayHistorySourceStatus(source, PlayHistoryConnection.Attention, "More than one location found. Choose a folder in manual setup.")
+                        source == folder?.source -> PlayHistorySourceStatus(
+                            source, PlayHistoryConnection.Attention,
+                            "Couldn’t read history in that folder. " + missingHint(source),
+                        )
+                        found.size > 1 -> PlayHistorySourceStatus(source, PlayHistoryConnection.Attention, "More than one location found. Choose the folder to use.")
                         explicit[source] != null || knownForSource.isNotEmpty() -> knownForSource.firstOrNull()?.second?.status
                             ?: PlayHistorySourceStatus(source, PlayHistoryConnection.Attention, missingHint(source))
                         else -> PlayHistorySourceStatus(source, PlayHistoryConnection.Unavailable, missingHint(source))
@@ -249,7 +262,7 @@ class AutomaticPlayHistory @Inject constructor(
     suspend fun status(): List<PlayHistorySourceStatus> = withContext(Dispatchers.IO) {
         val locations = saved().locations
         val readings = locations.map { it to read(it) }
-        val statuses = localSources.map { source ->
+        val statuses = localHistorySources.map { source ->
             val sameSource = readings.filter { it.first.kind() == source }
             sameSource.firstOrNull { it.second.usable }?.second?.status ?: sameSource.firstOrNull()?.second?.status
                 ?: PlayHistorySourceStatus(source, PlayHistoryConnection.Unavailable, missingHint(source))
@@ -476,7 +489,7 @@ class AutomaticPlayHistory @Inject constructor(
         }
         val options = paths.map { Location(source.name, uri, it, origin) }
         options.firstOrNull { openLocation(it) != null }?.let { return@isolated it }
-        if (source == LastPlayedSource.COCOON && origin == "manual" && tree.canRead()) {
+        if (source == LastPlayedSource.COCOON && origin in listOf("manual", "picker") && tree.canRead()) {
             val queue = ArrayDeque<Triple<DocumentFile, String, Int>>()
             queue.add(Triple(tree, "", 0))
             var visited = 0
@@ -579,7 +592,6 @@ class AutomaticPlayHistory @Inject constructor(
 
     private companion object {
         const val MAX_BYTES = 4 * 1024 * 1024
-        val localSources = listOf(LastPlayedSource.ES_DE, LastPlayedSource.COCOON, LastPlayedSource.RETROARCH, LastPlayedSource.NEOSTATION)
         val cocoonFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss.SSS", Locale.ROOT)
 
         fun cocoonTime(record: String): Long? = runCatching {
@@ -602,10 +614,10 @@ class AutomaticPlayHistory @Inject constructor(
         }
 
         fun missingHint(source: LastPlayedSource): String = when (source) {
-            LastPlayedSource.ES_DE -> "Enable Debug Mode in ES-DE, then launch a game and scan again."
+            LastPlayedSource.ES_DE -> "Choose the ES-DE folder containing logs/es_log.txt. Enable Debug Mode and launch a game if the log is missing."
             LastPlayedSource.NEOSTATION -> "Choose NeoStation’s user-data folder containing data.sqlite."
-            LastPlayedSource.COCOON -> "Launch a game in Cocoon, then scan again."
-            LastPlayedSource.RETROARCH -> "Enable History in RetroArch, then launch a game and scan again."
+            LastPlayedSource.COCOON -> "Choose the Cocoon folder containing launch_debug.log. Launch a game to create it."
+            LastPlayedSource.RETROARCH -> "Choose the folder containing content_history.lpl. Enable History in RetroArch and launch a game if it’s missing."
             else -> ""
         }
     }

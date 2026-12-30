@@ -1,6 +1,15 @@
 package com.twinlore.app.ui.screens
 
 import android.content.Intent
+import android.view.KeyEvent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.remember
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.semantics.Role
+import com.twinlore.app.data.LastPlayedSource
+import com.twinlore.app.data.PlayHistoryFolder
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,27 +71,45 @@ import com.twinlore.app.data.PlayHistoryConnection
 import com.twinlore.app.data.PlayHistoryScan
 import com.twinlore.app.data.PlayHistorySourceStatus
 import com.twinlore.app.data.historyLabel
+import com.twinlore.app.data.localHistorySources
 import com.twinlore.app.ui.navigation.NavigableMenuItem
 import com.twinlore.app.ui.utils.openAllFilesAccessSettings
+
+@Composable
+private fun rememberHistoryFolderPicker(onPicked: (PlayHistoryFolder) -> Unit): (LastPlayedSource) -> Unit {
+    val context = LocalContext.current
+    var pending by rememberSaveable { mutableStateOf<LastPlayedSource?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val source = pending
+        pending = null
+        if (uri != null && source != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                onPicked(PlayHistoryFolder(source, uri.toString()))
+            } catch (_: SecurityException) {
+                Toast.makeText(context, "Could not keep read access to this folder.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    return { source ->
+        pending = source
+        picker.launch(null)
+    }
+}
 
 @Composable
 internal fun AutoDetectSettings(viewModel: SettingsViewModel, enabled: Boolean) {
     val statuses by viewModel.playHistoryStatus.collectAsState()
     LaunchedEffect(enabled) { if (enabled) viewModel.updatePlayHistoryStatus() }
-    val startScan = rememberAutoDetectAction(viewModel, refreshStatusOnResume = enabled)
+    val actions = rememberAutoDetectActions(viewModel, refreshStatusOnResume = enabled)
 
     NavigableMenuItem(
         text = if (enabled) "Scan again" else "Auto Detect",
-        onClick = startScan,
+        onClick = actions.scan,
         focusId = "settings_scan_play_history",
     )
     if (enabled) {
-        PlayHistoryStatuses(statuses, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        NavigableMenuItem(
-            text = "Set up manually",
-            onClick = viewModel::useManualPlayHistory,
-            focusId = "settings_manual_play_history",
-        )
+        PlayHistoryStatuses(statuses, actions.chooseFolder, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
     }
 }
 
@@ -90,9 +117,19 @@ internal fun AutoDetectSettings(viewModel: SettingsViewModel, enabled: Boolean) 
 internal fun rememberAutoDetectAction(
     viewModel: SettingsViewModel,
     onReady: () -> Unit = {},
-    onManualSetup: () -> Unit = {},
+): () -> Unit = rememberAutoDetectActions(viewModel, onReady).scan
+
+private class AutoDetectActions(
+    val chooseFolder: (LastPlayedSource) -> Unit,
+    val scan: () -> Unit,
+)
+
+@Composable
+private fun rememberAutoDetectActions(
+    viewModel: SettingsViewModel,
+    onReady: () -> Unit = {},
     refreshStatusOnResume: Boolean = false,
-): () -> Unit {
+): AutoDetectActions {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val result by viewModel.historyScan.collectAsState()
@@ -102,15 +139,9 @@ internal fun rememberAutoDetectAction(
     var askForAccess by rememberSaveable { mutableStateOf(false) }
     var awaitingAndroid by rememberSaveable { mutableStateOf(false) }
 
-    val neoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                viewModel.scanPlayHistory(uri.toString())
-            } catch (_: SecurityException) {
-                Toast.makeText(context, "Could not keep read access to this folder.", Toast.LENGTH_LONG).show()
-            }
-        }
+    val chooseFolder = rememberHistoryFolderPicker {
+        presenting = true
+        viewModel.scanPlayHistory(it)
     }
 
     fun dismiss() {
@@ -125,7 +156,7 @@ internal fun rememberAutoDetectAction(
                 if (awaitingAndroid) {
                     awaitingAndroid = false
                     viewModel.scanPlayHistory()
-                } else if (refreshStatusOnResume) {
+                } else if (refreshStatusOnResume && !presenting && !scanning) {
                     viewModel.updatePlayHistoryStatus()
                 }
             }
@@ -184,15 +215,10 @@ internal fun rememberAutoDetectAction(
                 onReady()
             },
             onRetry = { viewModel.scanPlayHistory() },
-            onNeoFolder = { neoPicker.launch(null) },
-            onManualSetup = {
-                presenting = false
-                viewModel.useManualPlayHistory()
-                onManualSetup()
-            },
+            onChooseFolder = chooseFolder,
         )
     }
-    return {
+    return AutoDetectActions(chooseFolder) {
         if (!presenting) {
             presenting = true
             if (viewModel.hasPlayHistoryStorageAccess()) viewModel.scanPlayHistory()
@@ -208,8 +234,7 @@ private fun AutoDetectResultDialog(
     onDismiss: () -> Unit,
     onDone: () -> Unit,
     onRetry: () -> Unit,
-    onNeoFolder: () -> Unit,
-    onManualSetup: () -> Unit,
+    onChooseFolder: (LastPlayedSource) -> Unit,
 ) {
     val ready = report?.ready == true
     val needsLaunch = report?.conflictingHistory == true
@@ -262,11 +287,13 @@ private fun AutoDetectResultDialog(
                         Text("Checked folders Game Twin can already access.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                TextButton(onClick = onNeoFolder) { Text("Choose NeoStation user-data folder") }
-                report?.sources?.takeIf { it.isNotEmpty() }?.let { sources ->
+                val sources = report?.sources.orEmpty().ifEmpty {
+                    localHistorySources.map { PlayHistorySourceStatus(it, PlayHistoryConnection.Unavailable) }
+                }
+                if (sources.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Sources", style = MaterialTheme.typography.titleSmall)
-                        PlayHistoryStatuses(sources)
+                        PlayHistoryStatuses(sources, onChooseFolder)
                     }
                 }
             }
@@ -276,7 +303,7 @@ private fun AutoDetectResultDialog(
                 Text(if (ready) "Done" else "Scan again")
             }
         },
-        dismissButton = { TextButton(onClick = onManualSetup) { Text("Set up manually") } },
+        dismissButton = { if (!ready) TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -304,7 +331,11 @@ private fun LastPlayedSummary(title: String) {
 }
 
 @Composable
-private fun PlayHistoryStatuses(sources: List<PlayHistorySourceStatus>, modifier: Modifier = Modifier) {
+internal fun PlayHistoryStatuses(
+    sources: List<PlayHistorySourceStatus>,
+    onChooseFolder: (LastPlayedSource) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     if (sources.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -324,8 +355,27 @@ private fun PlayHistoryStatuses(sources: List<PlayHistorySourceStatus>, modifier
                     PlayHistoryConnection.Attention -> DetectionStatus.Warning
                     PlayHistoryConnection.Unavailable -> DetectionStatus.Unavailable
                 }
+                val canChoose = source.source != LastPlayedSource.ACHIEVEMENTS &&
+                    source.source != LastPlayedSource.NOT_CONFIGURED
+                val label = when (source.state) {
+                    PlayHistoryConnection.Connected, PlayHistoryConnection.Waiting -> "Change folder"
+                    else -> "Choose folder"
+                }
+                val action = if (canChoose) {
+                    var focused by remember(source.source) { mutableStateOf(false) }
+                    val outline = if (focused) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.small)
+                        else Modifier
+                    outline.onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
+                        val key = event.nativeKeyEvent
+                        if (key.keyCode != KeyEvent.KEYCODE_BUTTON_A) return@onPreviewKeyEvent false
+                        if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) onChooseFolder(source.source)
+                        true
+                    }.clickable(role = Role.Button, onClickLabel = label) {
+                        onChooseFolder(source.source)
+                    }
+                } else Modifier
                 Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().then(action).padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
@@ -333,6 +383,9 @@ private fun PlayHistoryStatuses(sources: List<PlayHistorySourceStatus>, modifier
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(source.source.historyLabel(), style = MaterialTheme.typography.titleSmall)
                         Text(source.state.label, style = MaterialTheme.typography.labelMedium, color = status.tint())
+                        if (canChoose) {
+                            Text("$label ›", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                        }
                         source.detail?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
