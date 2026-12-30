@@ -34,6 +34,11 @@
     "bytes": 1377522,
     "sha256": "9723f0f8d822b4a7bb7de46ae30f6ec1c6e3bf223f7fd1d93892cad91fd8f5d5"
   },
+  "preview_notes": {
+    "path": "13c861287edb22cc94990e4fb6bce23c36533f88/tutorials/v1/preview_notes.mp4",
+    "bytes": 157867,
+    "sha256": "5c99b84fd603022c3688b3c9fb2b0f50beb82b860bd510ba6dcffb9366971ffa"
+  },
   "preview_sleep": {
     "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/preview_sleep.mp4",
     "bytes": 901887,

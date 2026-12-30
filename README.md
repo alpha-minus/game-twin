@@ -63,6 +63,7 @@ Start with [Essentials (0:59)](tutorials/v1/tour_essentials.mp4) for a quick int
 | Achievements | [0:08](tutorials/v1/preview_achievements.mp4) | Journey | [0:10](tutorials/v1/preview_journey.mp4) |
 | Checklists | [0:09](tutorials/v1/preview_checklists.mp4) | Browser | [0:09](tutorials/v1/preview_browser.mp4) |
 | AI Assistant | [0:09](tutorials/v1/preview_ai.mp4) | Sleep | [0:10](tutorials/v1/preview_sleep.mp4) |
+| Notes | [0:12](tutorials/v1/preview_notes.mp4) | | |
 
 In the app, choose a tour or open a preview in **Tools**. The first viewing needs an internet connection. Game Twin saves each video on your device for offline playback and checks for updates when you open it again.
 

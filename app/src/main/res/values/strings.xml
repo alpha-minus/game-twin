@@ -100,6 +100,8 @@
     <string name="feature_achievements_desc">Search achievements and see what you’ve unlocked.</string>
     <string name="feature_checklists">Checklists</string>
     <string name="feature_checklists_desc">Group tasks by section and check them off as you play.</string>
+    <string name="feature_notes">Notes</string>
+    <string name="feature_notes_desc">Jot down codes, clues and reminders for each game.</string>
     <string name="feature_browser">Browser</string>
     <string name="feature_browser_desc">Search the web with your game’s name added automatically.</string>
     <string name="feature_ai">AI Assistant</string>

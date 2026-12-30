@@ -5,6 +5,8 @@ import androidx.room.Room
 import com.twinlore.app.data.local.VaultDatabase
 import com.twinlore.app.data.local.VaultDatabaseMigration
 import android.database.sqlite.SQLiteConstraintException
+import com.twinlore.app.data.local.VaultNote
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -343,6 +345,32 @@ class LibrarySyncEngineTest {
     }
 
     // ── 7 ────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `notes travel with their vault and preserve whitespace and tint`() = runTest {
+        insertVault(local, "v2", "Other")
+        val dao = local.vaultDao()
+        val before = VaultFingerprintCalculator().computeAll(local)
+        val other = VaultNote("v2", "local", 1)
+        dao.saveNote(other)
+        assertFalse(before["v2"] == VaultFingerprintCalculator().computeAll(local)["v2"])
+        val note = VaultNote("v1", "  Gate 🔑\n7301\n", 3)
+        val snap = buildSnapshot("remote_notes.db") { db ->
+            insertVault(db, "v1", "Remote")
+            setSyncState(db, "v1", 200)
+            db.openHelper.writableDatabase.execSQL(
+                "INSERT INTO vault_notes VALUES (?, ?, ?)", arrayOf(note.vaultId, note.body, note.tint)
+            )
+        }
+        val remote = engine.openRemote(snap)
+        try {
+            engine.apply(engine.preview(remote, lastMergedAtMillis = 0, nowMillis = 1000), remote)
+            assertEquals(note, dao.observeNote("v1").first())
+            assertEquals(other, dao.observeNote("v2").first())
+        } finally {
+            remote.close()
+        }
+    }
 
     @Test
     fun `apply preserves local browser_tabs for a replaced vault`() = runTest {

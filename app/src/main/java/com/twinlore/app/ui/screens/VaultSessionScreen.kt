@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -214,6 +215,7 @@ fun VaultSessionScreen(
     val guideRequester = remember { FocusRequester() }
     val mapRequester = remember { FocusRequester() }
     val achievementsRequester = remember { FocusRequester() }
+    val notesRequester = remember { FocusRequester() }
     val checklistRequester = remember { FocusRequester() }
     val browserRequester = remember { FocusRequester() }
     val aiRequester = remember { FocusRequester() }
@@ -225,6 +227,7 @@ fun VaultSessionScreen(
         VaultTab.Guide to Triple(Icons.Default.MenuBook, "Guide", guideRequester),
         VaultTab.Map to Triple(Icons.Default.Map, "Image", mapRequester),
         VaultTab.Achievements to Triple(Icons.Default.EmojiEvents, "Achieve", achievementsRequester),
+        VaultTab.Notes to Triple(Icons.Default.Edit, "Notes", notesRequester),
         VaultTab.Checklist to Triple(Icons.Default.Checklist, "Checklist", checklistRequester),
         VaultTab.Browser to Triple(Icons.Default.Language, "Browser", browserRequester),
         VaultTab.Ai to Triple(Icons.Default.AutoAwesome, "AI", aiRequester),
@@ -338,6 +341,7 @@ fun VaultSessionScreen(
         VaultTab.Achievements -> achievementsRequester
         VaultTab.Checklist -> checklistRequester
         VaultTab.Browser -> browserRequester
+        VaultTab.Notes -> notesRequester
         VaultTab.Ai -> aiRequester
     }
     // Bottom bar requester: for fallback focus requests
@@ -419,6 +423,7 @@ fun VaultSessionScreen(
         VaultTab.Browser -> browserChromeVisible
         VaultTab.Achievements -> achievementsChromeVisible
         VaultTab.Checklist -> checklistChromeVisible
+        VaultTab.Notes -> true
         VaultTab.Ai -> aiChromeVisible
     }
     val keepTopBarVisible by settingsViewModel.keepTopBarVisible.collectAsState(initial = false)
@@ -498,6 +503,7 @@ fun VaultSessionScreen(
                             VaultTab.Browser -> !mainViewModel.vaultSessionBrowserChromeVisible.value
                             VaultTab.Achievements -> !mainViewModel.vaultSessionAchievementsChromeVisible.value
                             VaultTab.Checklist -> !mainViewModel.vaultSessionChecklistChromeVisible.value
+                            VaultTab.Notes -> false
                             VaultTab.Ai -> !mainViewModel.vaultSessionAiChromeVisible.value
                         }
                         val keyCode = keyEvent.nativeKeyEvent.keyCode
@@ -532,6 +538,7 @@ fun VaultSessionScreen(
                                 VaultTab.Browser -> mainViewModel.setVaultSessionBrowserChromeVisible(true)
                                 VaultTab.Achievements -> mainViewModel.setVaultSessionAchievementsChromeVisible(true)
                                 VaultTab.Checklist -> mainViewModel.setVaultSessionChecklistChromeVisible(true)
+                                VaultTab.Notes -> Unit
                                 VaultTab.Ai -> mainViewModel.setVaultSessionAiChromeVisible(true)
                             }
                             mainViewModel.notifyChromeInteraction()
@@ -548,6 +555,7 @@ fun VaultSessionScreen(
                                 VaultTab.Browser -> mainViewModel.setVaultSessionBrowserChromeVisible(true)
                                 VaultTab.Achievements -> mainViewModel.setVaultSessionAchievementsChromeVisible(true)
                                 VaultTab.Checklist -> mainViewModel.setVaultSessionChecklistChromeVisible(true)
+                                VaultTab.Notes -> Unit
                                 VaultTab.Ai -> mainViewModel.setVaultSessionAiChromeVisible(true)
                             }
                             mainViewModel.notifyChromeInteraction()
@@ -637,7 +645,7 @@ fun VaultSessionScreen(
                             }
                             else -> false
                         }
-                        VaultTab.Ai -> false
+                        VaultTab.Notes, VaultTab.Ai -> false
                     }
                 }
         ) {
@@ -892,6 +900,16 @@ fun VaultSessionScreen(
                 targetValue = if (if (isChecklist) topBarVisible else checklistChromeVisible) topBarHeightDp else 0.dp,
                 label = "checklistTopPad",
             )
+            if (activeTab == VaultTab.Notes) {
+                NotesScreen(
+                    vaultId,
+                    Modifier.padding(
+                        top = if (topBarVisible) topBarHeightDp else 0.dp,
+                        bottom = if (isKeyboardVisible) 0.dp else bottomBarHeightDp,
+                    ),
+                    contentFocusRequester = contentFocusRequester,
+                )
+            }
             if (VaultTab.Checklist in visibleTabs) FocusableTabContainer(isActive = isChecklist) {
                 ChecklistScreen(
                     vaultId = vaultId,
@@ -1094,6 +1112,7 @@ fun VaultSessionScreen(
                     VaultTab.Browser -> mainViewModel.setVaultSessionBrowserChromeVisible(true)
                     VaultTab.Achievements -> mainViewModel.setVaultSessionAchievementsChromeVisible(true)
                     VaultTab.Checklist -> mainViewModel.setVaultSessionChecklistChromeVisible(true)
+                    VaultTab.Notes -> Unit
                     VaultTab.Ai -> mainViewModel.setVaultSessionAiChromeVisible(true)
                 }
                 mainViewModel.notifyChromeInteraction()

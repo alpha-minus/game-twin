@@ -13,6 +13,13 @@ import java.util.Date
  */
 @Dao
 interface VaultDao {
+    @Query("SELECT * FROM vault_notes WHERE vaultId = :id")
+    fun observeNote(id: String): Flow<VaultNote?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveNote(note: VaultNote)
+
+
     /**
      * Get all vaults sorted by creation date (descending) for stable grid/carousel ordering.
      * Last-opened timestamp is tracked separately for focus positioning.

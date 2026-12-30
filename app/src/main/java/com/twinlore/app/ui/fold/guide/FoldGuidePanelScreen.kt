@@ -365,6 +365,21 @@ fun FoldGuidePanelScreen(
                 )
             }
 
+            if (state.surface == FoldPanelSurface.NOTES) {
+                val id = state.vaultId
+                if (id == null) {
+                    Box(belowTopBar.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Text("Choose a game in Library to use notes.")
+                    }
+                } else {
+                    com.twinlore.app.ui.screens.NotesScreen(
+                        id,
+                        belowTopBar.padding(bottom = if (keyboardVisible || state.barCollapsed) 0.dp else bottomBarHeight),
+                        actions.onWantsKeyboard,
+                    )
+                }
+            }
+
             // Loading a checklist can create the first tab. Only do that on a visit.
             if (FoldPanelSurface.CHECKLIST in state.visibleSurfaces) key(state.vaultId) {
                 val checklistActive = state.surface == FoldPanelSurface.CHECKLIST

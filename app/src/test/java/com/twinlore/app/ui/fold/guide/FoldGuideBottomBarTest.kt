@@ -45,6 +45,7 @@ class FoldGuideBottomBarTest {
                 FoldPanelSurface.IMAGE,
                 FoldPanelSurface.AWARDS,
                 FoldPanelSurface.CHECKLIST,
+                FoldPanelSurface.NOTES,
                 FoldPanelSurface.SETTINGS,
             ),
             FoldPanelSurface.entries,

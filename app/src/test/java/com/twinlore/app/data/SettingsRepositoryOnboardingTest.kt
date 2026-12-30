@@ -28,6 +28,7 @@ class SettingsRepositoryOnboardingTest {
         context.dataStore.edit {
             it.remove(booleanPreferencesKey("tour_pending"))
             it.remove(stringPreferencesKey("device_id"))
+            it.remove(booleanPreferencesKey("notes_configured"))
             it.remove(stringSetPreferencesKey("visible_features"))
             it.remove(booleanPreferencesKey("internal_library"))
             it.remove(stringPreferencesKey("home_folder_uri"))
@@ -155,10 +156,21 @@ class SettingsRepositoryOnboardingTest {
     }
 
     @Test
+    fun `notes start enabled on upgrade and stay off after opting out`() = runTest {
+        context.dataStore.edit { it[stringSetPreferencesKey("visible_features")] = setOf("SLEEP") }
+        val settings = SettingsRepository(context)
+        assertTrue(AppFeature.NOTES in AppFeature.essentials)
+        assertEquals(setOf(AppFeature.SLEEP, AppFeature.NOTES), settings.visibleFeatures.first())
+        settings.setFeatureVisible(AppFeature.NOTES, false)
+        assertEquals(setOf(AppFeature.SLEEP), SettingsRepository(context).visibleFeatures.first())
+    }
+
+    @Test
     fun `each dependent tab enables and locks Browser until removed`() = runTest {
         val settings = SettingsRepository(context)
         for (feature in listOf(AppFeature.GUIDES, AppFeature.IMAGES, AppFeature.CHECKLISTS)) {
             context.dataStore.edit {
+                it[booleanPreferencesKey("notes_configured")] = true
                 it[stringSetPreferencesKey("visible_features")] = setOf(feature.name)
             }
             val expected = setOf(feature, AppFeature.BROWSER)

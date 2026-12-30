@@ -1432,6 +1432,7 @@ class SettingsRepository @Inject constructor(
                 preferences[INTERNAL_LIBRARY_KEY] = true
             }
             if (!preferences.contains(VISIBLE_FEATURES_KEY)) {
+                preferences[notesConfigured] = true
                 preferences[VISIBLE_FEATURES_KEY] = initialFeatures(preferences).map { it.name }.toSet()
             }
         }
@@ -1462,9 +1463,12 @@ class SettingsRepository @Inject constructor(
         if (preferences[AI_BOTTOM_TAB_KEY] == true) add(AppFeature.AI_ASSISTANT)
     }
 
+    private val notesConfigured = booleanPreferencesKey("notes_configured")
+
     private fun readFeatures(preferences: Preferences): Set<AppFeature> {
         val names = preferences[VISIBLE_FEATURES_KEY] ?: return initialFeatures(preferences)
         return AppFeature.entries.filterTo(mutableSetOf()) { it.name in names }
+            .apply { if (preferences[notesConfigured] != true) add(AppFeature.NOTES) }
             .let(AppFeature::withDependencies)
     }
 
@@ -1472,6 +1476,7 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setVisibleFeatures(features: Set<AppFeature>) {
         dataStore.edit { preferences ->
+            preferences[notesConfigured] = true
             preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(features).map { it.name }.toSet()
         }
     }
@@ -1480,6 +1485,7 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { preferences ->
             val current = readFeatures(preferences)
             val updated = if (visible) current + feature else current - feature
+            preferences[notesConfigured] = true
             preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(updated).map { it.name }.toSet()
         }
     }

@@ -709,7 +709,7 @@ class MainActivity : ComponentActivity() {
                 com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.vaultSessionBrowserChromeVisible?.value == false
                 com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.vaultSessionAchievementsChromeVisible?.value == false
                 com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.vaultSessionChecklistChromeVisible?.value == false
-                com.twinlore.app.domain.VaultTab.Ai -> false
+                com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> false
                 null -> false
             }
             if (chromeHidden) {
@@ -719,7 +719,7 @@ class MainActivity : ComponentActivity() {
                     com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.setVaultSessionBrowserChromeVisible(true)
                     com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.setVaultSessionAchievementsChromeVisible(true)
                     com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.setVaultSessionChecklistChromeVisible(true)
-                    com.twinlore.app.domain.VaultTab.Ai -> {}
+                    com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> {}
                     null -> {}
                 }
                 mainViewModel?.notifyChromeInteraction()
@@ -1068,7 +1068,7 @@ class MainActivity : ComponentActivity() {
                         com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.vaultSessionBrowserChromeVisible?.value == false
                         com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.vaultSessionAchievementsChromeVisible?.value == false
                         com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.vaultSessionChecklistChromeVisible?.value == false
-                        com.twinlore.app.domain.VaultTab.Ai -> false
+                        com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> false
                         null -> false
                     }
                     if (chromeHidden) {
@@ -1078,7 +1078,7 @@ class MainActivity : ComponentActivity() {
                             com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.setVaultSessionBrowserChromeVisible(true)
                             com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.setVaultSessionAchievementsChromeVisible(true)
                             com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.setVaultSessionChecklistChromeVisible(true)
-                            com.twinlore.app.domain.VaultTab.Ai -> {}
+                            com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> {}
                             null -> {}
                         }
                         mainViewModel?.notifyChromeInteraction()

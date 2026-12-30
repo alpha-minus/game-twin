@@ -108,6 +108,7 @@ internal val AppFeature.label: Int
         AppFeature.IMAGES -> R.string.feature_images
         AppFeature.ACHIEVEMENTS -> R.string.feature_achievements
         AppFeature.CHECKLISTS -> R.string.feature_checklists
+        AppFeature.NOTES -> R.string.feature_notes
         AppFeature.BROWSER -> R.string.feature_browser
         AppFeature.AI_ASSISTANT -> R.string.feature_ai
         AppFeature.SLEEP -> R.string.feature_vault_sleep
@@ -121,6 +122,7 @@ internal val AppFeature.description: Int
         AppFeature.IMAGES -> R.string.feature_images_desc
         AppFeature.ACHIEVEMENTS -> R.string.feature_achievements_desc
         AppFeature.CHECKLISTS -> R.string.feature_checklists_desc
+        AppFeature.NOTES -> R.string.feature_notes_desc
         AppFeature.BROWSER -> R.string.feature_browser_desc
         AppFeature.AI_ASSISTANT -> R.string.feature_ai_desc
         AppFeature.SLEEP -> R.string.feature_sleep_desc

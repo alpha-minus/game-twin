@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MenuBook
@@ -226,6 +227,7 @@ private fun FoldPanelSurface.icon(): ImageVector = when (this) {
     FoldPanelSurface.GUIDE -> Icons.Default.MenuBook
     FoldPanelSurface.IMAGE -> Icons.Default.Image
     FoldPanelSurface.AWARDS -> Icons.Default.EmojiEvents
+    FoldPanelSurface.NOTES -> Icons.Default.Edit
     FoldPanelSurface.CHECKLIST -> Icons.Default.Checklist
     FoldPanelSurface.SETTINGS -> Icons.Default.Settings
 }
