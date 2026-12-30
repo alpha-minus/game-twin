@@ -62,8 +62,9 @@ import kotlinx.coroutines.delay
  * the subtitle) to signal the curated recommendation: a [GuideSeries] match
  * (Direct → "Go to <title> walkthrough"; Hub → "Browse <series> walkthroughs"),
  * a StrategyWiki match, a GameFAQs featured-FAQ match, then a Steam Community
- * curated guide match. The GameFAQs and Steam auto rows open their specific
- * curated entry; the generic search rows below stay as fallbacks.
+ * curated guide match. Direct IGN and Neoseeker matches open the game wiki
+ * from a highlighted row. The menu uses the default source row when no direct
+ * IGN or Neoseeker match is available.
  *
  * On open, focus shifts to the first row so D-pad UP/DOWN works immediately.
  *
@@ -95,6 +96,8 @@ fun GuideFindMenu(
     val gameFaqsMatch = remember(gameName) { gameFaqsVm.match(gameName) }
     val steamGuideVm: SteamGuideMatchViewModel = hiltViewModel()
     val steamGuideMatch = remember(gameName) { steamGuideVm.match(gameName) }
+    val neoseekerVm: NeoseekerMatchViewModel = hiltViewModel()
+    val neoseekerMatch = remember(gameName) { neoseekerVm.match(gameName) }
 
     // Not a ViewModel: this is composed inside the fold panel's overlay
     // window too, where there is no activity for hiltViewModel() to scope
@@ -277,6 +280,21 @@ fun GuideFindMenu(
             firstRowConsumed = true
         }
 
+        if (neoseekerMatch != null) {
+            FindMenuRow(
+                label = AnnotatedString("Neoseeker"),
+                subtitle = AnnotatedString("Go to ${neoseekerMatch.title} walkthrough"),
+                onClick = { onPickUrl(neoseekerMatch.url) },
+                focusColor = focusColor,
+                externalFocusRequester = if (!firstRowConsumed) firstRowFocusRequester else null,
+                highlighted = true,
+                faviconHost = "neoseeker.com",
+                supportUrl = ContentSources.byFaviconHost("neoseeker.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+            firstRowConsumed = true
+        }
+
         FindMenuRow(
             label = AnnotatedString("GameFAQs"),
             subtitle = AnnotatedString("Recommended for retro games"),
@@ -287,15 +305,17 @@ fun GuideFindMenu(
             supportUrl = ContentSources.byFaviconHost("gamefaqs.gamespot.com")?.supportUrl,
             onOpenSupport = onOpenSupportUrl,
         )
-        FindMenuRow(
-            label = AnnotatedString("Neoseeker"),
-            subtitle = AnnotatedString("Recommended for retro games"),
-            onClick = { onPickUrl(neoseekerSearchUrl(safeName)) },
-            focusColor = focusColor,
-            faviconHost = "neoseeker.com",
-            supportUrl = ContentSources.byFaviconHost("neoseeker.com")?.supportUrl,
-            onOpenSupport = onOpenSupportUrl,
-        )
+        if (neoseekerMatch == null) {
+            FindMenuRow(
+                label = AnnotatedString("Neoseeker"),
+                subtitle = AnnotatedString("Recommended for retro games"),
+                onClick = { onPickUrl(neoseekerSearchUrl(safeName)) },
+                focusColor = focusColor,
+                faviconHost = "neoseeker.com",
+                supportUrl = ContentSources.byFaviconHost("neoseeker.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+        }
         if (directIgnUrl == null) {
             FindMenuRow(
                 label = AnnotatedString("IGN"),
