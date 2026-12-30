@@ -38,6 +38,7 @@ class SteamGuideCatalog @Inject constructor(
                     title = o.getString("title"),
                     guideId = o.getString("guideId"),
                     appId = if (o.has("appId")) o.getLong("appId") else null,
+                    exactTitleOnly = o.optBoolean("exactTitleOnly"),
                 )
             }
             return out
@@ -61,6 +62,8 @@ class SteamGuideCatalog @Inject constructor(
 
             val scored = entries.mapNotNull { e ->
                 val titleTokenList = canonicalMatchTokens(e.title)
+                val isExact = titleTokenList == inputTokenList
+                if (e.exactTitleOnly && !isExact) return@mapNotNull null
                 val titleTokens = titleTokenList.toSet()
                 // Sequel guard: numbers must match exactly so a base game never
                 // matches a numbered sequel and "2" never matches "3".
@@ -70,7 +73,7 @@ class SteamGuideCatalog @Inject constructor(
                 val score = inputTokens.intersect(titleTokens).size.toDouble() / union
                 if (score < MATCH_THRESHOLD) return@mapNotNull null
                 val normTitle = titleTokenList.joinToString(" ")
-                Scored(e, score, normTitle == normInput, normTitle.startsWith(normInput), normTitle.length)
+                Scored(e, score, isExact, normTitle.startsWith(normInput), normTitle.length)
             }
 
             return scored

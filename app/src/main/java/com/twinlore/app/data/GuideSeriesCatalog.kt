@@ -20,6 +20,7 @@ enum class GuideSeries(val displayName: String, val keyword: String, val hubUrl:
     Zelda("Zelda Dungeon", "zelda", "https://www.zeldadungeon.net/"),
     Pokemon("Bulbapedia", "pokemon", "https://bulbapedia.bulbagarden.net/wiki/Browse:Walkthroughs"),
     FireEmblem("Fire Emblem WoD", "fire emblem", "https://www.fireemblemwod.com/english.htm"),
+    FinalFantasy("Jegged", "final fantasy", "https://jegged.com/Games/"),
 }
 
 @Singleton
@@ -34,6 +35,11 @@ class GuideSeriesCatalog @Inject constructor(private val catalogs: GameTwinCatal
         internal fun parse(json: String): List<List<SeriesEntry>> {
             val root = JSONObject(json)
             return GuideSeries.entries.map { series ->
+                // Older downloaded catalogs predate Jegged. The bundled
+                // section fills the gap when the catalog is loaded.
+                if (series == GuideSeries.FinalFantasy && !root.has(series.name)) {
+                    return@map emptyList()
+                }
                 val rows = root.getJSONArray(series.name)
                 require(rows.length() > 0) { "Empty guide series: ${series.name}" }
                 List(rows.length()) { index ->
@@ -107,12 +113,40 @@ internal fun matchSeries(gameName: String, entries: List<List<SeriesEntry>>): Se
     }
     for (series in orderedSeries) {
         val keywordInName = normalized.contains(series.keyword)
-        val direct = matchEntryByTokens(series, entries[series.ordinal], gameTokens, keywordInName)
+        val seriesEntries = entries[series.ordinal]
+        val direct = if (series == GuideSeries.FinalFantasy) {
+            matchFinalFantasy(normalized, seriesEntries)
+        } else {
+            val tokens = if (series == GuideSeries.Pokemon) pokemonTokens(normalized) else gameTokens
+            matchEntryByTokens(series, seriesEntries, tokens, keywordInName)
+        }
         if (direct != null) return SeriesMatchResult.Direct(series, direct)
         if (keywordInName) return SeriesMatchResult.Hub(series)
     }
     return null
 }
+
+// Keep word order and require a known edition. Token overlap would send VII Remake
+// to the original VII walkthrough and could confuse X with X-2.
+private fun matchFinalFantasy(normalized: String, entries: List<SeriesEntry>): SeriesEntry? {
+    val number = when (normalized.removeSuffix(" remastered").removeSuffix(" hd remaster")) {
+        "final fantasy vii", "final fantasy 7" -> "VII"
+        "final fantasy viii", "final fantasy 8" -> "VIII"
+        "final fantasy ix", "final fantasy 9" -> "IX"
+        "final fantasy x", "final fantasy 10" -> "X"
+        "final fantasy x 2", "final fantasy 10 2" -> "X-2"
+        "final fantasy xii", "final fantasy 12",
+        "final fantasy xii the zodiac age", "final fantasy 12 the zodiac age" -> "XII"
+        else -> return null
+    }
+    return entries.firstOrNull { it.title == "Final Fantasy $number" }
+}
+
+// Spaced cartridge names otherwise match Red/Blue or Gold/Silver.
+private fun pokemonTokens(normalized: String): Set<String> =
+    normalized.replace(Regex("""\b(fire red|leaf green|heart gold|soul silver)\b""")) {
+        it.value.replace(" ", "")
+    }.split(' ').toSet()
 
 /**
  * Generic stopwords filtered from both game tokens and entry tokens before
