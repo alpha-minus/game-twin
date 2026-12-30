@@ -1743,10 +1743,10 @@ fun BrowserScreen(
 
         // Save Type Bottom Sheet (offline copy vs. link)
         if (state.showSaveTypeSheet.value) {
+            val detection = state.bulkSaveDetection.value
             SaveTypeBottomSheet(
-                saveAllAvailable = (state.bulkSaveDetection.value?.entries?.distinctBy { it.savedHref }?.size ?: 0) >= 2,
+                entries = detection?.entries.orEmpty(),
                 saveAllChapterCount = state.bulkSaveChapterCount.value,
-                saveAllPageCount = state.bulkSaveDetection.value?.entries?.distinctBy { it.savedHref }?.size ?: 0,
                 onSaveOffline = {
                     state.showSaveTypeSheet.value = false
                     val wv = state.webView.value
@@ -1760,9 +1760,9 @@ fun BrowserScreen(
                         startMhtSave()
                     }
                 },
-                onSaveAllPages = {
+                onSavePages = { pages ->
                     state.showSaveTypeSheet.value = false
-                    val detection = state.bulkSaveDetection.value ?: return@SaveTypeBottomSheet
+                    if (detection == null) return@SaveTypeBottomSheet
                     val foregroundWebView = state.webView.value ?: return@SaveTypeBottomSheet
                     val originalUrl = foregroundWebView.url
                     state.showBulkSaveProgressSheet.value = true
@@ -1770,7 +1770,7 @@ fun BrowserScreen(
                         vaultId = vaultId,
                         indexUrl = detection.pageUrl,
                         indexPageTitle = detection.pageTitle,
-                        toc = detection.entries,
+                        toc = pages,
                         driverFactory = {
                             com.twinlore.app.data.library.AndroidPageGroupSaveDriver(
                                 webView = foregroundWebView,
