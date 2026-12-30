@@ -128,7 +128,7 @@
     <string name="tour_welcome">Welcome to Game Twin!</string>
     <string name="tour_intro">Full Features plays after Essentials. Start with either video and tap the time to jump to a topic.</string>
     <string name="tour_essentials">Essentials · 3:05</string>
-    <string name="tour_full_features">Full Features · 3:13</string>
+    <string name="tour_full_features">Full Features · 3:32</string>
     <string name="tour_skip">Skip tour</string>
 </resources>
 

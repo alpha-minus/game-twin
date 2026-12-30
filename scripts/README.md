@@ -231,7 +231,7 @@ reconnect.
 
 ## Game Twin tutorial videos
 
-The eight local previews use Android Compose components rendered under Robolectric.
+The nine local previews use Android Compose components rendered under Robolectric.
 The capture test supplies sample view-model states and assembles the vault bar around
 each screen. It uses local page images for document and web content. It does not need
 player data, API keys, a running emulator or a live game.
