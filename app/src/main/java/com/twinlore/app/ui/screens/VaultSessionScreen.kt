@@ -56,6 +56,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.draw.clip
@@ -903,9 +908,9 @@ fun VaultSessionScreen(
             if (activeTab == VaultTab.Notes) {
                 NotesScreen(
                     vaultId,
-                    Modifier.padding(
-                        bottom = if (isKeyboardVisible) 0.dp else bottomBarHeightDp,
-                    ),
+                    Modifier
+                        .notesTopInset(if (topBarVisible) topBarHeightDp else 0.dp, WindowInsets.safeDrawing)
+                        .padding(bottom = if (isKeyboardVisible) 0.dp else bottomBarHeightDp),
                     contentFocusRequester = contentFocusRequester,
                 )
             }
@@ -1173,7 +1178,7 @@ private fun VaultSessionTopBar(
             isLandscape = isLandscape,
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(start = 16.dp)
                 .padding(top = 2.dp, bottom = 0.dp),
             title = { titleModifier ->
@@ -1285,3 +1290,7 @@ private fun VaultSessionTopBar(
     }
 }
 
+// The shared bar already includes the system inset. When the keyboard hides
+// the bar, the editor still needs to clear the status icons and cutout.
+internal fun Modifier.notesTopInset(barHeight: androidx.compose.ui.unit.Dp, safeDrawing: WindowInsets) =
+    windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Top).union(WindowInsets(top = barHeight)))

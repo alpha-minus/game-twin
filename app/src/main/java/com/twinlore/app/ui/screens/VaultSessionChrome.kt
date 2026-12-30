@@ -37,8 +37,7 @@ fun vaultSessionTopBarChromeVisible(
     activeTabChromeVisible: Boolean,
     keepTopBarVisible: Boolean = false,
 ): Boolean =
-    activeTab != VaultTab.Notes &&
-        (!isKeyboardVisible || browserUrlFieldFocused) &&
+    (!isKeyboardVisible || browserUrlFieldFocused) &&
         !(activeTab == VaultTab.Achievements && anyWallpaperView) &&
         (activeTabChromeVisible || keepTopBarVisible)
 

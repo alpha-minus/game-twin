@@ -14,15 +14,22 @@ import org.junit.Test
  */
 class VaultSessionChromeTest {
     @Test
-    fun `notes have no top bar even when pinned`() {
-        assertEquals(false, vaultSessionTopBarChromeVisible(
-            isKeyboardVisible = false,
-            browserUrlFieldFocused = false,
-            activeTab = VaultTab.Notes,
-            anyWallpaperView = false,
-            activeTabChromeVisible = true,
-            keepTopBarVisible = true,
-        ))
+    fun `notes use the shared bar until the keyboard opens`() {
+        for (pinned in listOf(false, true)) {
+            for (keyboard in listOf(false, true)) {
+                assertEquals(
+                    !keyboard,
+                    vaultSessionTopBarChromeVisible(
+                        isKeyboardVisible = keyboard,
+                        browserUrlFieldFocused = false,
+                        activeTab = VaultTab.Notes,
+                        anyWallpaperView = false,
+                        activeTabChromeVisible = true,
+                        keepTopBarVisible = pinned,
+                    ),
+                )
+            }
+        }
     }
 
     @Test

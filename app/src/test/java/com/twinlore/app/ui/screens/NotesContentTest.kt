@@ -2,6 +2,8 @@ package com.twinlore.app.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import com.twinlore.app.ui.ThemedContent
 import com.twinlore.app.data.AppFont
@@ -28,6 +30,23 @@ import org.robolectric.annotation.Config
 @Config(sdk = [33])
 class NotesContentTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun editorClearsStatusIconsWithoutAddingTheirHeightTwice() {
+        val bar = mutableStateOf(64.dp)
+        compose.setContent {
+            ThemedContent(ThemePalette.OBSIDIAN, AppFont.PIXEL) {
+                NotesContent(
+                    VaultNote("game", "First line"), false, {},
+                    Modifier.notesTopInset(bar.value, WindowInsets(top = 24.dp)), {}, null, 1f,
+                ) {}
+            }
+        }
+        val editor = compose.onNodeWithContentDescription("Vault notes")
+        editor.assertTopPositionInRootIsEqualTo(64.dp)
+        compose.runOnIdle { bar.value = 0.dp }
+        editor.assertTopPositionInRootIsEqualTo(24.dp)
+    }
 
     @Test
     fun pixelAppIconSwitchesAllVaultAndOverlayButtonsIndependentlyOfFont() {
