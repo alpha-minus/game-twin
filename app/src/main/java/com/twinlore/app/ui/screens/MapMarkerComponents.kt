@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -229,14 +231,8 @@ fun MapMarkerOverlay(
             
             // Draw marker at calculated position
             // Anchor point is bottom-center
-            val markerIcon = when (marker.style) {
-                MarkerStyle.PIN -> Icons.Default.Place
-                MarkerStyle.FLAG -> Icons.Default.Flag
-                MarkerStyle.STAR -> Icons.Default.RadioButtonUnchecked // Circle icon
-                MarkerStyle.CROSSHAIR -> Icons.Default.Person // Person icon
-                null -> Icons.Default.Place
-            }
-            
+            val markerIcon = marker.style.icon()
+
             // Only make the marker itself clickable, not the entire overlay
             Box(
                 modifier = Modifier
@@ -304,7 +300,7 @@ fun MarkerStyleSelectionDialog(
     ) {
         Card(
             modifier = modifier
-                .fillMaxWidth(0.7f)
+                .widthIn(max = 480.dp).fillMaxWidth()
                 .padding(16.dp),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
@@ -322,35 +318,24 @@ fun MarkerStyleSelectionDialog(
                 )
                 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    MarkerStyleButton(
-                        style = MarkerStyle.PIN,
-                        icon = Icons.Default.Place,
-                        focusColor = focusColor,
-                        onClick = { runWithHapticAndLed(view, hapticFeedbackIntensity, ledEnabled, focusColor, ledBrightness, ledSaturationBoost, ledTurnOffTime.inactivityMs) { onStyleSelected(MarkerStyle.PIN) } }
-                    )
-                    MarkerStyleButton(
-                        style = MarkerStyle.FLAG,
-                        icon = Icons.Default.Flag,
-                        focusColor = focusColor,
-                        onClick = { runWithHapticAndLed(view, hapticFeedbackIntensity, ledEnabled, focusColor, ledBrightness, ledSaturationBoost, ledTurnOffTime.inactivityMs) { onStyleSelected(MarkerStyle.FLAG) } }
-                    )
-                    MarkerStyleButton(
-                        style = MarkerStyle.STAR,
-                        icon = Icons.Default.RadioButtonUnchecked, // Beacon icon
-                        focusColor = focusColor,
-                        onClick = { runWithHapticAndLed(view, hapticFeedbackIntensity, ledEnabled, focusColor, ledBrightness, ledSaturationBoost, ledTurnOffTime.inactivityMs) { onStyleSelected(MarkerStyle.STAR) } }
-                    )
-                    MarkerStyleButton(
-                        style = MarkerStyle.CROSSHAIR,
-                        icon = Icons.Default.Person, // Person icon
-                        focusColor = focusColor,
-                        onClick = { runWithHapticAndLed(view, hapticFeedbackIntensity, ledEnabled, focusColor, ledBrightness, ledSaturationBoost, ledTurnOffTime.inactivityMs) { onStyleSelected(MarkerStyle.CROSSHAIR) } }
-                    )
+                    MarkerStyle.entries.forEach { style ->
+                        MarkerStyleButton(
+                            style = style,
+                            icon = style.icon(),
+                            focusColor = focusColor,
+                            onClick = {
+                                runWithHapticAndLed(
+                                    view, hapticFeedbackIntensity, ledEnabled, focusColor,
+                                    ledBrightness, ledSaturationBoost, ledTurnOffTime.inactivityMs
+                                ) { onStyleSelected(style) }
+                            }
+                        )
+                    }
                 }
-                
+
                 TextButton(
                     onClick = { runWithHapticAndLed(view, hapticFeedbackIntensity, ledEnabled, focusColor, ledBrightness, ledSaturationBoost, ledTurnOffTime.inactivityMs, event = FeedbackEvent.BACK, action = onDismiss) },
                     modifier = Modifier.padding(top = 16.dp),
@@ -454,14 +439,7 @@ private fun MarkerCarouselItem(
     // has a comfortable halo in a 40dp circle.
     val itemSize = if (isLandscape) 40.dp else 28.dp
     val iconSize = if (isLandscape) 24.dp else 16.dp
-    val markerIcon = marker.style?.let {
-        when (it) {
-            MarkerStyle.PIN -> Icons.Default.Place
-            MarkerStyle.FLAG -> Icons.Default.Flag
-            MarkerStyle.STAR -> Icons.Default.RadioButtonUnchecked
-            MarkerStyle.CROSSHAIR -> Icons.Default.Person
-        }
-    } ?: Icons.Default.Place
+    val markerIcon = marker.style.icon()
 
     val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -580,14 +558,7 @@ fun MarkerManagementMenu(
                 )
                 
                 // Show marker style icon
-                val markerIcon = marker.style?.let {
-                    when (it) {
-                        MarkerStyle.PIN -> Icons.Default.Place
-                        MarkerStyle.FLAG -> Icons.Default.Flag
-                        MarkerStyle.STAR -> Icons.Default.RadioButtonUnchecked // Circle icon
-                        MarkerStyle.CROSSHAIR -> Icons.Default.Person // Person icon
-                    }
-                } ?: Icons.Default.Place
+                val markerIcon = marker.style.icon()
                 
                 Row(
                     modifier = Modifier
@@ -649,4 +620,12 @@ fun MarkerManagementMenu(
             }
         }
     }
+}
+
+internal fun MarkerStyle?.icon() = when (this) {
+    MarkerStyle.PIN, null -> Icons.Default.Place
+    MarkerStyle.FLAG -> Icons.Default.Flag
+    MarkerStyle.STAR -> Icons.Default.RadioButtonUnchecked
+    MarkerStyle.CROSSHAIR -> Icons.Default.Person
+    MarkerStyle.CHECKMARK -> Icons.Default.Check
 }

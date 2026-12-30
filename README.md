@@ -55,7 +55,7 @@ On dual-screen devices, release builds capture the screen opposite the Game Twin
 
 ## Tutorial videos
 
-Start with [Essentials (2:47)](tutorials/v1/tour_essentials.mp4) for a quick introduction, or watch [Advanced (6:47)](tutorials/v1/tour_advanced.mp4) for a closer look at the tools.
+Watch [Essentials (3:19)](tutorials/v1/tour_essentials.mp4) to add a game, save a guide, mark a map, choose tools and use Overlay Mode. Advanced is coming soon.
 
 | Feature | Preview | Feature | Preview |
 | --- | --- | --- | --- |

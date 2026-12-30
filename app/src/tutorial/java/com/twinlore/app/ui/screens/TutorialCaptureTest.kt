@@ -71,7 +71,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TutorialCaptureTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-    private val game = "Cease & Descend"
+    private val game = "Metro-Droid"
     private val accent = Color(0xfff55367)
     private val owner =
         object : ViewModelStoreOwner {
@@ -89,8 +89,8 @@ class TutorialCaptureTest {
     }
     private val docs =
         listOf(
-                "txt" to "Vent shaft walkthrough",
-                "pdf" to "Sue P. Nova’s field manual",
+                "txt" to "Blue lock walkthrough",
+                "pdf" to "Metro-Droid field manual",
                 "cbz" to "Sector maps",
             )
             .mapIndexed { i, (format, title) ->
@@ -294,7 +294,7 @@ class TutorialCaptureTest {
         val picker = mock<VgmapsPickerViewModel>()
         val entry = VgmapsEntry(game, "SNES", "sample")
         val url = File(dir, "doc2.png").toURI().toString()
-        val maps = listOf(VgmapsMap("Patent Office", url))
+        val maps = listOf(VgmapsMap("Flooded Line", url))
         whenever(model.forGame(game)).thenReturn(picker)
         whenever(picker.state).thenReturn(MutableStateFlow(
             VgmapsPickerState.Ready(listOf(entry), entry, maps, setOf(url))
@@ -670,11 +670,11 @@ class TutorialCaptureTest {
     fun ai() {
         val chat = mock<AiAssistantViewModel>()
         val question =
-            AiMessage(AiRole.USER, "How do I fit in this vent?", File(dir, "shot.png").path)
+            AiMessage(AiRole.USER, "How do I open the blue door?", File(dir, "shot.png").path)
         val reply =
             AiMessage(
                 AiRole.MODEL,
-                "Use the Fold Suit. Sue turns into a cube. The sphere was taken.",
+                "Jump to the upper ledge and fire one missile at the blue lock.",
             )
         capture("ai", 4) { step ->
             val state =
@@ -721,16 +721,16 @@ class TutorialCaptureTest {
                         whenever(completionByTabId)
                             .thenReturn(MutableStateFlow(mapOf("t" to (if (n == 4) (0 to 3) else (n to 3)))))
                         val section =
-                            ChecklistSection("s", "v", "t", "Patent Office", true, 0, 0, 0)
+                            ChecklistSection("s", "v", "t", "Flooded Line", true, 0, 0, 0)
                         val items =
                             (if (n == 4) listOf(
                                 "Door code: 0451",
                                 "Shop opens at dusk",
                                 "Spare key under the east stairs",
                             ) else listOf(
-                                    "Find the Fold Suit",
-                                    "Sneak past Al I. Bi",
-                                    "File the escape plan",
+                                    "Collect a missile",
+                                    "Cross the acid pool",
+                                    "Open the blue door",
                                 ))
                                 .mapIndexed { i, title ->
                                     ChecklistItem("$i", "v", "t", "s", title, n < 4 && i < n, i, 0, 0)
@@ -798,7 +798,7 @@ class TutorialCaptureTest {
     fun images() =
         capture("images", 5) { step ->
             val screenshot = step == 1
-            VaultFrame(2, if (screenshot) "Screenshot" else "Sector 7  /  Patent Office", essentials = step != 4) {
+            VaultFrame(2, if (screenshot) "Screenshot" else "Sector 7  /  Flooded Line", essentials = step != 4) {
                 val marks =
                     listOf(MapMarker("a", .717f, .56f, 1f, 0f, 0f, 1))
                         .take(if (step == 3) 1 else 0)

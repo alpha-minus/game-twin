@@ -249,15 +249,15 @@ python3 scripts/render-previews.py app/build/tutorials --encode
 Check `app/build/tutorials/review.jpg` and play the MP4s after a UI change.
 Tap positions in `scripts/render-previews.py` refer to the 1200 × 960 capture before
 the caption band is added. The script loads the illustrated covers from
-`scripts/tour/covers` and the gameplay scene from `scripts/tour/cease-and-descend.png`.
+`scripts/tour/covers` and the gameplay scene from `scripts/tour/metro-droid.png`.
 The silent videos live in `tutorials/v1/` outside the APK.
 
 ### First-start tour
 
-The two MP4s in `tutorials/v1/tour_*.mp4` combine the previews,
-additional Compose captures, status bar screenshots and fictional game scenes. To rebuild with the
-checked-in previews, run the following from the repository root with Python 3.10+,
-curl, Noto Sans Mono Regular and the tools above.
+Essentials combines Compose captures, controls from the image and sleep
+previews, and original Metro-Droid artwork. The overlay and intermediate
+states are composed in `scripts/tour/story.py`. Use Python 3.10+, Pillow,
+FFmpeg and Noto Sans Mono Regular.
 
 ```sh
 python3 scripts/render-previews.py app/build/tutorials
@@ -265,12 +265,10 @@ python3 scripts/render-previews.py app/build/tutorials
 python3 scripts/tour/render.py app/build/tour-media
 ```
 
-The last command downloads missing release media from the GitHub attachments
-in `scripts/tour/sources.txt`. The app downloads each video on first use.
-Each section of `scripts/tour/steps.tsv` is one video. A row lists seconds and
-source (preview name, capture PNG, scene from `scenes.py` or numbered attachment) and offset in seconds.
-The renderer plays previews at one third speed. Use a title row to start a chapter.
-It writes the chapter times and titles to the tour TSVs in app/src/main/assets.
+The renderer reads `scripts/tour/steps.tsv`. Each row starts with a duration
+in seconds, a scene name and a reserved offset of zero. Use a title row to
+start a chapter. The renderer writes the chapter times and titles to
+`app/src/main/assets/tour_essentials.tsv`.
 For each row, append the instruction and optional tap
 coordinates as tab-separated fields. Coordinates are x,y on the final 960 × 864
 frame. Check tap positions after UI changes and keep durations in sync with

@@ -1,13 +1,14 @@
 package com.twinlore.app.domain
 
 /**
- * Enum representing the 4 marker styles available for map markers
+ * Enum representing the marker styles available for map markers
  */
 enum class MarkerStyle(val id: Int) {
     PIN(1),
     FLAG(2),
     STAR(3),
-    CROSSHAIR(4);
+    CROSSHAIR(4),
+    CHECKMARK(5);
     
     /**
      * Display name for the marker style in menus
@@ -18,6 +19,7 @@ enum class MarkerStyle(val id: Int) {
             FLAG -> "Flag"
             STAR -> "Circle"
             CROSSHAIR -> "Person"
+            CHECKMARK -> "Checkmark"
         }
     
     companion object {

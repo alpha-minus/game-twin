@@ -1,15 +1,15 @@
-"""Rebuild the offline tours with real Compose captures and preview footage."""
+"""Build Essentials from Compose controls, artwork and scripted transitions."""
 from functools import lru_cache
 from pathlib import Path
 import math
-from story import story
-from scenes import font
+import runpy
 import subprocess
 import sys
 import textwrap
 
 from PIL import Image, ImageDraw, ImageFont
-from scenes import scene
+from scenes import font
+from story import story
 
 HERE = Path(__file__).resolve().parent
 RAW = HERE.parents[1] / 'tutorials/v1'
@@ -55,51 +55,20 @@ def tap(draw, point, t):
 
 
 @lru_cache(None)
-def map_art():
-    return next(viewport('images', 7, 1)).crop((30, 110, 930, 677))
+def preview(name, at):
+    data = subprocess.check_output([
+        'ffmpeg', '-v', 'error', '-ss', str(at), '-i', str(RAW / f'preview_{name}.mp4'),
+        '-vf', 'crop=960:768:0:96,scale=900:720,pad=960:720:30:0',
+        '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
+    return Image.frombytes('RGB', (960, 720), data)
 
 
 def viewport(media, offset, count):
-    stills = {'opened': ('images', 7), 'finished': ('checklists', 8), 'tools': ('sleep', 1.7)}
-    if media in stills:
-        yield from [next(viewport(*stills[media], 1))] * count
-        return
-    if media in ('first', 'manual', 'suggest', 'saved', 'saving', 'reading',
-                 'scroll', 'map', 'options', 'album'):
-        for i in range(count):
-            if i == 0 or media in ('scroll', 'saving'):
-                t = min(1, max(0, (i / count - .2) / .55))
-                shot = story(media, CAPTURES, map_art(),
-                             1 if media in ('map', 'options') else t*t*(3-2*t))
-            yield shot
-        return
-    # The original clips have a 96px caption strip. Retain the app viewport
-    # and reuse their timed instructions below it, like the new captures.
-    if media in ("thor", "launcher", "sync"):
-        for i in range(count):
-            yield scene(media, offset + i / FPS)
-        return
-    video = not media.isdigit() and not media.endswith('.png')
-    source = (RAW / f'preview_{media}.mp4' if video else
-              CACHE / media if media.isdigit() else CAPTURES / media)
-    still = not video
-    args = ['ffmpeg', '-v', 'error', '-threads', '1']
-    args += ['-ss', str(offset), '-i', str(source)]
-    filters = ['crop=960:768:0:96'] if video else []
-    filters += ['scale=960:720:force_original_aspect_ratio=decrease:flags=lanczos',
-                'pad=960:720:(ow-iw)/2:(oh-ih)/2']
-    if not still:
-        filters += ['setpts=3*(PTS-STARTPTS)', f'fps={FPS}', 'tpad=stop_mode=clone:stop_duration=5']
-    args += ['-vf', ','.join(filters), '-frames:v', str(1 if still else count),
-             '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']
-    with subprocess.Popen(args, stdout=subprocess.PIPE) as decoder:
-        for i in range(count):
-            if not still or i == 0:
-                data = decoder.stdout.read(WIDTH * VIEW * 3)
-                assert len(data) == WIDTH * VIEW * 3, (media, i)
-                shot = Image.frombytes('RGB', (WIDTH, VIEW), data)
-            yield shot
-    assert decoder.returncode == 0, media
+    for i in range(count):
+        if i == 0 or media in ('scroll', 'saving', 'unfold', 'fold'):
+            t = min(1, max(0, (i / FPS - .1) / (.45 if media in ('fold', 'unfold') else 2.4)))
+            shot = story(media, CAPTURES, CACHE, preview, t*t*(3-2*t))
+        yield shot
 
 
 def render(name, steps):
@@ -119,11 +88,12 @@ def render(name, steps):
         for seconds, media, offset, *fields in rows:
             count = round(float(seconds) * FPS)
             points = [tuple(map(int, p.split(','))) for p in fields[1:]]
-            if media == 'title':
-                chapters.append((elapsed // FPS, fields[0]))
+            if media in ('title', 'end'):
+                if media == 'title':
+                    chapters.append((elapsed // FPS, fields[0]))
                 card = Image.new('RGB', (WIDTH, VIEW), '#101014')
                 pen = ImageDraw.Draw(card)
-                pen.text((74, 284), f'{name.upper()}   /   {len(chapters):02}', '#ff5273', font(26))
+                pen.text((74, 284), 'GAME TWIN' if media == 'end' else f'{name.upper()}   /   {len(chapters):02}', '#ff5273', font(26))
                 pen.text((70, 342), fields[0], 'white', font(48))
                 pen.rectangle((74, 434, 166, 440), fill=CRIMSON)
                 shots = [card] * count
@@ -131,7 +101,7 @@ def render(name, steps):
                 shots = viewport(media, float(offset), count)
             for i, shot in enumerate(shots):
                 frame.paste(shot)
-                frame.paste(subtitle(fields[0]) if media != 'title' else 'black',
+                frame.paste(subtitle(fields[0]) if media not in ('title', 'end') else 'black',
                             (0, VIEW, WIDTH, HEIGHT))
                 draw.rectangle((0, VIEW, WIDTH, VIEW+3), fill='#272727')
                 draw.rectangle((0, VIEW, WIDTH*(elapsed+1)//total, VIEW+3), fill=CRIMSON)
@@ -151,15 +121,8 @@ def render(name, steps):
     print(name, total / FPS, flush=True)
 
 
-for line in (HERE / 'sources.txt').read_text().splitlines():
-    key, url = line.split()
-    if not (CACHE / key).exists():
-        subprocess.run(['curl', '-fsSL', url, '-o', str(CACHE / key)], check=True)
-
-parts = (HERE / 'steps.tsv').read_text().strip().split('\n\n')
-for name, steps in zip(('essentials', 'advanced'), parts, strict=True):
-    for row in steps.splitlines():
-        subtitle(row.split('\t')[3])
-for name, steps in zip(('essentials', 'advanced'), parts, strict=True):
-    if len(sys.argv) == 2 or name == sys.argv[2]:
-        render(name, steps)
+runpy.run_path(str(HERE.parent / 'render-previews.py'))['fixtures'](CACHE)
+steps = (HERE / 'steps.tsv').read_text().strip()
+for row in steps.splitlines():
+    subtitle(row.split('\t')[3])
+render('essentials', steps)

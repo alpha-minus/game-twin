@@ -2107,12 +2107,7 @@ private fun MapSheetFilterDialog(
                             .padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val icon = when (style) {
-                            MarkerStyle.PIN -> Icons.Default.Place
-                            MarkerStyle.FLAG -> Icons.Default.Flag
-                            MarkerStyle.STAR -> Icons.Default.RadioButtonUnchecked // Circle icon
-                            MarkerStyle.CROSSHAIR -> Icons.Default.Person // Person icon
-                        }
+                        val icon = style.icon()
                         Icon(
                             imageVector = icon,
                             contentDescription = style.displayName,

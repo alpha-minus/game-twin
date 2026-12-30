@@ -126,9 +126,8 @@
     <string name="feature_checklist_external_ai">Copy a prompt for an AI tool</string>
     <string name="tour_title">Take a tour</string>
     <string name="tour_welcome">Welcome to Game Twin!</string>
-    <string name="tour_intro">Start with Essentials or jump to Advanced. Tap the time to choose a topic.</string>
-    <string name="tour_essentials">Essentials · 2:47</string>
-    <string name="tour_advanced">Advanced · 6:47</string>
+    <string name="tour_intro">Learn the essentials. Tap the time to jump to a topic.</string>
+    <string name="tour_essentials">Essentials · 3:19</string>
     <string name="tour_skip">Skip tour</string>
 </resources>
 

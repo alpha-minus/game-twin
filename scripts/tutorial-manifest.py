@@ -19,6 +19,6 @@ for path in sorted((root / "tutorials/v1").glob("*.mp4")):
     if path.stem.startswith("tour_"):
         chapters = manifest.with_name(path.stem + ".tsv")
         entries[path.stem]["chapters"] = hashlib.sha256(chapters.read_bytes()).hexdigest()
-if len(entries) != 10:
-    raise SystemExit("Expected eight previews and two tours")
+if len(entries) != 9 or "tour_essentials" not in entries:
+    raise SystemExit("Expected eight previews and Essentials")
 manifest.write_text(json.dumps(entries, indent=2) + "\n")

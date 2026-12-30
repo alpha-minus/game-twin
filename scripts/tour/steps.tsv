@@ -1,93 +1,46 @@
-4	title	0	Find your first game
-8	history0.png	0	Play a game first. Back in Game Twin, tap Detect last played game.	480,360
-8	history1.png	0	Tap Open Android settings. Allow file access, then come back to Game Twin.	710,477
-6	history2.png	0	ES-DE is connected. Check the name under Last played.
-5	history2.png	0	Tap Done to add Cease & Descend.	770,569
-6	first	0	One game is now in the library. Tap its cover.	183,300
-7	manual	0	Guide already lists one PDF. It came from this device.
-8	manual	0	Game Twin links matching local files automatically. That saves space by avoiding extra copies.
-4	title	0	Save a guide offline
-6	manual	0	Tap Browse Guide above the manual.	438,116
-7	suggest	0	The first GameFAQs result goes straight to this game. Tap it to open the walkthrough.	363,218
-6	browser0.png	0	The walkthrough opens in Browser. Check that this is the page you want.
-5	browser0.png	0	Tap the download arrow at the top right.	816,77
-7	downloads0.png	0	Choose Save guide to keep this page for offline reading.	116,380
-4	saving	0	Wait for the download to finish.
-5	browser0.png	0	Now tap Guide at the bottom.	325,665
-6	saved	0	The walkthrough is above your PDF. Tap it.	340,295
-7	reading	0	You can read the saved page even when you’re offline.
-4	title	0	Keep a map
-5	reading	0	Tap Browser to return to the original page.	640,666
-6	browser0.png	0	Here’s the same walkthrough. Scroll down to the map.
-6	scroll	0	Look for the map of the Patent Office.
-6	map	0	Touch and hold the map until Image Options appears.	520,390
-6	options	0	Tap Save Image.	194,450
-5	map	0	Open Image at the bottom of the screen.	480,666
-6	album	0	Tap the saved map to see it full size.	170,286
-7	opened	0	Now you can check the route without finding the web page again.
-7	opened	0	Your map and walkthrough are both saved with Cease & Descend.
-
-4	title	0	Unlocks and progress
-4	sleep	0	Open Tools at the bottom of the screen.
-5	tools	0	Turn on Achievements, Checklists and AI Assistant.
-6	setup0.png	0	In Achieve, tap Set up RetroAchievements.	250,116
-7	setup1.png	0	Save your API key if asked. This example already has a key.
-7	setup1.png	0	Enter your RetroAchievements username, then tap Connect.	212,300	123,375
-6	achievements	1.5	Once connected, tap the search field above the list.
-10	achievements	3.5	Type part of an achievement name. Read the requirement under the matching result.
-6	library0.png	0	Back in the library, tap the graph to open Journey.	797,47
-6	journey	2	Choose a time span and tap Load.
-12	journey	4	Watch the unlocks appear over time. Compare your progress with another player.
-7	statistics0.png	0	Open Statistics in Journey to compare time spent on each game.
-4	title	0	Checklists and notes
-7	setup4.png	0	In Checklist, tap Add section. Name it after the area you’re exploring.	381,80
-7	checklists0.png	0	Add one task per item. Here are three goals for the Patent Office.
-5	checklists	1.5	Tap the box beside the first goal.
-6	checklists	3.17	Check off the next two goals as you finish them.
-7	checklists	6.17	Watch the progress ring fill when you finish the last task.
-7	finished	0	For a separate list, tap + Tab and call it Notes.	456,104
-8	checklists4.png	0	Add a section and enter each note as an item. Leave door codes unchecked.
-8	setup4.png	0	Already have a list? Import checklist accepts Markdown with one task per line.
-4	title	0	Maps and the overlay
-6	images	7	Open a saved map. Hold an M to mark a missile upgrade.
-5	images	10	Choose a pin for the spot.
-7	images	12.5	The marker stays on the map so you can find the upgrade later.
-8	1	0	Tap Overlay in the game’s top bar. Allow Game Twin to appear over other apps.	884,360
-7	overlay0.png	0	Open Image in the panel. The map is now visible over the game.
-7	overlay0.png	0	Use Swap to move the panel. Tap its handle when you want to hide it.
-7	settings5.png	0	In Settings, open Look & Feel and set Status Bar to Performance.	778,657
-8	10	0	Look beside the clock for CPU and memory use. Tap the status area to hide them.
-4	title	0	Ask for a hint
-6	setup2.png	0	In AI, tap Set up AI Assistant.	218,188
-8	setup3.png	0	Tap Edit to add your Gemini API key. Google may charge for use.	827,223
-6	ai	1.5	Back in AI, attach a screenshot. Check it for private details.
-5	ai	3.5	Ask for a hint and tap Send.
-10	ai	5.17	The screenshot stays with your question. Read the reply below it.
-4	title	0	Match the cover colors
-7	settings7.png	0	In Settings, open Look & Feel and turn on Adaptive Accent Color.	841,50
-7	settings5.png	0	On supported handhelds, turn on LED follows accent color.	841,343
-4	thor	0	Notice the blue rings around the sticks.
-5	thor	4	Switch games. The new cover changes the lights to red.
-6	thor	9	The next game brings a different color. No manual adjustment is needed.
-4	title	0	Apps and emulators
-6	settings6.png	0	In Look & Feel, set Library view to Apps.	831,39
-6	launcher	0	Back in Library, expand All apps to see your installed apps.
-7	catalog0.png	0	Open Browse emulators in the library. The arrow downloads a single emulator.
-7	catalog0.png	0	To track updates in Obtainium, tap Add to Obtainium and confirm there.
-7	catalog1.png	0	For several apps, select their checkboxes. Tap the export button at the top.	871,45
-8	catalog1.png	0	In Obtainium, open Import/Export and choose Obtainium import. Select the file you exported.
-7	settings1.png	0	For ES-DE, open Auto Game Detection and scan or choose its folder manually.	244,492
-6	history2.png	0	Look for Connected beside ES-DE and check the last game it found.
-4	title	0	Sync two devices
-8	settings3.png	0	On your first device, open Library Data & Sync. Tap Choose library folder.	231,663
-8	settings4.png	0	Move the library there. Use Syncthing to mirror the whole GameTwin folder.
-8	settings3.png	0	Wait for the copy to finish. On device two, choose the mirrored folder and load it.	237,662
-8	sync	0	After the folders sync, review the changes. Check which version will be kept.
-6	sync	0	Tap Sync to apply the changes.	720,610
-6	library0.png	0	Check the library on the second device for the new game, Astral Vow.
-4	title	0	Dim the second screen
-6	sleep	0	Open Tools and scroll down to Sleep.
-6	sleep	2	Turn on Sleep and close Tools.
-7	sleep	4	Tap Sleep to darken the display without losing your place.
-5	sleep	6.67	Tap anywhere to wake the screen.
-3	sleep	8.75	You’re back on the same page.
+3	title	0	Find your first game
+6	history0.png	0	Play a game, then tap Detect last played game in Game Twin.	480,360
+6	history1.png	0	Open Android settings, allow file access and return to Game Twin.	710,477
+5	history2.png	0	Check the last game ES-DE found. Tap Done.	770,569
+4	first	0	Tap the new cover in your library.	183,300
+4	found	0	Game Twin found this PDF on your device.
+6	found	0	It links matching local files automatically. You save space because there’s no extra copy.
+3	title	0	Save a guide offline
+4	manual	0	Tap Browse Guide above the manual.	438,116
+5	suggest	0	Open the suggested GameFAQs walkthrough.	363,218
+4	browser0.png	0	The walkthrough opens in Browser.
+4	browser0.png	0	Tap the download arrow at the top right.	816,77
+5	downloads0.png	0	Choose Save guide to keep this page offline.	116,380
+3	saving	0	Wait for the download to finish.
+4	browser0.png	0	Tap Guide to find the saved copy.	325,665
+5	saved	0	The walkthrough is above your PDF. Tap it.	340,295
+5	reading	0	You can now read this page offline.
+3	title	0	Save and mark a map
+4	reading	0	Return to the original page in Browser.	640,666
+3	browser0.png	0	Scroll down to the map.
+4	scroll	0	Here’s the map of the Flooded Line.
+5	map	0	Touch and hold the map to open Image Options.	520,390
+4	options	0	Tap Save Image.	194,450
+4	map	0	Now open Image.	480,666
+4	album	0	Tap the saved map to see it full size.	170,286
+5	opened	0	Found a missile upgrade? Hold the M to mark its location.	653,403
+4	picker	0	Choose the checkmark.	689,346
+5	marked	0	The checkmark shows which upgrade you’ve collected.
+3	title	0	Choose your tools
+4	marked	0	Tap Tools to see more features.	801,665
+5	off	0	Turn on Achievements to add it to the bottom bar.	714,559
+4	on	0	Close Tools to see the new tab.	480,36
+4	enabled	0	Achieve is now beside Image. Open Tools again.	844,665
+5	on	0	Turn off Achievements to hide the tab.	714,559
+4	off	0	Your choices apply to every game. Close Tools.	480,36
+4	marked	0	The tab is gone. Tap Guide to reopen your walkthrough.	328,667
+3	title	0	Check a guide while playing
+5	reading	0	In landscape, tap the overlay icon in the top right.	912,26
+6	permission	0	Tap Continue. Allow Game Twin to appear over other apps in Android settings.	732,524
+5	folded	0	The handle floats over any app. Tap it to check your guide.	916,360
+5	unfold	0	Here’s the same page, right over your game.
+4	panel	0	Tap the handle to fold the guide away.	916,360
+4	fold	0	You have the whole screen back.
+4	folded	0	Need another look? Tap the handle again.	916,360
+5	unfold	0	Your guide opens where you left off.
+4	end	0	Advanced coming soon

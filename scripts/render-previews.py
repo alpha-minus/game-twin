@@ -99,12 +99,12 @@ def map_art():
                     1,
                 )
     for x, y, s in [
-        (80, 146, "Dock A"),
+        (80, 146, "Depot"),
         (473, 294, "Vents"),
-        (737, 140, "Patent Office"),
+        (737, 140, "Flooded Line"),
         (500, 520, "Lift"),
     ]:
-        txt(x, y, s, 27 if s == "Patent Office" else 32)
+        txt(x, y, s, 27 if s == "Flooded Line" else 32)
 
     # Printed pickups belong to the saved map. The player adds a separate pin.
     def pickup(x, y, symbol, color):
@@ -147,37 +147,37 @@ def fixtures(directory):
             dot(68, 31, 8, W)
         icon.save(directory / f"b{i}.png")
     assets = Path(__file__).parent / "tour"
-    with Image.open(assets / "cease-and-descend.png") as screenshot:
+    with Image.open(assets / "metro-droid.png") as screenshot:
         art = screenshot.convert("RGB")
-    for i, title in enumerate(("cease-and-descend", "astral-vow", "duskkeep")):
-        with Image.open(assets / "covers" / f"{title}.jpg") as cover:
+    for i, title in enumerate(("metro-droid", "astral-vow", "duskkeep")):
+        with Image.open(assets / "covers" / (title + (".png" if i == 0 else ".jpg"))) as cover:
             cover.save(directory / f"cover{i}.png")
     art.save(directory / "shot.png")
     map_art().save(directory / "doc2.png")
     im = Image.new("RGB", (1200, 700), "#161719")
     d = ImageDraw.Draw(im)
-    txt(60, 73, "SECTOR 07   /   PATENT OFFICE", 32, G)
-    txt(60, 162, "Vent shaft route", 54)
+    txt(60, 73, "SECTOR 07   /   FLOODED LINE", 32, G)
+    txt(60, 162, "Blue lock route", 54)
     for i, words in enumerate(
         [
-            "Pick up the Fold Suit in the mailroom.",
-            "Duck under the scanner, then head right.",
-            "Press down twice to fold into a cube.",
+            "Jump across the acid to the upper ledge.",
+            "Aim at the blue lock on the right.",
+            "Fire one missile to open the door.",
             "",
-            "The sphere was taken.",
+            "Save your energy for the next tunnel.",
         ]
     ):
         txt(60, 262 + i * 67, words, 40, W, False)
     im.save(directory / "doc0.png")
     im = Image.new("RGB", (1200, 700), "#f8edd6")
     d = ImageDraw.Draw(im)
-    txt(45, 76, "SUE P. NOVA    /    FIELD MANUAL", 32, "#96355b")
+    txt(45, 76, "METRO-DROID    /    FIELD MANUAL", 32, "#96355b")
     txt(1150, 76, "07", 32, B, True, "rm")
     line([(45, 130), (1150, 130)], B, 3)
     im.paste(art.resize((600, 336), Image.Resampling.NEAREST), (45, 192))
-    txt(686, 234, "The Fold Suit", 49, B)
+    txt(686, 234, "Plasma rifle", 49, B)
     for i, s in enumerate(
-        ["Compact. Stackable.", "Fits in most vents.", "Doesn’t roll downhill."]
+        ["Charge to fire.", "Use it on drones.", "Save your missiles."]
     ):
         txt(686, 340 + i * 62, s, 36, B, False)
     im.save(directory / "doc1.png")
@@ -188,10 +188,10 @@ def fixtures(directory):
     rect(48, 134, 1104, 110, P, 32)
     query = "missile locations "
     txt(86, 187, query, 46)
-    txt(86 + font(46, True).getlength(query), 187, "Cease & Descend", 46, G)
+    txt(86 + font(46, True).getlength(query), 187, "Metro-Droid", 46, G)
     txt(56, 356, "All 12 missile upgrades", 52, C)
-    txt(56, 448, "Sector 7  /  Patent Office", 36)
-    txt(56, 518, "Look behind the filing cabinet marked “Top Secret”.", 38, W, False)
+    txt(56, 448, "Sector 7  /  Flooded Line", 36)
+    txt(56, 518, "Check the tunnel under the flooded station.", 38, W, False)
     im.save(directory / "doc3.png")
 
 
