@@ -228,5 +228,83 @@
     "title": "Subnautica: Below Zero",
     "guideId": "2100915424",
     "appId": 848450
+  },
+  {
+    "title": "A Hat in Time",
+    "guideId": "1269978226",
+    "appId": 253230,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "Dishonored",
+    "guideId": "321263872",
+    "appId": 205100,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "Don't Starve Together",
+    "guideId": "1956458864",
+    "appId": 322330,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "Dying Light",
+    "guideId": "2882328771",
+    "appId": 239140,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "Half-Life",
+    "guideId": "141354396",
+    "appId": 70,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "Half-Life 2",
+    "guideId": "216105493",
+    "appId": 220,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "Metal Gear Solid V: Ground Zeroes",
+    "guideId": "470422663",
+    "appId": 311340,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "Metal Gear Solid V: The Phantom Pain",
+    "guideId": "523110404",
+    "appId": 287700,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "Portal",
+    "guideId": "2618979221",
+    "appId": 400,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "Portal 2",
+    "guideId": "317294401",
+    "appId": 620,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "South Park: The Stick of Truth",
+    "guideId": "578106282",
+    "appId": 213670,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "Stray",
+    "guideId": "2854261030",
+    "appId": 1332010,
+    "exactTitleOnly": true
+  },
+  {
+    "title": "Valheim",
+    "guideId": "2815110130",
+    "appId": 892970,
+    "exactTitleOnly": true
   }
 ]
