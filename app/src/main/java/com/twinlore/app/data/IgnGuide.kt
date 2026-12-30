@@ -29,3 +29,22 @@ internal fun ignGuideUrl(gameName: String): String {
     return if (slug.isEmpty()) "https://www.ign.com/wikis"
     else "https://www.ign.com/wikis/$slug"
 }
+
+internal fun ignSearchFallback(gameName: String?, url: String?): String? {
+    val name = gameName?.trim() ?: return null
+    if (ignSlug(name).isEmpty() || url?.substringBefore('#')?.trimEnd('/') != ignGuideUrl(name)) return null
+    val query = java.net.URLEncoder.encode(name, "UTF-8")
+    return "https://www.ign.com/search?q=$query&type=Guides&intent=guides"
+}
+
+// IGN can render an error page with a successful HTTP response.
+internal val ignMissingPageJs = """
+    (function() {
+        var missing = /^(?:oops[!,.]?\s*)?(?:404[\s:–-]*)?(?:(?:this |the |that )?page (?:not found|doesn['’]t exist|does not exist)|404)(?:[.!]|\s*[-|] IGN)?$/i;
+        if (missing.test(document.title.trim())) return true;
+        var heading = document.querySelector('main h1, h1, [role="heading"]');
+        if (heading && missing.test(heading.innerText.trim())) return true;
+        return (document.body.innerText || '').trim().split(/\n+/).slice(0, 12)
+            .some(function(line) { return line.trim() !== '404' && missing.test(line.trim()); });
+    })()
+""".trimIndent()

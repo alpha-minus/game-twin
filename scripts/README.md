@@ -255,7 +255,7 @@ The silent videos live in `tutorials/v1/` outside the APK.
 ### First-start tour
 
 The two MP4s in `tutorials/v1/tour_*.mp4` combine the previews,
-additional Compose captures and Game Twin release media. To rebuild with the
+additional Compose captures, status bar screenshots and fictional game scenes. To rebuild with the
 checked-in previews, run the following from the repository root with Python 3.10+,
 curl, Noto Sans Mono Regular and the tools above.
 
@@ -268,7 +268,7 @@ python3 scripts/tour/render.py app/build/tour-media
 The last command downloads missing release media from the GitHub attachments
 in `scripts/tour/sources.txt`. The app downloads each video on first use.
 Each section of `scripts/tour/steps.tsv` is one video. A row lists seconds and
-source (preview name, capture PNG or numbered attachment) and offset in seconds.
+source (preview name, capture PNG, scene from `scenes.py` or numbered attachment) and offset in seconds.
 Preview clips reuse their timed captions by default. To specify a caption,
 append the instruction and optional tap
 coordinates as tab-separated fields. Coordinates are x,y on the final 960 × 864
