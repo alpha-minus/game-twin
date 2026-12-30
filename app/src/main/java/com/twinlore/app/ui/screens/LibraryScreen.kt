@@ -1270,11 +1270,9 @@ fun LibraryScreen(
             }
         }
     }
-    var showFolderExplanationDialog by remember { mutableStateOf(false) }
     val startAutoDetect = rememberAutoDetectAction(
         viewModel = settingsViewModel,
         onReady = refreshPlayHistory,
-        onManualSetup = { showFolderExplanationDialog = true },
     )
     val triggerLibraryRefresh: () -> Unit = {
         if (!automaticHistory && lastPlayedSource == com.twinlore.app.data.LastPlayedSource.NOT_CONFIGURED) {
@@ -1477,56 +1475,21 @@ fun LibraryScreen(
     var showSearchModal by remember { mutableStateOf(false) }
     var selectedVaultForContextMenu by remember { mutableStateOf<Vault?>(null) }
 
-    // Method chosen in the choose-method dialog for the pick in flight. Saved only
-    // once the picked folder checks out; null for re-picks of the saved method.
-    var pickerSetupSource by remember { mutableStateOf<com.twinlore.app.data.LastPlayedSource?>(null) }
-
-    // Folder picker launcher for RetroArch history folder
-    val folderPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { folderUri: Uri? ->
-        val chosenSource = pickerSetupSource
-        pickerSetupSource = null
-        if (folderUri != null) {
-            try {
-                // Take persistable URI permission
-                context.contentResolver.takePersistableUriPermission(
-                    folderUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-                
-                // Handle folder selection in ViewModel
-                libraryViewModel.handleFolderSelection(folderUri, chosenSource)
-            } catch (e: Exception) {
-                Log.e("LibraryScreen", "Error handling folder selection", e)
-                libraryViewModel.cancelFolderSelection()
-            }
-        } else {
-            libraryViewModel.cancelFolderSelection()
-        }
-    }
-    
-    // The source picker is available after the user chooses manual setup.
-    var hasShownPicker by remember { mutableStateOf(false) }
     val needsSourceSetup by libraryViewModel.needsSourceSetup.collectAsState()
-    val sourceSetupFailure by libraryViewModel.sourceSetupFailure.collectAsState()
-
-    // A first-setup pick that held none of the launcher's files saved nothing:
-    // back to the choose-method dialog, which shows the failure so the user can retry.
-    LaunchedEffect(sourceSetupFailure) {
-        if (sourceSetupFailure != null) showFolderExplanationDialog = true
-    }
-    LaunchedEffect(showFolderExplanationDialog) {
-        if (!showFolderExplanationDialog) libraryViewModel.clearSourceSetupFailure()
-    }
-
-    LaunchedEffect(needsSourceSetup, needsFolderSelection) {
-        if ((needsSourceSetup || needsFolderSelection) && !showFolderExplanationDialog && !hasShownPicker) {
+    // Older single-source configurations can still signal a broken folder on refresh.
+    val retroArchHelp by libraryViewModel.pendingRetroArchHelpDialog.collectAsState()
+    val esdeHelp by libraryViewModel.pendingESDEHelpDialog.collectAsState()
+    val cocoonHelp by libraryViewModel.pendingCocoonHelpDialog.collectAsState()
+    val needsRepair = retroArchHelp || esdeHelp != null || cocoonHelp != null
+    LaunchedEffect(needsSourceSetup, needsFolderSelection, needsRepair) {
+        if (needsSourceSetup || needsFolderSelection || needsRepair) {
+            libraryViewModel.dismissRetroArchHelpDialog()
+            libraryViewModel.dismissESDEHelpDialog()
+            libraryViewModel.dismissCocoonHelpDialog()
             libraryViewModel.clearNeedsSourceSetup()
             libraryViewModel.cancelFolderSelection()
             startAutoDetect()
         }
-        if (!needsFolderSelection) hasShownPicker = false
     }
 
     // Toast emissions from per-vault local-media re-scan (long-press menu).
@@ -2831,123 +2794,6 @@ fun LibraryScreen(
                 android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
                 libScreenStorageMigrationProgress = null
             }
-        }
-
-        // RetroArch log-file help dialog. Auto-opens when refresh or folder pick
-        // lands on a non-Valid state (wrong folder, logging off, etc).
-        val pendingRetroArchHelpDialog by libraryViewModel.pendingRetroArchHelpDialog.collectAsState()
-        if (pendingRetroArchHelpDialog) {
-            com.twinlore.app.ui.components.RetroArchHelpDialog(
-                onPickFolder = {
-                    libraryViewModel.dismissRetroArchHelpDialog()
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching RA folder picker from help dialog", e)
-                    }
-                },
-                onDismiss = { libraryViewModel.dismissRetroArchHelpDialog() }
-            )
-        }
-
-        // ES-DE log-file help dialog. Same pattern as RetroArch.
-        val pendingESDEHelpDialog by libraryViewModel.pendingESDEHelpDialog.collectAsState()
-        if (pendingESDEHelpDialog != null) {
-            com.twinlore.app.ui.components.ESDELoggingHelpDialog(
-                state = pendingESDEHelpDialog,
-                onPickFolder = {
-                    libraryViewModel.dismissESDEHelpDialog()
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching ES-DE folder picker from help dialog", e)
-                    }
-                },
-                onDismiss = { libraryViewModel.dismissESDEHelpDialog() }
-            )
-        }
-
-        // Cocoon log-file help dialog. Same pattern as RetroArch.
-        val pendingCocoonHelpDialog by libraryViewModel.pendingCocoonHelpDialog.collectAsState()
-        if (pendingCocoonHelpDialog != null) {
-            com.twinlore.app.ui.components.CocoonLoggingHelpDialog(
-                state = pendingCocoonHelpDialog,
-                onPickFolder = {
-                    libraryViewModel.dismissCocoonHelpDialog()
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching Cocoon folder picker from help dialog", e)
-                    }
-                },
-                onDismiss = { libraryViewModel.dismissCocoonHelpDialog() }
-            )
-        }
-
-        // Play history source selection after explicit manual setup.
-        if (showFolderExplanationDialog) {
-            LastPlayedFolderExplanationDialog(
-                onSetRetroArch = {
-                    pickerSetupSource = com.twinlore.app.data.LastPlayedSource.RETROARCH
-                    hasShownPicker = true
-                    showFolderExplanationDialog = false
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching folder picker", e)
-                        libraryViewModel.cancelFolderSelection()
-                        hasShownPicker = false
-                        showFolderExplanationDialog = false
-                    }
-                },
-                onSetESDE = {
-                    pickerSetupSource = com.twinlore.app.data.LastPlayedSource.ES_DE
-                    hasShownPicker = true
-                    showFolderExplanationDialog = false
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching folder picker", e)
-                        libraryViewModel.cancelFolderSelection()
-                        hasShownPicker = false
-                        showFolderExplanationDialog = false
-                    }
-                },
-                onSetCocoon = {
-                    pickerSetupSource = com.twinlore.app.data.LastPlayedSource.COCOON
-                    hasShownPicker = true
-                    showFolderExplanationDialog = false
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching folder picker", e)
-                        libraryViewModel.cancelFolderSelection()
-                        hasShownPicker = false
-                        showFolderExplanationDialog = false
-                    }
-                },
-                onSetAchievements = {
-                    settingsViewModel.setLastPlayedSource(com.twinlore.app.data.LastPlayedSource.ACHIEVEMENTS)
-                    showFolderExplanationDialog = false
-                    libraryViewModel.cancelFolderSelection()
-                    if (hasAchievementCredentials) {
-                        detectionTransitionVersion++
-                    } else {
-                        mainViewModel.navigateToSettings(expandAchievements = true)
-                    }
-                },
-                onSkip = {
-                    showFolderExplanationDialog = false
-                    libraryViewModel.cancelFolderSelection()
-                    homeFolderPickScope.launch {
-                        kotlinx.coroutines.delay(100)
-                        try { addButtonFocusRequester.requestFocus() } catch (_: Exception) {}
-                    }
-                },
-                focusColor = displayFocusColor.color,
-                isDarkTheme = isDarkTheme,
-                errorMessage = sourceSetupFailure,
-            )
         }
 
         // Scraping progress indicator using Dialog to ensure it appears on top -
@@ -7488,144 +7334,6 @@ private fun HomeFolderRequiredDialog(
                     TextButton(onClick = onCancel) {
                         Text(
                             text = "Cancel",
-                            color = textColor.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Dialog when neither RetroArch nor ES-DE folder is set. Lets user choose which folder to set up or use RetroAchievements.
- */
-@Composable
-private fun LastPlayedFolderExplanationDialog(
-    onSetRetroArch: () -> Unit,
-    onSetESDE: () -> Unit,
-    onSetCocoon: () -> Unit,
-    onSetAchievements: () -> Unit,
-    onSkip: () -> Unit,
-    focusColor: Color,
-    isDarkTheme: Boolean,
-    errorMessage: String? = null,
-) {
-    
-    val paletteDialog = LocalThemePalette.current
-    val dialogBackgroundColor = paletteDialog.background
-    val textColor = paletteDialog.foreground
-
-    val config = LocalConfiguration.current
-    val maxDialogHeight = (config.screenHeightDp * 0.85f).dp
-
-    Dialog(
-        onDismissRequest = onSkip,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true
-        )
-    ) {
-        Card(
-            modifier = Modifier
-                .widthIn(min = 520.dp)
-                .fillMaxWidth(0.92f)
-                .heightIn(max = maxDialogHeight)
-                .padding(24.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = dialogBackgroundColor
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = stringResource(R.string.last_played_folder_dialog_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = textColor,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 4.dp),
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "Choose a method",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = textColor.copy(alpha = 0.6f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    textAlign = TextAlign.Center
-                )
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 16.dp),
-                        textAlign = TextAlign.Center
-                    )
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = onSetRetroArch,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = focusColor)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(text = "RetroArch", color = focusColor.getContrastingTextColor())
-                            Text(
-                                text = "(All Frontend Launchers)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = focusColor.getContrastingTextColor().copy(alpha = 0.7f)
-                            )
-                        }
-                    }
-                    Button(
-                        onClick = onSetESDE,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = focusColor)
-                    ) {
-                        Text(text = "ES-DE", color = focusColor.getContrastingTextColor())
-                    }
-                    Button(
-                        onClick = onSetCocoon,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = focusColor)
-                    ) {
-                        Text(text = "Cocoon", color = focusColor.getContrastingTextColor())
-                    }
-                    Button(
-                        onClick = onSetAchievements,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = focusColor)
-                    ) {
-                        Text(text = "Achievements (Steam / RetroAchievements)", color = focusColor.getContrastingTextColor())
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(
-                        onClick = onSkip,
-                        modifier = Modifier.widthIn(min = 96.dp)
-                    ) {
-                        Text(
-                            text = "Skip",
                             color = textColor.copy(alpha = 0.6f)
                         )
                     }

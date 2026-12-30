@@ -1,5 +1,11 @@
 package com.twinlore.app.ui.screens
 
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.assertHasNoClickAction
+import org.junit.Assert.assertEquals
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,8 +19,7 @@ import com.twinlore.app.data.PlayHistoryConnection
 import com.twinlore.app.data.PlayHistoryScan
 import com.twinlore.app.data.PlayHistorySourceStatus
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.assertHasClickAction
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,7 +35,7 @@ class AutoDetectDialogsTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun `detecting from the library offers the scan before manual setup`() {
+    fun `empty library scan offers source rows and cancel`() {
         val scan = MutableStateFlow<PlayHistoryScan?>(null)
         val viewModel = mock<SettingsViewModel> {
             on { hasPlayHistoryStorageAccess() } doReturn false
@@ -38,12 +43,10 @@ class AutoDetectDialogsTest {
             on { historyScan } doReturn scan
             on { historyScanFailed } doReturn MutableStateFlow(false)
         }
-        var manualSetup = false
         compose.setContent {
             MaterialTheme {
                 val detect = rememberAutoDetectAction(
                     viewModel = viewModel,
-                    onManualSetup = { manualSetup = true },
                 )
                 Button(onClick = detect) { Text("Detect last played game") }
             }
@@ -58,13 +61,13 @@ class AutoDetectDialogsTest {
         }
 
         compose.onNodeWithText("No play history found").assertExists()
-        compose.runOnIdle { assertFalse(manualSetup) }
-        compose.onNodeWithText("Set up manually").performClick()
-        compose.runOnIdle {
-            assertTrue(manualSetup)
-            verify(viewModel).useManualPlayHistory()
-        }
+        compose.onNodeWithText("Set up manually").assertDoesNotExist()
+        compose.onNodeWithText("NeoStation").performScrollTo().assertHasClickAction()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("No play history found").assertDoesNotExist()
+        compose.runOnIdle { verify(viewModel).dismissPlayHistoryScan() }
     }
+
     @Test
     @Config(qualifiers = "w360dp-h640dp")
     fun `mixed results keep text labels and actions available on a narrow screen`() {
@@ -99,8 +102,32 @@ class AutoDetectDialogsTest {
         compose.onNodeWithText("Metroid - Zero Mission").assertIsDisplayed()
         compose.onNodeWithText("Waiting for first launch").assertExists()
         compose.onNodeWithText("Connected").assertExists()
+        compose.onNodeWithText("Cocoon").assertHasClickAction()
+        compose.onNodeWithText("Set up manually").assertDoesNotExist()
         compose.onNodeWithText("Needs attention").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Done").assertIsDisplayed().performClick()
     }
 
+    @Test
+    fun `failed rows route clicks and gamepad A to the selected source`() {
+        val choices = mutableListOf<LastPlayedSource>()
+        val sources = listOf(
+            PlayHistorySourceStatus(LastPlayedSource.NEOSTATION, PlayHistoryConnection.Unavailable),
+            PlayHistorySourceStatus(LastPlayedSource.RETROARCH, PlayHistoryConnection.Attention),
+            PlayHistorySourceStatus(LastPlayedSource.ACHIEVEMENTS, PlayHistoryConnection.Connected),
+        )
+        compose.setContent {
+            MaterialTheme { PlayHistoryStatuses(sources, { choices.add(it) }) }
+        }
+        compose.onNodeWithText("NeoStation").performClick()
+        val row = compose.onNodeWithText("RetroArch")
+        row.performSemanticsAction(SemanticsActions.RequestFocus)
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            row.performKeyPress(androidx.compose.ui.input.key.KeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BUTTON_A)))
+        }
+        compose.onNodeWithText("Achievements").assertHasNoClickAction()
+        compose.runOnIdle {
+            assertEquals(listOf(LastPlayedSource.NEOSTATION, LastPlayedSource.RETROARCH), choices)
+        }
+    }
 }

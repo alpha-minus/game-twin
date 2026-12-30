@@ -17,6 +17,7 @@ import com.twinlore.app.data.HapticFeedbackIntensity
 import com.twinlore.app.data.CocoonLogParser
 import com.twinlore.app.data.AutomaticPlayHistory
 import com.twinlore.app.data.LastPlayedSource
+import com.twinlore.app.data.PlayHistoryFolder
 import com.twinlore.app.data.PlayHistoryScan
 import com.twinlore.app.data.PlayHistorySourceStatus
 import kotlinx.coroutines.CancellationException
@@ -744,7 +745,7 @@ class SettingsViewModel @Inject constructor(
     fun hasPlayHistoryStorageAccess(): Boolean =
         com.twinlore.app.data.esde.EsdeFsAccess.isGranted()
 
-    fun scanPlayHistory(neoFolder: String? = null) {
+    fun scanPlayHistory(folder: PlayHistoryFolder? = null) {
         if (historyScanJob?.isActive == true) return
         _historyScan.value = null
         _historyScanFailed.value = false
@@ -754,7 +755,7 @@ class SettingsViewModel @Inject constructor(
                 if (!hasPlayHistoryStorageAccess()) {
                     settingsRepository.setAllFilesPromptDeclined(true)
                 }
-                val result = automaticPlayHistory.scan(neoFolder)
+                val result = automaticPlayHistory.scan(folder)
                 _playHistoryStatus.value = result.sources
                 _historyScan.value = result
                 if (result.ready) reconcilePlayHistoryMedia()
