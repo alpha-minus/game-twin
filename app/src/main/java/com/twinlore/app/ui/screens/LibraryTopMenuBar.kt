@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import com.twinlore.app.R
-import com.twinlore.app.data.AppFont
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -113,11 +112,9 @@ fun LibraryTopMenuBar(
     val iconButtonContainerColor = Color.Transparent
 
     // App emblem (compass mark), tinted to the theme foreground (the assets are
-    // monochrome alpha masks). The Pixel font gets the blocky pixel-art compass; every
-    // other font uses the standard compass. Placement follows the status row, which only
+    // monochrome alpha masks). Placement follows the status row, which only
     // renders in landscape: portrait shows the emblem at the top-left where nothing else
     // sits; landscape centres it, since the clock/wifi/battery indicators take the left.
-    val appFont by settingsViewModel.appFont.collectAsState(initial = AppFont.DEFAULT)
     // The library emblem follows the selected app icon (not the font). Free icons
     // (Default/Pixel) render a monochrome mask tinted to the theme; premium icons
     // render their full-color compass medallion clipped to a circle.
@@ -328,7 +325,7 @@ fun LibraryTopMenuBar(
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 TopBarGlyph(
-                    pixelated = appFont == AppFont.PIXEL,
+                    pixelated = selectedIcon == com.twinlore.app.data.AppIcon.PIXEL,
                     materialIcon = Icons.Default.Search,
                     pixelRes = R.drawable.ic_pixel_search,
                     contentDescription = "Search",
@@ -401,7 +398,7 @@ fun LibraryTopMenuBar(
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 TopBarGlyph(
-                    pixelated = appFont == AppFont.PIXEL,
+                    pixelated = selectedIcon == com.twinlore.app.data.AppIcon.PIXEL,
                     materialIcon = Icons.Default.Refresh,
                     pixelRes = R.drawable.ic_pixel_refresh,
                     contentDescription = "Refresh Box Art",
@@ -477,7 +474,7 @@ fun LibraryTopMenuBar(
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 TopBarGlyph(
-                    pixelated = appFont == AppFont.PIXEL,
+                    pixelated = selectedIcon == com.twinlore.app.data.AppIcon.PIXEL,
                     materialIcon = Icons.Default.Add,
                     pixelRes = R.drawable.ic_pixel_add,
                     contentDescription = "Add Game",
@@ -545,7 +542,7 @@ fun LibraryTopMenuBar(
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 TopBarGlyph(
-                    pixelated = appFont == AppFont.PIXEL,
+                    pixelated = selectedIcon == com.twinlore.app.data.AppIcon.PIXEL,
                     materialIcon = Icons.Default.Timeline,
                     // Its own glyph: three milestone nodes climbing left to right, which is
                     // what the Material timeline says in the other fonts. It used to borrow
@@ -615,7 +612,7 @@ fun LibraryTopMenuBar(
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 TopBarGlyph(
-                    pixelated = appFont == AppFont.PIXEL,
+                    pixelated = selectedIcon == com.twinlore.app.data.AppIcon.PIXEL,
                     materialIcon = Icons.Default.Settings,
                     pixelRes = R.drawable.ic_pixel_settings,
                     contentDescription = "Settings",
@@ -631,7 +628,7 @@ fun LibraryTopMenuBar(
 
 /**
  * Top-bar glyph that swaps the Material vector for a tintable pixel-art PNG when the Pixel
- * font is active, so the chrome matches the blocky aesthetic. Both render at 22dp; the pixel
+ * app icon is active, so the chrome matches the blocky aesthetic. Both render at 22dp; the pixel
  * variant tints the alpha mask to the same colour the Material icon would use.
  */
 @Composable

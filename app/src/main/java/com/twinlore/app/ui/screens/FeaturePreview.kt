@@ -70,6 +70,7 @@ private fun FeaturePreviewDialog(title: String, feature: AppFeature, onDismiss: 
         AppFeature.IMAGES -> "preview_images"
         AppFeature.ACHIEVEMENTS -> "preview_achievements"
         AppFeature.CHECKLISTS -> "preview_checklists"
+        AppFeature.NOTES -> "preview_notes"
         AppFeature.BROWSER -> "preview_browser"
         AppFeature.AI_ASSISTANT -> "preview_ai"
         AppFeature.SLEEP -> "preview_sleep"

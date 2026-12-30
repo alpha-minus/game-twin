@@ -858,6 +858,7 @@ class FoldGuidePanelPresenter @Inject constructor(
     private fun tabForSurface(surface: FoldPanelSurface): VaultTab = when (surface) {
         FoldPanelSurface.IMAGE -> VaultTab.Map
         FoldPanelSurface.AWARDS -> VaultTab.Achievements
+        FoldPanelSurface.NOTES -> VaultTab.Notes
         FoldPanelSurface.CHECKLIST -> VaultTab.Checklist
         else -> VaultTab.Guide
     }
@@ -950,6 +951,7 @@ class FoldGuidePanelPresenter @Inject constructor(
                         FoldPanelSurface.IMAGE -> AppFeature.IMAGES in selected
                         FoldPanelSurface.AWARDS -> AppFeature.ACHIEVEMENTS in selected
                         FoldPanelSurface.CHECKLIST -> AppFeature.CHECKLISTS in selected
+                        FoldPanelSurface.NOTES -> AppFeature.NOTES in selected
                         FoldPanelSurface.SETTINGS -> true
                     }
                 }

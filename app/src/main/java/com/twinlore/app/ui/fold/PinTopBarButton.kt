@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.fold
 
+import com.twinlore.app.ui.navigation.navigationGlyph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -72,7 +73,7 @@ fun PinTopBarButtonContent(
             ),
     ) {
         Icon(
-            imageVector = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+            imageVector = navigationGlyph(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin),
             contentDescription = pinTopBarContentDescription(pinned),
             tint = tint ?: MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(iconSize),

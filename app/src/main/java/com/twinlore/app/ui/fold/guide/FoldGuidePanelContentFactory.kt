@@ -115,7 +115,7 @@ class AndroidFoldGuidePanelContentFactory @Inject constructor(
             CompositionLocalProvider(LocalCachedFocusColor provides accent) {
                 // The app's own theme, from the app's own settings. The panel drew
                 // its own approximation once and it never quite matched.
-                ThemedContent(paletteSelection = palette, appFont = font) {
+                ThemedContent(paletteSelection = palette, appFont = font, appIcon = state.appIcon) {
                     OverlayLedSync(vaultId = state.vaultId)
                     FoldGuidePanelScreen(
                         state = state,

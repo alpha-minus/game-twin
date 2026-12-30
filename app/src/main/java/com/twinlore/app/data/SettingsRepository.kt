@@ -71,6 +71,7 @@ class SettingsRepository @Inject constructor(
         
         // Settings keys
         private val THEME_KEY = stringPreferencesKey("theme")
+        private val NOTES_TEXT_ZOOM_KEY = floatPreferencesKey("notes_text_zoom")
         private val FONT_KEY = stringPreferencesKey("font")
         private val SELECTED_APP_ICON_KEY = stringPreferencesKey("selected_app_icon")
         private val ART_DISPLAY_MODE_KEY = stringPreferencesKey("art_display_mode")
@@ -322,8 +323,14 @@ class SettingsRepository @Inject constructor(
     }
 
     /**
-     * Get font setting
+     * Shared by Notes in the vault and overlay, independent of guide bookmarks.
      */
+    val notesTextZoom = dataStore.data.map { it[NOTES_TEXT_ZOOM_KEY] ?: 1f }.distinctUntilChanged()
+
+    suspend fun setNotesTextZoom(zoom: Float) {
+        dataStore.edit { it[NOTES_TEXT_ZOOM_KEY] = zoom.coerceIn(0.5f, 3f) }
+    }
+
     val appFont: Flow<AppFont> = dataStore.data.map { preferences ->
         val fontValue = preferences[FONT_KEY] ?: AppFont.DEFAULT.name
         try {
@@ -1432,6 +1439,7 @@ class SettingsRepository @Inject constructor(
                 preferences[INTERNAL_LIBRARY_KEY] = true
             }
             if (!preferences.contains(VISIBLE_FEATURES_KEY)) {
+                preferences[notesConfigured] = true
                 preferences[VISIBLE_FEATURES_KEY] = initialFeatures(preferences).map { it.name }.toSet()
             }
         }
@@ -1462,9 +1470,12 @@ class SettingsRepository @Inject constructor(
         if (preferences[AI_BOTTOM_TAB_KEY] == true) add(AppFeature.AI_ASSISTANT)
     }
 
+    private val notesConfigured = booleanPreferencesKey("notes_configured")
+
     private fun readFeatures(preferences: Preferences): Set<AppFeature> {
         val names = preferences[VISIBLE_FEATURES_KEY] ?: return initialFeatures(preferences)
         return AppFeature.entries.filterTo(mutableSetOf()) { it.name in names }
+            .apply { if (preferences[notesConfigured] != true) add(AppFeature.NOTES) }
             .let(AppFeature::withDependencies)
     }
 
@@ -1472,6 +1483,7 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setVisibleFeatures(features: Set<AppFeature>) {
         dataStore.edit { preferences ->
+            preferences[notesConfigured] = true
             preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(features).map { it.name }.toSet()
         }
     }
@@ -1480,6 +1492,7 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { preferences ->
             val current = readFeatures(preferences)
             val updated = if (visible) current + feature else current - feature
+            preferences[notesConfigured] = true
             preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(updated).map { it.name }.toSet()
         }
     }

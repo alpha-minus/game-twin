@@ -5,6 +5,7 @@ enum class AppFeature(val vaultTab: VaultTab? = null) {
     IMAGES(VaultTab.Map),
     ACHIEVEMENTS(VaultTab.Achievements),
     CHECKLISTS(VaultTab.Checklist),
+    NOTES(VaultTab.Notes),
     BROWSER(VaultTab.Browser),
     AI_ASSISTANT(VaultTab.Ai),
     // Sleep is a bottom-bar destination that restores the prior tab on wake.
@@ -12,7 +13,7 @@ enum class AppFeature(val vaultTab: VaultTab? = null) {
     JOURNEY;
 
     companion object {
-        val essentials: Set<AppFeature> = setOf(GUIDES, IMAGES, BROWSER)
+        val essentials: Set<AppFeature> = setOf(GUIDES, IMAGES, BROWSER, NOTES)
         val fullExperience: Set<AppFeature> = entries.toSet() - JOURNEY
 
         fun requiresBrowser(features: Set<AppFeature>) =

@@ -18,6 +18,7 @@ enum class FoldPanelSurface(val label: String) {
     // still says the whole word; there is room for it there.
     AWARDS("Achieve"),
     CHECKLIST("Checklist"),
+    NOTES("Notes"),
 
     /**
      * A surface of its own, not a layer over the page.

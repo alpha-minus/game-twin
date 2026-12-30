@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.fold.guide
 
+import com.twinlore.app.ui.navigation.navigationGlyph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MenuBook
@@ -147,8 +149,12 @@ fun FoldGuideBottomBar(
     // The outer box already contributes 12dp per side.
     val available = maxWidth - ROW_PADDING - dividerRoom
     val handleRoom = (available - 48.dp * entryCount).coerceIn(0.dp, 72.dp)
-    val entryWidth = ((available - handleRoom) / entryCount).coerceIn(0.dp, ENTRY_WIDTH)
     val density = LocalDensity.current
+    // Round down once. Rounding each entry up can eat into the handle gap.
+    val entryWidth = with(density) {
+        val width = ((available - handleRoom) / entryCount).coerceIn(0.dp, ENTRY_WIDTH)
+        width.toPx().toInt().toDp()
+    }
     Row(
         modifier = Modifier
             .testTag(FOLD_BOTTOM_BAR_TAG)
@@ -226,6 +232,7 @@ private fun FoldPanelSurface.icon(): ImageVector = when (this) {
     FoldPanelSurface.GUIDE -> Icons.Default.MenuBook
     FoldPanelSurface.IMAGE -> Icons.Default.Image
     FoldPanelSurface.AWARDS -> Icons.Default.EmojiEvents
+    FoldPanelSurface.NOTES -> Icons.Default.Edit
     FoldPanelSurface.CHECKLIST -> Icons.Default.Checklist
     FoldPanelSurface.SETTINGS -> Icons.Default.Settings
 }
@@ -280,7 +287,7 @@ private fun BarEntry(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = navigationGlyph(icon),
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.size(FOLD_BAR_ENTRY_ICON),

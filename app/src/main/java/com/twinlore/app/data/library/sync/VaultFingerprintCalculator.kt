@@ -35,7 +35,7 @@ class VaultFingerprintCalculator @Inject constructor() {
         hashQuery(md, db, "vaults", "SELECT * FROM vaults WHERE id = ? ORDER BY id", vaultId)
         for (t in SyncSchema.VAULT_SCOPED) {
             val where = SyncSchema.whereFor(t, prefix = "")
-            hashQuery(md, db, t.name, "SELECT * FROM ${t.name} WHERE $where ORDER BY id", vaultId)
+            hashQuery(md, db, t.name, "SELECT * FROM ${t.name} WHERE $where ORDER BY ${t.primaryKey}", vaultId)
         }
         return md.digest().joinToString("") { String.format(java.util.Locale.ROOT, "%02x", it) }
     }
@@ -48,8 +48,10 @@ class VaultFingerprintCalculator @Inject constructor() {
         vaultId: String,
     ) {
         val volatileCols = SyncSchema.VOLATILE_COLUMNS[table].orEmpty()
-        md.update(table.toByteArray())
         db.query(sql, arrayOf(vaultId)).use { c ->
+            // Keep pre-Notes fingerprints stable for vaults without a note.
+            if (table == "vault_notes" && c.count == 0) return
+            md.update(table.toByteArray())
             // Sort column indices by name so declared column order (which can
             // shift across migrations) never affects the hash.
             val cols = (0 until c.columnCount)
