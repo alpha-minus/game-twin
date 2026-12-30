@@ -891,6 +891,17 @@ private fun LibraryFuzzyMatchDialogs(
     }
 }
 
+// Keep this boundary non-inline. Inlining Box into LibraryScreen puts the
+// screen's state and layout in one DEX method. Android 16 rejected the debug
+// build at a move of the BoxScope reference from v272 (VerifyError).
+@Composable
+private fun LibraryRoot(
+    modifier: Modifier,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    Box(modifier = modifier.fillMaxSize(), content = content)
+}
+
 /**
  * Library screen - root screen showing all vaults in Steam-style grid
  */
@@ -1782,9 +1793,7 @@ fun LibraryScreen(
         }
     }
 
-    Box(
-        modifier = modifier.fillMaxSize()
-    ) {
+    LibraryRoot(modifier) {
         // FocusRequester for first menu button (for D-pad UP from vault)
         val topMenuFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
 
