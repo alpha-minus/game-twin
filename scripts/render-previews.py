@@ -201,7 +201,7 @@ clips = {
     "guides": [
         (0, "images0", "Tap Guide", (385, 877)),
         (1.3, "guides0", "Choose a saved text guide", (405, 408)),
-        (3.0, "guides1", "Tap the folder to switch guides", (48, 103)),
+        (3.0, "guides1", "Tap Back to switch guides", (48, 103)),
         (5.6, "guides0", "Select a PDF manual", (445, 538)),
         (7.2, "guides2", "Read the manual in your vault", None),
     ],
@@ -219,6 +219,8 @@ clips = {
         (1.4, "achievements0", "Tap the search field", (309, 113)),
         (3.4, "achievements0", "Type a keyword to filter the list", None),
         (5.2, "achievements6", "Read the unlock requirement", None),
+        (7.5, "achievements6", "Tap the speech bubble to show comments", (1119, 258)),
+        (10, "comments", "Look for tips from other players", None),
     ],
     "notes": [
         (0, "notes0", "Tap to write a note for this game", (600, 420)),
@@ -269,8 +271,8 @@ clips = {
 lengths = dict(
     guides=10,
     images=14,
-    achievements=8,
     notes=12,
+    achievements=14,
     checklists=9,
     browser=9,
     ai=9,
@@ -305,6 +307,36 @@ def dual_screen(directory, view, time):
     return panel
 
 
+@lru_cache(None)
+def comment_sheet(directory):
+    """Illustrative RetroAchievements discussion for the fictional game."""
+    base = read_frame(directory, "achievements6")
+    sheet = Image.blend(base, Image.new("RGB", base.size), .6)
+    pen = ImageDraw.Draw(sheet)
+    accent = "#ff556d"
+    bg = "#15141a"
+    pen.rounded_rectangle((34, 138, 1166, 1000), 42, bg)
+    sheet.paste(base.crop((37, 187, 184, 333)).resize((124, 124)), (85, 188))
+    def label(x, y, copy, size=30, color="white", anchor="lm"):
+        pen.text((x, y), copy, color, ImageFont.truetype("NotoSansMono-Regular.ttf", size), anchor=anchor)
+    label(241, 205, "Plasma power", 34, accent)
+    label(241, 255, "Charge the plasma rifle.")
+    label(241, 300, "10 points (0 RetroPoints)", 24, M)
+    for i, caption in enumerate(("Open on RetroAchievements", "Search on YouTube")):
+        y = 388 + i * 104
+        pen.rounded_rectangle((78, y-41, 1122, y+41), 41, bg if i else accent, accent, 2)
+        label(600, y, caption, 29, accent if i else bg, "mm")
+    label(85, 595, "Comments", 32)
+    label(85, 667, "RailRunner", 27, accent)
+    label(283, 667, "2d ago", 24, M)
+    label(85, 718, "Hold Fire until the third light turns blue.")
+    label(85, 762, "Release it before you leave the platform.")
+    label(85, 838, "TunnelScout", 27, accent)
+    label(301, 838, "1d ago", 24, M)
+    label(85, 889, "That worked for me at the first station.")
+    return sheet
+
+
 def render(directory, feature, time):
     cues = clips[feature]
     idx = max(i for i, step in enumerate(cues) if step[0] <= time)
@@ -324,7 +356,7 @@ def render(directory, feature, time):
         asset = f"notes{(15 if idx == 2 else 31) + step}"
         if step < 15:
             fingers = 150 + 10 * step if idx == 2 else 300 - 7.5 * step
-    view = read_frame(directory, asset)
+    view = comment_sheet(directory) if asset == "comments" else read_frame(directory, asset)
     if feature == "images" and time < 2.45:
         view = dual_screen(directory, view, time)
     if feature == "images" and 4 <= time < 4.24:

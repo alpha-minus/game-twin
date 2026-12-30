@@ -4,7 +4,8 @@
 5	access	0	Allow access so Game Twin can find your play history.	826,300
 3	allowed	0	Go back to Game Twin.	69,71
 5	history2.png	0	ES-DE is connected. Check Last played and tap Done.	787,639
-5	first	0	Game Twin also finds matching cover art on your device. Tap the cover.	183,300
+4	first	0	Game Twin looks for cover art on your device first.
+6	first	0	If it’s missing, Auto-Download Artwork looks online for a cover. Tap the game.	183,300
 4	found	0	Game Twin found this PDF on your device.
 6	found	0	It links matching local files automatically. You save space because there’s no extra copy.
 3	title	0	Save a guide offline
@@ -28,7 +29,7 @@
 4	picker	0	Choose the checkmark.	689,346
 5	marked	0	The checkmark shows which upgrade you’ve collected.
 3	title	0	Find another map on VGMaps
-4	marked	0	Tap the folder to see your saved images.	65,78
+4	marked	0	Tap the back arrow to see your saved images.	65,78
 4	album	0	Tap Browse Image.	448,118
 4	browseMaps	0	Choose VGMaps to see maps for Metro-Droid.	428,216
 5	vg	0	Select the Reactor Loop map.	298,221
@@ -52,10 +53,7 @@
 4	dualMap	0	Tap the handle again to return to the game.	665,515
 4	dualClose	0	Both screens are back in play.
 3	title	0	Overlay on one screen
-4	reading	0	On a single screen, start with the guide open. Tap Overlay.	912,26
-5	folded	0	The handle floats over any app. Tap it to check your guide.	787,360
-5	unfold	0	Here’s the same page, right over your game.
-4	panel	0	Tap the handle to fold the guide away.	787,360
-4	fold	0	You have the whole screen back.
-4	folded	0	Need another look? Tap the handle again.	787,360
-5	unfold	0	Your guide opens where you left off.
+3	folded	0	Tap the handle to check RetroAchievements.	787,360
+5	unfold	0	See which achievements you’ve unlocked without leaving the game.
+3	panel	0	Tap the handle to fold the panel away.	787,360
+2	fold	0	Back to the game.

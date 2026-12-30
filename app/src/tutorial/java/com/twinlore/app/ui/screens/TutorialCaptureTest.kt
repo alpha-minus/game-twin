@@ -510,7 +510,7 @@ class TutorialCaptureTest {
     ) {
         val buttons =
             listOf(
-                    Icons.Default.ArrowBack to "Library",
+                    Icons.Default.Home to "Library",
                     Icons.Default.MenuBook to "Guide",
                     Icons.Default.Map to "Image",
                     Icons.Default.EmojiEvents to "Achieve",

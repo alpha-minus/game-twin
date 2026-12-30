@@ -21,7 +21,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -239,7 +239,7 @@ fun VaultSessionScreen(
     )
     val items = buildList {
         add(BottomBarItem(
-            icon = Icons.Default.ArrowBack,
+            icon = Icons.Default.Home,
             label = "Library",
             onClick = { backFallback() },
             focusRequester = backRequester

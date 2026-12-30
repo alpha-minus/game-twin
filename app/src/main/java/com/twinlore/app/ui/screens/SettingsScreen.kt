@@ -118,7 +118,7 @@ import androidx.compose.material3.ButtonDefaults
 import com.twinlore.app.ui.navigation.NavigableTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -407,7 +407,7 @@ private fun SettingsScreenContent(
                 .padding(bottom = 24.dp)
         ) {
             NavigableIconButton(
-                imageVector = Icons.Default.ArrowBack,
+                imageVector = Icons.Default.Home,
                 contentDescription = "Back to Library",
                 onClick = onBackClick,
                 focusId = "settings_back",

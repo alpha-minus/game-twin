@@ -2,6 +2,7 @@
 from pathlib import Path
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageEnhance
+import math
 from scenes import font
 from details import access, download, handheld, reactor, vgmenu
 
@@ -24,7 +25,16 @@ def check(frame, x, y):
 
 def story(media, captures, cache, preview, t):
     def shot(name):
-        return asset(captures / (name + '.png'), (960, 720)).copy()
+        frame = asset(captures / (name + '.png'), (960, 720)).copy()
+        # Align the navigation in the earlier captures with the vault and overlay bars.
+        if name in ('guides0','browser0','downloads2','overlay0'):
+            x,y = {'overlay0':(185,667),'downloads2':(86,653)}.get(name,(167,653))
+            pen = ImageDraw.Draw(frame)
+            pen.rectangle((x-15,y-14,x+15,y+15),'black')
+            pen.polygon([(x-13,y),(x,y-11),(x+13,y),(x+9,y),(x+9,y+10),
+                         (x+3,y+10),(x+3,y+2),(x-3,y+2),(x-3,y+10),(x-9,y+10),(x-9,y)],
+                        '#777777' if name == 'downloads2' else 'white')
+        return frame
 
     def header(frame, title='Metro-Droid'):
         frame.paste('black', (0, 0, 960, 48))
@@ -35,8 +45,23 @@ def story(media, captures, cache, preview, t):
         pen.rectangle((912, 25, 924, 34), 'white')
         return frame
 
-    if media in ('history0.png', 'history1.png'):
-        return shot(media[:-4])
+    if media == 'history0.png':
+        return shot('history0')
+    if media == 'history1.png':
+        frame = shot('history1')
+        pen = ImageDraw.Draw(frame)
+        pen.rectangle((92,425,866,526),frame.getpixel((104,430)))
+        label(frame,(133,476),'Continue without access',21)
+        pen.rounded_rectangle((459,437,859,515),39,'white')
+        label(frame,(549,476),'Open Android settings',22,'black')
+        gear = []
+        for j in range(32):
+            a = math.tau*j/32
+            r = 19 if j%4 in (0,1) else 15
+            gear.append((508+math.cos(a)*r,476+math.sin(a)*r))
+        pen.polygon(gear,'black')
+        pen.ellipse((502,470,514,482),'white')
+        return frame
     if media in ('history2.png','access','allowed'):
         return access(media)
     if media == 'first':
@@ -88,7 +113,8 @@ def story(media, captures, cache, preview, t):
     if media == 'reading':
         frame.paste(guide.crop((0,617,960,720)), (0,617))
         frame.paste('black', (0,48,960,110))
-        label(frame, (48,78), 'Blue lock walkthrough')
+        frame.paste(preview('guides',3.3).crop((43,52,87,104)),(43,52))
+        label(frame, (106,78), 'Blue lock walkthrough')
         return frame
     if media in ('map', 'scroll', 'options','imageDone','imageSaving'):
         page = Image.new('RGB', (900,1024), '#16171b')
@@ -192,10 +218,10 @@ def story(media, captures, cache, preview, t):
     if dual:
         panel.paste(reactor(),(30,77))
     else:
-        panel.paste('#161719', (0,77,960,636))
-        panel.paste(doc, (30,99))
-        panel.paste('black', (308,639,424,718))
-        panel.paste('black', (233,639,307,718))
-        for x,dest in [(327,281),(480,376)]:
-            panel.paste(guide.crop((x-42,623,x+42,716)).resize((80,76)), (dest-40,640))
+        awards=preview('achievements',1.7)
+        panel.paste('black',(0,77,960,637))
+        panel.paste(awards.crop((30,48,930,606)),(30,77))
+        panel.paste('black',(334,640,507,718))
+        panel.paste(guide.crop((442,623,518,715)).resize((70,74)),(341,641))
+        panel.paste(awards.crop((341,622,421,716)).resize((77,77)),(435,640))
     return handheld(game,panel,fraction,dual)

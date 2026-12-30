@@ -55,14 +55,14 @@ On dual-screen devices, release builds capture the screen opposite the Game Twin
 
 ## Tutorial videos
 
-Watch [Essentials (4:18)](tutorials/v1/tour_essentials.mp4) to add a game, save a guide, mark a map, browse VGMaps and choose tools. The last two chapters show Overlay Mode on dual-screen and single-screen handhelds.
+Watch [Essentials (4:05)](tutorials/v1/tour_essentials.mp4) to add a game, save a guide, mark a map, browse VGMaps and choose tools. The last two chapters show Overlay Mode on dual-screen and single-screen handhelds.
 
-[Full Features (2:25)](tutorials/v1/tour_full_features.mp4) covers screenshots, AI Assistant, Browser, checklists, achievements, Journey and Sleep. It plays after Essentials or on its own.
+[Full Features (2:37)](tutorials/v1/tour_full_features.mp4) covers screenshots, AI Assistant, Browser, checklists, RetroAchievements comments and tips, Journey and Sleep. It plays after Essentials or on its own.
 
 | Feature | Preview | Feature | Preview |
 | --- | --- | --- | --- |
 | Guides | [0:10](tutorials/v1/preview_guides.mp4) | Images | [0:14](tutorials/v1/preview_images.mp4) |
-| Achievements | [0:08](tutorials/v1/preview_achievements.mp4) | Journey | [0:10](tutorials/v1/preview_journey.mp4) |
+| Achievements | [0:14](tutorials/v1/preview_achievements.mp4) | Journey | [0:10](tutorials/v1/preview_journey.mp4) |
 | Checklists | [0:09](tutorials/v1/preview_checklists.mp4) | Browser | [0:09](tutorials/v1/preview_browser.mp4) |
 | AI Assistant | [0:09](tutorials/v1/preview_ai.mp4) | Sleep | [0:10](tutorials/v1/preview_sleep.mp4) |
 | Notes | [0:12](tutorials/v1/preview_notes.mp4) | | |

@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Menu
@@ -84,7 +84,7 @@ internal fun SingleGuideTopBar(
         ) {
             if (showBack) {
                 NavigableIconButton(
-                    imageVector = Icons.Default.FolderOpen,
+                    imageVector = Icons.Default.ArrowBack,
                     contentDescription = "Files",
                     onClick = onBack,
                     focusId = "single_guide_files",
