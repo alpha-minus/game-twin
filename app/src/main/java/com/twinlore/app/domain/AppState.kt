@@ -3,7 +3,7 @@ package com.twinlore.app.domain
 /**
  * Tab within a vault session (bottom bar).
  */
-enum class VaultTab { Guide, Map, Achievements, Checklist, Browser, Ai }
+enum class VaultTab { Guide, Map, Achievements, Checklist, Browser, Ai, Notes }
 
 /**
  * Authoritative UI state model - exactly 6 states as per PRD

@@ -10,7 +10,7 @@ data class MapMarker(
     val zoom: Float,
     val offsetX: Float,
     val offsetY: Float,
-    val styleId: Int // 1-4 corresponding to MarkerStyle
+    val styleId: Int // Stable MarkerStyle ID
 ) {
     val style: MarkerStyle?
         get() = MarkerStyle.fromId(styleId)

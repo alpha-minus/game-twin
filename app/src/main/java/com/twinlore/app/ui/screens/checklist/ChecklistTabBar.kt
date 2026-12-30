@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,6 +84,7 @@ fun ChecklistTabBar(
     onReorderTabs: (orderedIds: List<String>) -> Unit,
     onAddTab: () -> Unit,
     modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
 ) {
     // Local optimistic order — mirrors the tabs prop when idle. During a drag
     // this list is mutated to show the reorder live; after drag end we keep
@@ -122,6 +125,7 @@ fun ChecklistTabBar(
     val rendered = localOrder ?: tabs
 
     LazyRow(
+        state = state,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

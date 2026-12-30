@@ -21,6 +21,10 @@ import dagger.hilt.components.SingletonComponent
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface PanelViewerDependenciesEntryPoint {
+    fun checklistRepository(): com.twinlore.app.data.ChecklistRepository
+    fun checklistViewStateManager(): com.twinlore.app.data.ChecklistViewStateManager
+    fun vaultRepository(): com.twinlore.app.data.VaultRepository
+    fun settingsRepository(): com.twinlore.app.data.SettingsRepository
     fun savedTabDao(): SavedTabDao
     fun pageGroupEntryDao(): PageGroupEntryDao
     fun pageGroupRepository(): PageGroupRepository

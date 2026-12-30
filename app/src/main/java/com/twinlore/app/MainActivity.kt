@@ -329,7 +329,7 @@ class MainActivity : ComponentActivity() {
                 com.twinlore.app.ui.LocalRandomAnimationPool provides
                     com.twinlore.app.data.ambience.randomPool(randomExcluded),
             ) {
-                ThemedContent(paletteSelection = paletteSelection, appFont = appFont) {
+                ThemedContent(paletteSelection = paletteSelection, appFont = appFont, appIcon = appIcon) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = androidx.compose.material3.MaterialTheme.colorScheme.background
@@ -412,8 +412,15 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        // Collect unconditionally so the following prompt states keep stable Compose slots.
+                        val appState by viewModel.currentState.collectAsState()
+                        val tourPending by viewModel.tourPending.collectAsState(initial = false)
+                        val tourDismissed = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        val showTour = tourPending && !tourDismissed.value &&
+                            appState is com.twinlore.app.domain.AppState.Library &&
+                            pending?.anyLost != true && tooNew == null
                         val syncPrompt by viewModel.syncPrompt.collectAsState()
-                        syncPrompt?.let { prompt ->
+                        if (!showTour) syncPrompt?.let { prompt ->
                             SyncPromptDialog(
                                 prompt = prompt,
                                 onSync = { viewModel.onSyncAccepted() },
@@ -422,7 +429,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         val allFilesPrompt by viewModel.allFilesAccessPrompt.collectAsState()
-                        if (allFilesPrompt) {
+                        if (allFilesPrompt && !showTour) {
                             com.twinlore.app.ui.screens.AllFilesAccessPromptDialog(
                                 onGrant = {
                                     viewModel.onAllFilesPromptOpened()
@@ -465,14 +472,23 @@ class MainActivity : ComponentActivity() {
                                 androidx.compose.runtime.LaunchedEffect(Unit) {
                                     PerfLog.mark("StartupGate Ready (NavigationHost mounting)")
                                 }
-                                NavigationHost(viewModel = viewModel)
+                                val libraryReady = remember { mutableStateOf(false) }
+                                NavigationHost(
+                                    viewModel = viewModel,
+                                    onLibraryReady = { libraryReady.value = it },
+                                )
                                 // The Always on Top panel's Support button lands
                                 // here: its window cannot host a dialog, so it
                                 // hands over with a note and the app answers.
                                 // Dialog first and the store only from its own
                                 // button, as everywhere else the app asks.
                                 val supportRequested = viewModel.supportPromptRequested.collectAsState().value
-                                if (supportRequested) {
+                                if (showTour && libraryReady.value) {
+                                    com.twinlore.app.ui.screens.TourDialog {
+                                        tourDismissed.value = true
+                                        viewModel.dismissTour()
+                                    }
+                                } else if (!showTour && supportRequested) {
                                     SupportDevDialog(
                                         onSupport = {
                                             viewModel.dismissSupportPrompt()
@@ -697,7 +713,7 @@ class MainActivity : ComponentActivity() {
                 com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.vaultSessionBrowserChromeVisible?.value == false
                 com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.vaultSessionAchievementsChromeVisible?.value == false
                 com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.vaultSessionChecklistChromeVisible?.value == false
-                com.twinlore.app.domain.VaultTab.Ai -> false
+                com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> false
                 null -> false
             }
             if (chromeHidden) {
@@ -707,7 +723,7 @@ class MainActivity : ComponentActivity() {
                     com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.setVaultSessionBrowserChromeVisible(true)
                     com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.setVaultSessionAchievementsChromeVisible(true)
                     com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.setVaultSessionChecklistChromeVisible(true)
-                    com.twinlore.app.domain.VaultTab.Ai -> {}
+                    com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> {}
                     null -> {}
                 }
                 mainViewModel?.notifyChromeInteraction()
@@ -1056,7 +1072,7 @@ class MainActivity : ComponentActivity() {
                         com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.vaultSessionBrowserChromeVisible?.value == false
                         com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.vaultSessionAchievementsChromeVisible?.value == false
                         com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.vaultSessionChecklistChromeVisible?.value == false
-                        com.twinlore.app.domain.VaultTab.Ai -> false
+                        com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> false
                         null -> false
                     }
                     if (chromeHidden) {
@@ -1066,7 +1082,7 @@ class MainActivity : ComponentActivity() {
                             com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.setVaultSessionBrowserChromeVisible(true)
                             com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.setVaultSessionAchievementsChromeVisible(true)
                             com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.setVaultSessionChecklistChromeVisible(true)
-                            com.twinlore.app.domain.VaultTab.Ai -> {}
+                            com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> {}
                             null -> {}
                         }
                         mainViewModel?.notifyChromeInteraction()

@@ -3,7 +3,6 @@ package com.twinlore.app.data.library
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -23,18 +22,7 @@ data class LibraryFileSaveOutcome(val fileUri: Uri, val sizeBytes: Long)
  *   2. PRAGMA wal_checkpoint(TRUNCATE) so the DB file is self-contained.
  *   3. Pass the DB file to [save] with the device UUID.
  *
- * Migration: on the first per-device save, if a legacy bare
- * `library.gametwin` exists and its embedded `lastWrittenDeviceId` matches
- * ours, atomically rename it to the per-device name before writing. If a
- * per-device file is already present, the bare file is redundant and is
- * deleted instead. Keeping the bare file would re-import after a Reset
- * Library, since the load path would still find it.
- *
- * Testing note: unit tests in `LibraryFileStoreTest` cover only the
- * `file://` branch. The SAF `content://` branches (save, deleteIfPresent,
- * and `cleanupBareIfOurs`) are exercised by the on-device validation matrix
- * in the per-device-library-snapshots plan, not by Robolectric. Changes
- * touching the SAF branches should be re-validated on hardware.
+ * Legacy bare snapshots may be user backups. Never remove them on save.
  */
 @Singleton
 class LibraryFileStore @Inject constructor(
@@ -42,101 +30,39 @@ class LibraryFileStore @Inject constructor(
     private val folder: LibraryFolderManager
 ) {
 
-    suspend fun save(sourceDb: File, deviceUuid: String): LibraryFileSaveOutcome? =
+    suspend fun save(sourceDb: File, deviceUuid: String): LibraryFileSaveOutcome? {
+        val home = folder.homeFolderUri() ?: return null
+        return saveAt(sourceDb, deviceUuid, home)
+    }
+
+    internal suspend fun saveAt(sourceDb: File, deviceUuid: String, homeUri: Uri): LibraryFileSaveOutcome? =
         withContext(Dispatchers.IO) {
-            val homeUri = folder.homeFolderUri() ?: return@withContext null
             val targetName = fileName(deviceUuid)
-            cleanupBareIfOurs(homeUri, deviceUuid)
+            if (!safeRelative(targetName)) return@withContext null
+            val existing = folder.resolveInTree(homeUri, targetName)
+            if (existing != null && !Ownership(context).matches(existing, "snapshot:$deviceUuid") &&
+                readSnapshotShortDeviceId(context, existing) != shortDeviceId(deviceUuid)) return@withContext null
             when (homeUri.scheme) {
                 "file" -> saveToFileHome(homeUri, sourceDb, targetName)
                 "content" -> saveToSafHome(homeUri, sourceDb, targetName)
                 else -> null
+            }?.also { saved ->
+                folder.recordCreated(saved.fileUri, "snapshot:$deviceUuid")
             }
         }
 
     suspend fun deleteIfPresent(deviceUuid: String): Boolean = withContext(Dispatchers.IO) {
         val homeUri = folder.homeFolderUri() ?: return@withContext false
         val targetName = fileName(deviceUuid)
-        when (homeUri.scheme) {
-            "file" -> {
-                val home = homeUri.path?.let(::File) ?: return@withContext false
-                val file = File(home, targetName)
-                if (file.isFile) file.delete() else false
-            }
-            "content" -> {
-                val root = DocumentFile.fromTreeUri(context, homeUri) ?: return@withContext false
-                root.findFile(targetName)?.takeIf { it.isFile }?.delete() ?: false
-            }
-            else -> false
-        }
-    }
-
-    private suspend fun cleanupBareIfOurs(homeUri: Uri, deviceUuid: String) {
-        val ourShort = shortDeviceId(deviceUuid)
-        if (ourShort.isEmpty()) return
-        val targetName = fileName(deviceUuid)
-        when (homeUri.scheme) {
-            "file" -> {
-                val home = homeUri.path?.let(::File) ?: return
-                val bare = File(home, BARE_FILE_NAME).takeIf { it.isFile } ?: return
-                val theirShort = readSnapshotShortDeviceId(context, Uri.fromFile(bare)) ?: return
-                if (theirShort != ourShort) return
-                val target = File(home, targetName)
-                if (target.exists()) {
-                    bare.delete()
-                } else {
-                    // Atomic move so there is no window where the bare file is
-                    // gone but the per-device file isn't there yet. If the move
-                    // fails (exotic SAF / FS errors), leave the bare alone: the
-                    // save() call about to run will write the per-device file
-                    // beside it, and the next successful save will promote bare
-                    // correctly. Deleting bare on move failure could leave the
-                    // user with zero snapshots if that save also fails.
-                    runCatching {
-                        java.nio.file.Files.move(
-                            bare.toPath(), target.toPath(),
-                            java.nio.file.StandardCopyOption.ATOMIC_MOVE
-                        )
-                    }.onFailure {
-                        Log.w(
-                            "LibraryFileStore",
-                            "atomic move of bare snapshot failed; leaving in place",
-                            it
-                        )
-                    }
-                }
-            }
-            "content" -> {
-                val tree = DocumentFile.fromTreeUri(context, homeUri) ?: return
-                val bare = tree.findFile(BARE_FILE_NAME)?.takeIf { it.isFile } ?: return
-                val theirShort = readSnapshotShortDeviceId(context, bare.uri) ?: return
-                if (theirShort != ourShort) return
-                val existingTarget = tree.findFile(targetName)
-                if (existingTarget != null) {
-                    bare.delete()
-                } else {
-                    // See file:// branch above: leave bare alone on rename
-                    // failure so the user always has at least one valid
-                    // snapshot on disk.
-                    runCatching {
-                        DocumentsContract.renameDocument(context.contentResolver, bare.uri, targetName)
-                    }.onFailure {
-                        Log.w(
-                            "LibraryFileStore",
-                            "SAF rename of bare snapshot failed; leaving in place",
-                            it
-                        )
-                    }
-                }
-            }
-        }
+        val uri = folder.resolveInTree(homeUri, targetName) ?: return@withContext false
+        folder.deleteFileUnderHome(uri, "snapshot:$deviceUuid")
     }
 
     private fun saveToFileHome(homeUri: Uri, sourceDb: File, targetName: String): LibraryFileSaveOutcome? {
         val home = File(homeUri.path ?: return null).apply { mkdirs() }
-        val partial = File(home, "$targetName$PARTIAL_SUFFIX")
+        val partial = File.createTempFile("snapshot-", PARTIAL_SUFFIX, home)
         val target = File(home, targetName)
-        if (partial.exists()) partial.delete()
+        if (target.exists() && !target.isFile) return null
         return runCatching {
             sourceDb.copyTo(partial, overwrite = true)
             try {
@@ -155,20 +81,32 @@ class LibraryFileStore @Inject constructor(
     private suspend fun saveToSafHome(
         homeUri: Uri, sourceDb: File, targetName: String
     ): LibraryFileSaveOutcome? {
-        val root = DocumentFile.fromTreeUri(context, homeUri) ?: return null
-        val partialName = "$targetName$PARTIAL_SUFFIX"
-        root.findFile(partialName)?.delete()
-        root.findFile(targetName)?.delete()
-        val partial = root.createFile("application/octet-stream", partialName) ?: return null
-        val ok = context.contentResolver.openOutputStream(partial.uri)?.use { out ->
-            sourceDb.inputStream().use { it.copyTo(out) }; true
-        } ?: false
-        if (!ok) { partial.delete(); return null }
+        val root = exactTree(context, homeUri) ?: return null
+        val previous = root.findFile(targetName)
+        if (previous != null && !previous.isFile) return null
+        val resolver = context.contentResolver
+        val nonce = java.util.UUID.randomUUID()
+        val partial = root.createFile("application/octet-stream", "$nonce.partial") ?: return null
+        resolver.openOutputStream(partial.uri)?.use { out ->
+            sourceDb.inputStream().use { it.copyTo(out) }
+        } ?: return null
+        if (resolver.openInputStream(partial.uri)?.sha256() != sourceDb.inputStream().sha256()) return null
+        val backup = previous?.let {
+            DocumentsContract.renameDocument(resolver, it.uri, "$nonce.previous") ?: return null
+        }
         val renamed = runCatching {
-            DocumentsContract.renameDocument(context.contentResolver, partial.uri, targetName)
-        }.getOrNull() ?: run { partial.delete(); return null }
-        val finalDoc = DocumentFile.fromSingleUri(context, renamed) ?: return null
-        return LibraryFileSaveOutcome(renamed, finalDoc.length())
+            DocumentsContract.renameDocument(resolver, partial.uri, targetName)
+        }.getOrNull()
+        if (renamed == null || root.findFile(targetName)?.uri != renamed ||
+            resolver.openInputStream(renamed)?.sha256() != sourceDb.inputStream().sha256()) {
+            if (backup != null) runCatching { DocumentsContract.renameDocument(resolver, backup, targetName) }
+            return null
+        }
+        if (backup != null) runCatching {
+            if (DocumentFile.fromSingleUri(context, backup)?.isFile == true)
+                DocumentsContract.deleteDocument(resolver, backup)
+        }
+        return LibraryFileSaveOutcome(renamed, sourceDb.length())
     }
 
     companion object {

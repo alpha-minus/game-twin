@@ -40,7 +40,6 @@ import com.twinlore.app.data.FocusColor
 import com.twinlore.app.data.GuideSeries
 import com.twinlore.app.data.SearchEngine
 import com.twinlore.app.data.SeriesMatchResult
-import com.twinlore.app.data.matchSeries
 import com.twinlore.app.data.neoseekerSearchUrl
 import com.twinlore.app.ui.LocalCachedFocusColor
 import com.twinlore.app.ui.components.SupportChip
@@ -53,7 +52,7 @@ import kotlinx.coroutines.delay
  * Rows (in order):
  *   1. VGMaps — always shown, highlighted. Opens the in-app VGMaps picker (not a
  *      web search) via [onOpenVgmapsPicker].
- *   2. (Optional) Omega Metroid row when matchSeries(gameName).series == Metroid.
+ *   2. (Optional) Omega Metroid row when seriesVm.match(gameName).series == Metroid.
  *      Direct match goes to the curated per-title /map/ page (entry.mapUrl);
  *      Hub fallback to a Google image search restricted to site:omegametroid.com.
  *      Label is "Omega Metroid"; the "Go to <Game Name> maps" message lives in
@@ -100,8 +99,10 @@ fun MapBrowseMenu(
     onDismiss: () -> Unit,
     onOpenSupportUrl: (String) -> Unit = {},
 ) {
-    val seriesMatch = remember(gameName) {
-        matchSeries(gameName)?.takeIf { it.series == GuideSeries.Metroid }
+    val seriesVm: GuideSeriesMatchViewModel = hiltViewModel()
+    val catalogRevision by seriesVm.catalogRevision.collectAsState()
+    val seriesMatch = remember(gameName, catalogRevision) {
+        seriesVm.match(gameName)?.takeIf { it.series == GuideSeries.Metroid }
     }
 
     val settingsViewModel: SettingsViewModel = hiltViewModel()

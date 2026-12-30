@@ -3,9 +3,12 @@ package com.twinlore.app.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.twinlore.app.data.AppIcon
 import com.twinlore.app.data.AppFont
 import com.twinlore.app.data.ThemePalette
 import com.twinlore.app.ui.theme.TwinLoreTheme
+
+val LocalPixelIcons = androidx.compose.runtime.compositionLocalOf { false }
 
 /**
  * Apply a resolved theme palette + font around content. Takes the values as
@@ -19,13 +22,17 @@ import com.twinlore.app.ui.theme.TwinLoreTheme
 fun ThemedContent(
     paletteSelection: ThemePalette?,
     appFont: AppFont,
+    appIcon: AppIcon = AppIcon.DEFAULT,
     content: @Composable () -> Unit
 ) {
     val isSystemDark = isSystemInDarkTheme()
     val resolvedPalette = paletteSelection
         ?: if (isSystemDark) ThemePalette.OBSIDIAN else ThemePalette.LOBBY
 
-    CompositionLocalProvider(LocalThemePalette provides resolvedPalette) {
+    CompositionLocalProvider(
+        LocalThemePalette provides resolvedPalette,
+        LocalPixelIcons provides (appIcon == AppIcon.PIXEL),
+    ) {
         TwinLoreTheme(
             palette = resolvedPalette,
             appFont = appFont,

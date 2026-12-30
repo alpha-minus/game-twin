@@ -245,7 +245,7 @@ internal fun PdfDownloadOverlay(
     focusColor: Color,
     onCancel: () -> Unit = {},
     doneBookmarkTitle: String? = null,
-    onOpenDone: () -> Unit = {},
+    onOpenDone: (() -> Unit)? = {},
     onCloseDone: () -> Unit = {},
     savedLabel: String = "PDF saved",
     downloadingLabel: String = "Downloading PDF…",
@@ -286,7 +286,7 @@ internal fun PdfDownloadOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    OutlinedButton(
+                    if (onOpenDone != null) OutlinedButton(
                         onClick = onOpenDone,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = focusColor)
                     ) { Text("Open") }
@@ -353,7 +353,7 @@ internal fun ImageDownloadOverlay(
     focusColor: Color,
     onCancel: () -> Unit = {},
     doneMapName: String? = null,
-    onOpenDone: () -> Unit = {},
+    onOpenDone: (() -> Unit)? = {},
     onCloseDone: () -> Unit = {}
 ) {
     val showDone = doneMapName != null
@@ -392,7 +392,7 @@ internal fun ImageDownloadOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    OutlinedButton(
+                    if (onOpenDone != null) OutlinedButton(
                         onClick = onOpenDone,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = focusColor)
                     ) { Text("Open") }

@@ -16,7 +16,7 @@ package com.twinlore.app.data.library.sync
  *  - media_search_* / favorite_apps / library_meta — global.
  */
 /** A table participating in vault sync, with a vault-scoping WHERE clause. */
-data class SyncTable(val name: String, val where: String)
+data class SyncTable(val name: String, val where: String, val primaryKey: String = "id")
 
 object SyncSchema {
     /**
@@ -27,6 +27,7 @@ object SyncSchema {
     val VAULT_SCOPED: List<SyncTable> = listOf(
         SyncTable("saved_tabs", "vaultId = ?"),
         SyncTable("saved_maps", "vaultId = ?"),
+        SyncTable("vault_notes", "vaultId = ?", primaryKey = "vaultId"),
         SyncTable("checklist_tabs", "vaultId = ?"),
         SyncTable("checklist_sections", "vaultId = ?"),
         SyncTable("checklist_tags", "vaultId = ?"),

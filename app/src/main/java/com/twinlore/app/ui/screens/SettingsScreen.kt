@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.screens
 
+import com.twinlore.app.domain.SettingsPage
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -116,7 +118,7 @@ import androidx.compose.material3.ButtonDefaults
 import com.twinlore.app.ui.navigation.NavigableTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -175,7 +177,8 @@ fun SettingsScreen(
     expandAchievements: Boolean = false,
     onAchievementsExpanded: () -> Unit = {},
     onBackClick: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    page: SettingsPage? = null,
 ) {
     // Same landscape immersion as the library/vault screens — the Android
     // status bar has no business over Settings on a handheld.
@@ -204,12 +207,17 @@ fun SettingsScreen(
             .background(LocalThemePalette.current.background)
     ) {
         if (contentReady) {
-            SettingsScreenContent(
-                expandAchievements = expandAchievements,
-                onAchievementsExpanded = onAchievementsExpanded,
-                onBackClick = onBackClick,
-                modifier = Modifier.graphicsLayer { alpha = contentAlpha }
-            )
+            val contentModifier = Modifier.graphicsLayer { alpha = contentAlpha }
+            if (page == null) {
+                SettingsScreenContent(
+                    expandAchievements = expandAchievements,
+                    onAchievementsExpanded = onAchievementsExpanded,
+                    onBackClick = onBackClick,
+                    modifier = contentModifier,
+                )
+            } else {
+                SettingsSubpage(page, onBackClick, contentModifier)
+            }
         }
     }
 }
@@ -228,17 +236,10 @@ private fun SettingsScreenContent(
     val artDisplayMode by settingsViewModel.artDisplayMode.collectAsState(initial = ArtDisplayMode.FIT)
     val statusBarMode by settingsViewModel.statusBarMode.collectAsState(initial = StatusBarMode.STANDARD)
     val autoBoxArtScraping by settingsViewModel.autoBoxArtScraping.collectAsState(initial = true)
+    val automaticHistory by settingsViewModel.automaticHistory.collectAsState(initial = false)
+    val automaticHistoryWatch by settingsViewModel.automaticHistoryWatch.collectAsState(initial = true)
     val lastPlayedSource by settingsViewModel.lastPlayedSource.collectAsState(initial = LastPlayedSource.RETROARCH)
     val retroArchHistoryFolder by settingsViewModel.retroArchHistoryFolder.collectAsState(initial = null)
-    val retroArchHistoryFolderPath by settingsViewModel.retroArchHistoryFolderPath.collectAsState(initial = null)
-    val retroArchFolderState by settingsViewModel.retroArchFolderState.collectAsState(initial = null)
-    val pendingRetroArchHelpDialog by settingsViewModel.pendingRetroArchHelpDialog.collectAsState(initial = false)
-    val esdeFolderPath by settingsViewModel.esdeFolderPath.collectAsState(initial = null)
-    val esdeFolderState by settingsViewModel.esdeFolderState.collectAsState(initial = null)
-    val pendingESDEHelpDialog by settingsViewModel.pendingESDEHelpDialog.collectAsState(initial = null)
-    val cocoonFolderPath by settingsViewModel.cocoonFolderPath.collectAsState(initial = null)
-    val cocoonFolderState by settingsViewModel.cocoonFolderState.collectAsState(initial = null)
-    val pendingCocoonHelpDialog by settingsViewModel.pendingCocoonHelpDialog.collectAsState(initial = null)
     val romsFolderUri by settingsViewModel.romsFolderUri.collectAsState(initial = null)
     val retroArchAutoRefresh by settingsViewModel.retroArchAutoRefresh.collectAsState(initial = false)
     val createVaultIfNotFound by settingsViewModel.createVaultIfNotFound.collectAsState(initial = true)
@@ -276,10 +277,6 @@ private fun SettingsScreenContent(
     val libraryWallpaperBlur by settingsViewModel.libraryWallpaperBlur.collectAsState(initial = 0f)
     val licenseState by settingsViewModel.licenseState.collectAsState(initial = LicenseState.NotActivated)
     val licenseUiState by settingsViewModel.licenseUiState.collectAsState()
-    val raCredentials by settingsViewModel.raCredentials.collectAsState(initial = null)
-    val raValidationState by settingsViewModel.raValidationState.collectAsState(initial = SettingsViewModel.RaValidationState.Idle)
-    val steamCredentials by settingsViewModel.steamCredentials.collectAsState(initial = null)
-    val steamValidationState by settingsViewModel.steamValidationState.collectAsState(initial = SettingsViewModel.SteamValidationState.Idle)
 
     val isDarkTheme = resolvedPalette.isDark
     val impressumDialogBackgroundColor = resolvedPalette.background
@@ -296,78 +293,6 @@ private fun SettingsScreenContent(
     // adds a new folder. Must be declared above the launcher because Kotlin
     // lambdas capture lexically.
     val scanState by settingsViewModel.scanState.collectAsState()
-
-    // Folder picker launcher for RetroArch history folder
-    val retroArchFolderPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                Log.d("FolderPicker", "RetroArch folder selected: $uri")
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-                // Mirror ES-DE / Cocoon: derive a short display name so the
-                // Settings row reads "RetroArch ✓" instead of the raw SAF tree URI.
-                val doc = DocumentFile.fromTreeUri(context, uri)
-                val displayPath = doc?.name ?: uri.toString()
-                settingsViewModel.setRetroArchFolderFromPicker(uri, displayPath)
-                Log.d("FolderPicker", "RetroArch folder saved: $displayPath")
-            } catch (e: Exception) {
-                Log.e("FolderPicker", "Error handling RetroArch folder selection", e)
-            }
-        } else {
-            Log.d("FolderPicker", "RetroArch folder picker cancelled by user")
-        }
-    }
-
-    val esdeFolderPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                Log.d("FolderPicker", "ES-DE folder selected: $uri")
-                // WRITE is persisted alongside READ here even though nothing in the app
-                // currently writes into this tree, so a future write does not need the user
-                // to re-grant the folder.
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-                val doc = DocumentFile.fromTreeUri(context, uri)
-                val displayPath = doc?.name ?: uri.toString()
-                settingsViewModel.setEsdeFolderFromPicker(uri, displayPath)
-                Log.d("FolderPicker", "ES-DE folder saved: $displayPath")
-            } catch (e: Exception) {
-                Log.e("FolderPicker", "Error handling ES-DE folder selection", e)
-            }
-        } else {
-            Log.d("FolderPicker", "ES-DE folder picker cancelled by user")
-        }
-    }
-
-    val cocoonFolderPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                Log.d("FolderPicker", "Cocoon folder selected: $uri")
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-                val doc = DocumentFile.fromTreeUri(context, uri)
-                val displayPath = doc?.name ?: uri.toString()
-                settingsViewModel.setCocoonFolderFromPicker(uri, displayPath)
-                Log.d("FolderPicker", "Cocoon folder saved: $displayPath")
-            } catch (e: Exception) {
-                Log.e("FolderPicker", "Error handling Cocoon folder selection", e)
-            }
-        } else {
-            Log.d("FolderPicker", "Cocoon folder picker cancelled by user")
-        }
-    }
 
     val romsFolderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -407,12 +332,30 @@ private fun SettingsScreenContent(
     // ── Storage section state ──
     // Storage folder picker. Picking a new tree either loads an existing
     // library snapshot (newest, when multiple devices' files coexist) or
-    // moves the current data into the new folder.
+    // copies the current data into the new folder.
     var storageMigrationProgress by remember {
         mutableStateOf<com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress?>(null)
     }
     var storageMigrating by remember { mutableStateOf(false) }
     var pendingLibrarySwitch by remember { mutableStateOf<LibrarySwitchPending?>(null) }
+    suspend fun prepareLibrarySwitch(uri: Uri) {
+        val oldUri = settingsViewModel.homeFolderUri.first()?.let(Uri::parse)
+        if (oldUri == uri) return
+        if (oldUri != null) runCatching { settingsViewModel.exportLibraryNow() }
+        val snapshotCount = settingsViewModel.findLibrarySnapshot(uri)
+        val tooNewVersion = if (snapshotCount > 0) {
+            settingsViewModel.newestSnapshotSchemaVersion(uri)
+                ?.takeIf { it > com.twinlore.app.data.local.SCHEMA_VERSION }
+        } else null
+        pendingLibrarySwitch = LibrarySwitchPending(
+            newUri = uri,
+            oldUri = oldUri,
+            newHasLibrary = snapshotCount > 0,
+            newSnapshotCount = snapshotCount,
+            tooNewVersion = tooNewVersion,
+        )
+    }
+
     val homeFolderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
@@ -432,22 +375,13 @@ private fun SettingsScreenContent(
                 return@rememberLauncherForActivityResult
             }
             coroutineScope.launch {
-                val oldUri = settingsViewModel.homeFolderUri.first()?.let(Uri::parse)
-                if (oldUri != null) {
-                    runCatching { settingsViewModel.exportLibraryNow() }
+                val uri = try {
+                    settingsViewModel.customHome(uri)
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(context, "Cannot open GameTwin folder. Choose another location.", android.widget.Toast.LENGTH_LONG).show()
+                    return@launch
                 }
-                val snapshotCount = settingsViewModel.findLibrarySnapshot(uri)
-                val tooNewVersion = if (snapshotCount > 0) {
-                    val v = settingsViewModel.newestSnapshotSchemaVersion(uri)
-                    if (v != null && v > com.twinlore.app.data.local.SCHEMA_VERSION) v else null
-                } else null
-                pendingLibrarySwitch = LibrarySwitchPending(
-                    newUri = uri,
-                    oldUri = oldUri,
-                    newHasLibrary = snapshotCount > 0,
-                    newSnapshotCount = snapshotCount,
-                    tooNewVersion = tooNewVersion
-                )
+                prepareLibrarySwitch(uri)
             }
         }
     }
@@ -456,6 +390,7 @@ private fun SettingsScreenContent(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .statusBarsPadding()
             // imePadding so the scrollable area shrinks when the keyboard
             // opens. targetSdk 35 enforces edge-to-edge on Android 15+, so
             // the manifest's `adjustResize` is effectively ignored — without
@@ -472,7 +407,7 @@ private fun SettingsScreenContent(
                 .padding(bottom = 24.dp)
         ) {
             NavigableIconButton(
-                imageVector = Icons.Default.ArrowBack,
+                imageVector = Icons.Default.Home,
                 contentDescription = "Back to Library",
                 onClick = onBackClick,
                 focusId = "settings_back",
@@ -743,91 +678,13 @@ private fun SettingsScreenContent(
         // ── Auto Game Detection ──
         ExpandableSettingsSection(title = "Auto Game Detection", focusId = "settings_section_auto_game_detection") {
             Text(
-                text = "Auto-detect what game you're playing from your emulator's launcher and link it to your library.",
+                text = "Connect launcher play history to your game library.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            val sourceDisplayName = when (lastPlayedSource) {
-                LastPlayedSource.NOT_CONFIGURED -> "Not Configured"
-                LastPlayedSource.RETROARCH -> "RetroArch"
-                LastPlayedSource.ES_DE -> "ES-DE"
-                LastPlayedSource.COCOON -> "Cocoon"
-                LastPlayedSource.ACHIEVEMENTS -> "Achievements"
-            }
-            NavigableMenuItem(
-                content = {
-                    SettingsSelectorRow(
-                        label = "Source",
-                        currentValue = sourceDisplayName,
-                    )
-                },
-                onClick = {
-                    val all = LastPlayedSource.entries
-                    val idx = all.indexOf(lastPlayedSource)
-                    val next = all[(idx + 1) % all.size]
-                    settingsViewModel.setLastPlayedSource(next)
-                },
-                focusId = "settings_last_played_source"
-            )
-            when (lastPlayedSource) {
-                LastPlayedSource.RETROARCH -> RetroArchFolderSetting(
-                    // Display path is the short folder name (mirrors ES-DE / Cocoon);
-                    // raw URI remains the source of truth for SAF access via the
-                    // separate retroArchHistoryFolder flow elsewhere. Legacy users
-                    // who picked before this change get null path → "Not Set" until
-                    // they re-pick once.
-                    folderPath = retroArchHistoryFolderPath,
-                    state = retroArchFolderState,
-                    autoOpenHelpFor = pendingRetroArchHelpDialog,
-                    onHelpDismissed = { settingsViewModel.dismissRetroArchHelpDialog() },
-                    onFolderSelected = {
-                        Log.d("FolderPicker", "Launching RetroArch folder picker")
-                        retroArchFolderPickerLauncher.launch(null)
-                    },
-                    focusId = "settings_retroarch_folder"
-                )
-                LastPlayedSource.ES_DE -> {
-                    ESDEFolderSetting(
-                        folderPath = esdeFolderPath,
-                        state = esdeFolderState,
-                        autoOpenHelpFor = pendingESDEHelpDialog,
-                        onHelpDismissed = { settingsViewModel.dismissESDEHelpDialog() },
-                        onFolderSelected = {
-                            Log.d("FolderPicker", "Launching ES-DE folder picker")
-                            esdeFolderPickerLauncher.launch(null)
-                        },
-                        focusId = "settings_esde_folder"
-                    )
-                }
-                LastPlayedSource.COCOON -> CocoonFolderSetting(
-                    folderPath = cocoonFolderPath,
-                    state = cocoonFolderState,
-                    autoOpenHelpFor = pendingCocoonHelpDialog,
-                    onHelpDismissed = { settingsViewModel.dismissCocoonHelpDialog() },
-                    onFolderSelected = {
-                        Log.d("FolderPicker", "Launching Cocoon folder picker")
-                        cocoonFolderPickerLauncher.launch(null)
-                    },
-                    focusId = "settings_cocoon_folder"
-                )
-                LastPlayedSource.ACHIEVEMENTS -> Text(
-                    text = stringResource(R.string.last_played_achievements_source_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-                )
-                LastPlayedSource.NOT_CONFIGURED -> Text(
-                    text = stringResource(R.string.last_played_not_configured_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-                )
-            }
-            // Show Last Played on Launch. First after Source, because it is what
-            // configuring a source is usually for: the app opens on the game you
-            // just quit. Needs a configured source; greyed out otherwise.
-            val openLastPlayedApplicable = lastPlayedSource != LastPlayedSource.NOT_CONFIGURED
+            AutoDetectSettings(settingsViewModel, automaticHistory)
+            val openLastPlayedApplicable = automaticHistory || lastPlayedSource != LastPlayedSource.NOT_CONFIGURED
             if (!openLastPlayedApplicable) {
                 NavigableMenuItem(
                     content = {
@@ -867,7 +724,7 @@ private fun SettingsScreenContent(
             // Auto-Detect toggle. Disabled (greyed) for sources that don't
             // have an auto-refresh path (RetroArch and the no-file sources). Enabled and bound for ES-DE /
             // Cocoon.
-            val autoDetectApplicable = lastPlayedSource == LastPlayedSource.ES_DE
+            val autoDetectApplicable = automaticHistory || lastPlayedSource == LastPlayedSource.ES_DE
                 || lastPlayedSource == LastPlayedSource.COCOON
             if (!autoDetectApplicable) {
                 NavigableMenuItem(
@@ -882,7 +739,7 @@ private fun SettingsScreenContent(
                     enabled = false
                 )
                 Text(
-                    text = "Only available when using ES-DE or Cocoon as source.",
+                    text = "Run Auto Detect to connect play history first.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
@@ -892,10 +749,13 @@ private fun SettingsScreenContent(
                     content = {
                         SettingsToggleRow(
                             label = "Auto-Detect Launched Games",
-                            checked = retroArchAutoRefresh
+                            checked = if (automaticHistory) automaticHistoryWatch else retroArchAutoRefresh
                         )
                     },
-                    onClick = { settingsViewModel.setRetroArchAutoRefresh(!retroArchAutoRefresh) },
+                    onClick = {
+                        if (automaticHistory) settingsViewModel.setAutomaticHistoryWatch(!automaticHistoryWatch)
+                        else settingsViewModel.setRetroArchAutoRefresh(!retroArchAutoRefresh)
+                    },
                     focusId = "settings_retroarch_auto_refresh"
                 )
                 Text(
@@ -1175,148 +1035,9 @@ private fun SettingsScreenContent(
             initiallyExpanded = expandAchievements,
             onExpanded = { if (expandAchievements) onAchievementsExpanded() }
         ) {
-            val achievementsTab by settingsViewModel.achievementsTabVisible.collectAsState()
-            NavigableMenuItem(
-                content = {
-                    SettingsToggleRow(
-                        label = "Show Achievements tab",
-                        checked = achievementsTab,
-                    )
-                },
-                onClick = { settingsViewModel.setAchievementsTabVisible(!achievementsTab) },
-                focusId = "settings_achievements_tab",
-            )
-            // ── RetroAchievements sub-section ──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "RetroAchievements",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (raCredentials != null) {
-                        Icon(
-                            Icons.Default.Check,
-                            contentDescription = "Connected",
-                            tint = Color(0xFF2E7D32),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Connected",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF2E7D32)
-                        )
-                    } else {
-                        Text(
-                            text = "Not connected",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            RetroAchievementsSetting(
-                raCredentials = raCredentials,
-                raValidationState = raValidationState,
-                onValidateAndSave = { user, key -> settingsViewModel.validateAndSaveRetroAchievementsCredentials(user, key) },
-                onClear = { settingsViewModel.clearRetroAchievementsCredentials() },
-                onClearValidationState = { settingsViewModel.clearRaValidationState() },
-                focusId = "settings_ra"
-            )
-            val raKey by settingsViewModel.raApiKeyOverride.collectAsState()
-            com.twinlore.app.ui.components.ApiKeyRow(
-                label = "RetroAchievements API key",
-                currentValue = raKey,
-                onSave = settingsViewModel::setRaApiKeyOverride,
-                // The key moved to its own tab on the RA settings page; the bare /settings link
-                // lands on the profile tab, where there is no key to copy.
-                keySourceUrl = "https://retroachievements.org/settings?tab=applications",
-                keySourceLabel = "RetroAchievements Settings",
-            )
-
+            RetroAchievementsSettings(settingsViewModel)
             Divider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-
-            // ── Steam sub-section ──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Steam",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (steamCredentials != null) {
-                        Icon(
-                            Icons.Default.Check,
-                            contentDescription = "Connected",
-                            tint = Color(0xFF2E7D32),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Connected",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF2E7D32)
-                        )
-                    } else {
-                        Text(
-                            text = "Not connected",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            SteamAchievementsSetting(
-                steamCredentials = steamCredentials,
-                steamValidationState = steamValidationState,
-                onValidateAndSave = { vanityUrl -> settingsViewModel.validateAndSaveSteamCredentials(vanityUrl) },
-                onClear = { settingsViewModel.clearSteamCredentials() },
-                onClearValidationState = { settingsViewModel.clearSteamValidationState() },
-                focusId = "settings_steam"
-            )
-
-            // Steam Web API key override — used by the game library,
-            // recently-played detection, and Steam achievements.
-            val steamKey by settingsViewModel.steamApiKeyOverride.collectAsState()
-            var steamKeyEditRequest by remember { mutableStateOf(0) }
-            com.twinlore.app.ui.components.ApiKeyRow(
-                label = "Steam Web API key",
-                currentValue = steamKey,
-                onSave = settingsViewModel::setSteamApiKey,
-                keySourceUrl = "https://steamcommunity.com/dev/apikey",
-                keySourceLabel = "Steam API Key page",
-                editRequest = steamKeyEditRequest,
-            )
-            val steamOwnKeyPrompt by settingsViewModel.steamOwnKeyPrompt.collectAsState()
-            steamOwnKeyPrompt?.let { prompt ->
-                AlertDialog(
-                    onDismissRequest = settingsViewModel::dismissSteamOwnKeyPrompt,
-                    title = { Text(prompt.title) },
-                    text = { Text(prompt.body) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            settingsViewModel.dismissSteamOwnKeyPrompt()
-                            steamKeyEditRequest++
-                        }) { Text("Add API key") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = settingsViewModel::dismissSteamOwnKeyPrompt) { Text("Not now") }
-                    },
-                )
-            }
+            SteamSettings(settingsViewModel)
         }
         } // end scroll-target Box (wraps the Achievements section only)
 
@@ -1327,34 +1048,56 @@ private fun SettingsScreenContent(
             val syncUpdateNotices by settingsViewModel.syncUpdateNotices.collectAsState()
             val syncRestorableConflicts by settingsViewModel.syncRestorableConflicts.collectAsState()
             val syncRestorePoints by settingsViewModel.syncRestorePoints.collectAsState()
+            val internalUri = settingsViewModel.internalLibraryUri.toString()
+            val usingInternal = homeFolderUri == internalUri
             ExpandableSettingsSection(
                 title = "Library Data & Sync",
                 focusId = "settings_section_storage",
             ) {
-            val homeFolderDisplay = displayNameForUri(homeFolderUri)
+            if (usingInternal) {
+                Text(
+                    "Uninstalling Game Twin deletes its internal files. Keep a backup in another folder.",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             NavigableMenuItem(
                 content = {
                     Column {
+                        Text("Choose library folder", color = MaterialTheme.colorScheme.onSurface)
                         Text(
-                            "Library folder",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = homeFolderDisplay,
+                            "Select a parent folder for GameTwin or open an existing library.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
-                onClick = {
-                    Log.d("FolderPicker", "Launching library folder picker")
-                    homeFolderPickerLauncher.launch(null)
-                },
-                focusId = "settings_storage_folder"
+                onClick = { homeFolderPickerLauncher.launch(null) },
+                focusId = "settings_storage_folder",
             )
+            if (!usingInternal) {
+                NavigableMenuItem(
+                    content = {
+                        Column {
+                            Text("Use internal storage", color = MaterialTheme.colorScheme.onSurface)
+                            Text("Save privately on this device. Uninstalling Game Twin deletes these files.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = {
+                        coroutineScope.launch {
+                            try {
+                                prepareLibrarySwitch(settingsViewModel.prepareInternalLibrary())
+                            } catch (e: java.io.IOException) {
+                                android.widget.Toast.makeText(context, e.message, android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    focusId = "settings_internal_storage",
+                )
+            }
             // Storage migration progress dialog
             if (storageMigrating) {
                 val migProgressFocus by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
@@ -1363,7 +1106,7 @@ private fun SettingsScreenContent(
                     onDismissRequest = { /* non-dismissable */ },
                     title = {
                         Text(
-                            text = "Moving files…",
+                            text = "Copying files…",
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     },
@@ -1387,7 +1130,7 @@ private fun SettingsScreenContent(
                             }
                             is com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress.Failed -> {
                                 Text(
-                                    text = "A file failed to copy: ${p.cause.message ?: "unknown error"}. Continuing…",
+                                    text = "A file failed to copy: ${p.cause.message ?: "unknown error"}. Originals kept.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error
                                 )
@@ -1412,8 +1155,8 @@ private fun SettingsScreenContent(
                 if (p is com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress.Done) {
                     val msg = when {
                         p.failed == 0 && p.migrated == 0 -> "Library folder switched."
-                        p.failed == 0 -> "Moved ${p.migrated} file(s) to the new library folder."
-                        else -> "Moved ${p.migrated} file(s); ${p.failed} failed."
+                        p.failed == 0 -> "Verified ${p.migrated} file(s) in the new library folder."
+                        else -> "Could not verify ${p.failed} file(s)."
                     }
                     android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
                     storageMigrationProgress = null
@@ -1473,31 +1216,38 @@ private fun SettingsScreenContent(
             } else if (switchPending != null) {
                 val switchFocus by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
                 val switchAccent = switchFocus.color
+                val moving = !switchPending.newHasLibrary &&
+                    switchPending.oldUri?.let { settingsViewModel.isDefaultHome(it) } == true
+                val destination = if (switchPending.newUri == settingsViewModel.internalLibraryUri)
+                    "internal storage" else displayNameForUri(switchPending.newUri.toString())
                 val oldLabel = remember(switchPending.oldUri) {
-                    displayNameForUri(switchPending.oldUri?.toString())
+                    if (switchPending.oldUri == settingsViewModel.internalLibraryUri) "Internal storage"
+                    else displayNameForUri(switchPending.oldUri?.toString())
                 }
                 AlertDialog(
                     onDismissRequest = { pendingLibrarySwitch = null },
                     title = {
                         Text(
                             text = if (switchPending.newHasLibrary)
-                                "Load library from this folder?"
+                                "Load the library from $destination?"
+                            else if (moving) "Move library files to $destination?"
                             else
-                                "Use this folder as your library folder?",
+                                "Copy your library to $destination?",
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     },
                     text = {
                         val savedClause = if (switchPending.oldUri != null && oldLabel.isNotBlank())
-                            "Your current library has been saved to \"$oldLabel\"; pick that folder again to return to it. "
+                            "Your current library will stay in $oldLabel. "
                         else ""
                         val message = when {
+                            moving -> "Game Twin will verify the new copies before removing its downloads from app storage. Linked files stay in place. The app will restart."
                             switchPending.newSnapshotCount > 1 ->
                                 savedClause + "This folder has ${switchPending.newSnapshotCount} library snapshots. The most recent one will be loaded. The app will restart."
                             switchPending.newHasLibrary ->
-                                savedClause + "The app will restart."
+                                savedClause + "Game Twin will open the selected library and restart."
                             else ->
-                                savedClause + "Your files will be moved into this folder."
+                                "Game Twin will keep the originals in place and restart after copying."
                         }
                         Text(text = message, color = MaterialTheme.colorScheme.onSurface)
                     },
@@ -1526,29 +1276,30 @@ private fun SettingsScreenContent(
                                             ).show()
                                         }
                                     } else {
-                                        val migratable = if (pending.oldUri != null)
-                                            settingsViewModel.countMigratableFiles() else 0
-                                        if (pending.oldUri == null || migratable == 0) {
-                                            settingsViewModel.switchStorageWithoutMigration(pending.newUri)
-                                        } else {
-                                            storageMigrating = true
-                                            storageMigrationProgress = null
-                                            try {
-                                                settingsViewModel.migrateStorageFolder(pending.oldUri, pending.newUri) { p ->
-                                                    storageMigrationProgress = p
+                                        storageMigrating = true
+                                        storageMigrationProgress = null
+                                        try {
+                                            if (pending.oldUri == null) {
+                                                settingsViewModel.switchStorageWithoutMigration(pending.newUri)
+                                            } else {
+                                                settingsViewModel.migrateStorageFolder(pending.oldUri, pending.newUri) { progress ->
+                                                    storageMigrationProgress = progress
                                                 }
-                                            } catch (e: Exception) {
-                                                Log.e("StorageMigration", "Migration failed", e)
-                                                android.widget.Toast.makeText(
-                                                    context,
-                                                    "Migration failed: ${e.message ?: "unknown error"}",
-                                                    android.widget.Toast.LENGTH_LONG
-                                                ).show()
-                                            } finally {
-                                                storageMigrating = false
                                             }
+                                        } catch (e: kotlinx.coroutines.CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            Log.e("StorageMigration", "Migration failed", e)
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Could not switch library folder: ${e.message ?: "copy failed"}",
+                                                android.widget.Toast.LENGTH_LONG,
+                                            ).show()
+                                            return@launch
+                                        } finally {
+                                            storageMigrating = false
                                         }
-                                        runCatching { settingsViewModel.exportLibraryNow() }
+                                        if (pending.oldUri == null) settingsViewModel.exportLibraryNow()
                                         // Restart so the UI re-reads from the new storage folder,
                                         // matching the load-existing-library path's behaviour.
                                         com.twinlore.app.ui.utils.restartApp(context)
@@ -1557,7 +1308,7 @@ private fun SettingsScreenContent(
                             },
                             colors = ButtonDefaults.textButtonColors(contentColor = switchAccent)
                         ) {
-                            Text(if (switchPending.newHasLibrary) "Load" else "Move")
+                            Text(if (switchPending.newHasLibrary) "Load" else if (moving) "Move" else "Copy")
                         }
                     },
                     dismissButton = {
@@ -2063,13 +1814,13 @@ private fun SettingsScreenContent(
                     },
                     title = {
                         Text(
-                            text = "Also delete files?",
+                            text = "Remove Game Twin downloads?",
                             color = MaterialTheme.colorScheme.error
                         )
                     },
                     text = {
                         Text(
-                            text = "Library metadata is gone. Do you also want to permanently delete every file inside your library folder? Linked files in other folders are not affected. This cannot be undone.",
+                            text = "Remove verified downloads and copies created by Game Twin on this device? Original files, unverified files and folders will stay in place. This cannot be undone.",
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     },
@@ -2081,10 +1832,10 @@ private fun SettingsScreenContent(
                                 resetWorking.value = true
                                 coroutineScope.launch {
                                     try {
-                                        val n = settingsViewModel.deleteAllFilesInStorageFolder()
+                                        val n = settingsViewModel.deleteResetDownloads()
                                         android.widget.Toast.makeText(
                                             context,
-                                            "Library reset and $n storage entries deleted.",
+                                            "Library reset and $n verified files removed.",
                                             android.widget.Toast.LENGTH_LONG
                                         ).show()
                                     } catch (e: Exception) {
@@ -2214,84 +1965,7 @@ private fun SettingsScreenContent(
             title = "AI Assistant",
             focusId = "settings_section_ai_assistant",
         ) {
-            val geminiKey by settingsViewModel.geminiApiKey.collectAsState()
-            val geminiModel by settingsViewModel.geminiModel.collectAsState()
-
-            val aiBottomTab by settingsViewModel.aiBottomTabVisible.collectAsState()
-            NavigableMenuItem(
-                content = {
-                    SettingsToggleRow(
-                        label = "Show AI tab",
-                        checked = aiBottomTab,
-                    )
-                },
-                onClick = { settingsViewModel.setAiBottomTabVisible(!aiBottomTab) },
-                focusId = "settings_ai_bottom_tab",
-            )
-            com.twinlore.app.ui.components.ApiKeyRow(
-                label = "Gemini API key",
-                currentValue = geminiKey,
-                onSave = settingsViewModel::setGeminiApiKey,
-                description = "Bring your own key. Used for the in-game AI assistant.",
-                keySourceUrl = "https://aistudio.google.com/apikey",
-                keySourceLabel = "Google AI Studio",
-                allowDefault = false,
-            )
-            // Model picker — a list of common Gemini models (not a masked key field).
-            // The current selection is shown as the subtitle so the default
-            // (gemini-flash-latest) is always visible.
-            // Mirrors AiAssistantScreen's AI_MODELS (refreshed 2026-08-24;
-            // gemini-2.0-flash is shut down, the 3.x flash family is current).
-            val aiModels = listOf(
-                "gemini-flash-latest",
-                "gemini-3.7-flash",
-                "gemini-3.5-flash",
-                "gemini-3.5-flash-lite",
-                "gemini-2.5-pro",
-            )
-            var modelMenuOpen by remember { mutableStateOf(false) }
-            NavigableMenuItem(
-                content = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Gemini model", color = MaterialTheme.colorScheme.onSurface)
-                            Text(
-                                geminiModel,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                        DropdownMenu(
-                            expanded = modelMenuOpen,
-                            onDismissRequest = { modelMenuOpen = false },
-                        ) {
-                            aiModels.forEach { m ->
-                                DropdownMenuItem(
-                                    text = { Text(m) },
-                                    onClick = {
-                                        settingsViewModel.setGeminiModel(m)
-                                        modelMenuOpen = false
-                                    },
-                                    trailingIcon = if (m == geminiModel) {
-                                        { Icon(Icons.Filled.Check, contentDescription = "Selected") }
-                                    } else null,
-                                )
-                            }
-                        }
-                    }
-                },
-                onClick = { modelMenuOpen = true },
-                focusId = "settings_ai_model",
-            )
+            AiSettings(settingsViewModel)
         }
 
         Divider(modifier = Modifier.padding(vertical = 16.dp))
@@ -2299,6 +1973,13 @@ private fun SettingsScreenContent(
         // ── 8. About ──
         ExpandableSettingsSection(title = "About", focusId = "settings_section_about") {
             AppVersionSetting()
+            var showTour by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+            NavigableMenuItem(
+                text = stringResource(R.string.tour_title),
+                focusId = "settings_tour",
+                onClick = { showTour = true },
+            )
+            if (showTour) TourDialog { showTour = false }
             CheckForUpdatesSetting(settingsViewModel = settingsViewModel)
             NavigableMenuItem(
                 text = stringResource(R.string.impressum_menu_title),
@@ -2482,6 +2163,218 @@ private fun SettingsScreenContent(
 
 }
 
+@Composable
+internal fun RetroAchievementsSettings(settingsViewModel: SettingsViewModel) {
+    val raCredentials by settingsViewModel.raCredentials.collectAsState(initial = null)
+    val raValidationState by settingsViewModel.raValidationState.collectAsState(initial = SettingsViewModel.RaValidationState.Idle)
+    val raKey by settingsViewModel.raApiKeyOverride.collectAsState()
+    val hasBundledKey = com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository.BUNDLED_API_KEY.isNotBlank()
+    // ── RetroAchievements sub-section ──
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "RetroAchievements",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (raCredentials != null) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = "Connected",
+                    tint = Color(0xFF2E7D32),
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Connected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF2E7D32)
+                )
+            } else {
+                Text(
+                    text = "Not connected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+    com.twinlore.app.ui.components.ApiKeyRow(
+        label = "RetroAchievements API key",
+        currentValue = raKey,
+        onSave = settingsViewModel::setRaApiKeyOverride,
+        allowDefault = hasBundledKey,
+        // The key moved to its own tab on the RA settings page; the bare /settings link
+        // lands on the profile tab, where there is no key to copy.
+        keySourceUrl = "https://retroachievements.org/settings?tab=applications",
+        keySourceLabel = "RetroAchievements Settings",
+    )
+    RetroAchievementsSetting(
+        raCredentials = raCredentials,
+        raValidationState = raValidationState,
+        hasApiKey = raKey.isNotBlank() || hasBundledKey,
+        onConnect = { user -> settingsViewModel.validateAndSaveRetroAchievementsCredentials(user, "") },
+        onClearValidationState = settingsViewModel::clearRaValidationState,
+    )
+}
+
+@Composable
+internal fun SteamSettings(settingsViewModel: SettingsViewModel) {
+    val steamCredentials by settingsViewModel.steamCredentials.collectAsState(initial = null)
+    val steamValidationState by settingsViewModel.steamValidationState.collectAsState(initial = SettingsViewModel.SteamValidationState.Idle)
+    // ── Steam sub-section ──
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Steam",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (steamCredentials != null) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = "Connected",
+                    tint = Color(0xFF2E7D32),
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Connected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF2E7D32)
+                )
+            } else {
+                Text(
+                    text = "Not connected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+    SteamAchievementsSetting(
+        steamCredentials = steamCredentials,
+        steamValidationState = steamValidationState,
+        onValidateAndSave = { vanityUrl -> settingsViewModel.validateAndSaveSteamCredentials(vanityUrl) },
+        onClear = { settingsViewModel.clearSteamCredentials() },
+        onClearValidationState = { settingsViewModel.clearSteamValidationState() },
+        focusId = "settings_steam"
+    )
+
+    // Steam Web API key override — used by the game library,
+    // recently-played detection, and Steam achievements.
+    val steamKey by settingsViewModel.steamApiKeyOverride.collectAsState()
+    var steamKeyEditRequest by remember { mutableStateOf(0) }
+    com.twinlore.app.ui.components.ApiKeyRow(
+        label = "Steam Web API key",
+        currentValue = steamKey,
+        onSave = settingsViewModel::setSteamApiKey,
+        keySourceUrl = "https://steamcommunity.com/dev/apikey",
+        keySourceLabel = "Steam API Key page",
+        editRequest = steamKeyEditRequest,
+    )
+    val steamOwnKeyPrompt by settingsViewModel.steamOwnKeyPrompt.collectAsState()
+    steamOwnKeyPrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = settingsViewModel::dismissSteamOwnKeyPrompt,
+            title = { Text(prompt.title) },
+            text = { Text(prompt.body) },
+            confirmButton = {
+                TextButton(onClick = {
+                    settingsViewModel.dismissSteamOwnKeyPrompt()
+                    steamKeyEditRequest++
+                }) { Text("Add API key") }
+            },
+            dismissButton = {
+                TextButton(onClick = settingsViewModel::dismissSteamOwnKeyPrompt) { Text("Not now") }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun AiSettings(settingsViewModel: SettingsViewModel) {
+    val geminiKey by settingsViewModel.geminiApiKey.collectAsState()
+    val geminiModel by settingsViewModel.geminiModel.collectAsState()
+
+    com.twinlore.app.ui.components.ApiKeyRow(
+        label = "Gemini API key",
+        currentValue = geminiKey,
+        onSave = settingsViewModel::setGeminiApiKey,
+        description = "Bring your own key. Used for the in-game AI assistant.",
+        keySourceUrl = "https://aistudio.google.com/apikey",
+        keySourceLabel = "Google AI Studio",
+        allowDefault = false,
+    )
+    // Model picker — a list of common Gemini models (not a masked key field).
+    // The current selection is shown as the subtitle so the default
+    // (gemini-flash-latest) is always visible.
+    // Mirrors AiAssistantScreen's AI_MODELS (refreshed 2026-08-24;
+    // gemini-2.0-flash is shut down, the 3.x flash family is current).
+    val aiModels = listOf(
+        "gemini-flash-latest",
+        "gemini-3.7-flash",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-pro",
+    )
+    var modelMenuOpen by remember { mutableStateOf(false) }
+    NavigableMenuItem(
+        content = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Gemini model", color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        geminiModel,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+                DropdownMenu(
+                    expanded = modelMenuOpen,
+                    onDismissRequest = { modelMenuOpen = false },
+                ) {
+                    aiModels.forEach { m ->
+                        DropdownMenuItem(
+                            text = { Text(m) },
+                            onClick = {
+                                settingsViewModel.setGeminiModel(m)
+                                modelMenuOpen = false
+                            },
+                            trailingIcon = if (m == geminiModel) {
+                                { Icon(Icons.Filled.Check, contentDescription = "Selected") }
+                            } else null,
+                        )
+                    }
+                }
+            }
+        },
+        onClick = { modelMenuOpen = true },
+        focusId = "settings_ai_model",
+    )
+}
+
 /**
  * Human-friendly label for a stored folder URI. Returns "Not set" for null/empty, the path
  * for `file://` URIs, and a truncated last-path-segment for `content://` tree URIs.
@@ -2577,10 +2470,11 @@ private fun ExpandableSettingsSection(
  * The switch is non-interactive; the enclosing [NavigableMenuItem] handles tap/key events.
  */
 @Composable
-private fun SettingsToggleRow(
+internal fun SettingsToggleRow(
     label: String,
     subtitle: String? = null,
-    checked: Boolean
+    checked: Boolean,
+    enabled: Boolean = true,
 ) {
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
@@ -2609,6 +2503,7 @@ private fun SettingsToggleRow(
         Spacer(modifier = Modifier.width(12.dp))
         Switch(
             checked = checked,
+            enabled = enabled,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = accentColor,
@@ -3750,226 +3645,6 @@ private fun NavigableSliderRow(
 }
 
 /**
- * RetroArch folder picker row + auto-opened help dialog.
- *
- * State-aware badging (the old "✓ Detected" / "Wrong folder" /
- * "Logging not enabled" copy) is gone
- * — the help dialog now has single content regardless of failure mode.
- *
- * autoOpenHelpFor: when true, shows the help dialog once. Caller
- * consumes via onHelpDismissed so it doesn't re-open on
- * configuration change.
- */
-@Composable
-private fun RetroArchFolderSetting(
-    folderPath: String?,
-    state: com.twinlore.app.data.RetroArchHistoryParser.RetroArchFolderState?,
-    autoOpenHelpFor: Boolean,
-    onHelpDismissed: () -> Unit,
-    onFolderSelected: () -> Unit,
-    focusId: String,
-) {
-    var showHelp by remember { mutableStateOf(false) }
-    LaunchedEffect(autoOpenHelpFor) {
-        if (autoOpenHelpFor) showHelp = true
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        // Mirror ESDEFolderSetting's ✓/green affordance so the three sources
-        // surface validity identically. `state == null` means "no folder set
-        // yet" (initial flow value) — same render as the "Not Set" fallback.
-        val isValid = state is com.twinlore.app.data.RetroArchHistoryParser.RetroArchFolderState.Valid
-        val statusText = buildString {
-            append(folderPath ?: "Not Set")
-            if (isValid) append(" ✓")
-        }
-        NavigableMenuItem(
-            content = {
-                SettingsSelectorRow(
-                    label = "RetroArch Folder",
-                    currentValue = statusText,
-                    valueColor = if (isValid) Color(0xFF4CAF50) else null
-                )
-            },
-            onClick = onFolderSelected,
-            focusId = focusId
-        )
-        Text(
-            text = "Select the RetroArch parent folder (default: Internal Storage/RetroArch).",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-        )
-    }
-
-    if (showHelp) {
-        RetroArchHelpDialog(
-            onPickFolder = {
-                showHelp = false
-                onHelpDismissed()
-                onFolderSelected()
-            },
-            onDismiss = {
-                showHelp = false
-                if (autoOpenHelpFor) onHelpDismissed()
-            },
-        )
-    }
-}
-
-/**
- * ES-DE folder setting for last played detection.
- * Banner copy depends on the ESDEFolderState (Valid / DebugModeNotEnabled /
- * NotESDEFolder / FolderUnreachable). Help dialog auto-opens after the picker
- * callback emits a non-Valid state.
- */
-@Composable
-private fun ESDEFolderSetting(
-    folderPath: String?,
-    state: com.twinlore.app.data.ESDELogParser.ESDEFolderState?,
-    autoOpenHelpFor: com.twinlore.app.data.ESDELogParser.ESDEFolderState?,
-    onHelpDismissed: () -> Unit,
-    onFolderSelected: () -> Unit,
-    focusId: String
-) {
-    var showHelp by remember { mutableStateOf(false) }
-    val isValid = state is com.twinlore.app.data.ESDELogParser.ESDEFolderState.Valid
-    val showBanner = folderPath != null &&
-        state != null &&
-        state !is com.twinlore.app.data.ESDELogParser.ESDEFolderState.Valid
-
-    LaunchedEffect(autoOpenHelpFor) {
-        if (autoOpenHelpFor != null) showHelp = true
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        val statusText = buildString {
-            append(folderPath ?: "Not Set")
-            if (isValid) append(" ✓")
-        }
-        NavigableMenuItem(
-            content = {
-                SettingsSelectorRow(
-                    label = "ES-DE Folder",
-                    currentValue = statusText,
-                    valueColor = if (isValid) Color(0xFF4CAF50) else null
-                )
-            },
-            onClick = onFolderSelected,
-            focusId = focusId
-        )
-        if (showBanner) {
-            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)) {
-                Text(
-                    text = ESDE_BANNER_COPY,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-                TextButton(onClick = { showHelp = true }) {
-                    Text("Show how to fix")
-                }
-            }
-        }
-        Text(
-            text = stringResource(R.string.esde_folder_description),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-        )
-    }
-
-    if (showHelp) {
-        com.twinlore.app.ui.components.ESDELoggingHelpDialog(
-            state = state,
-            onPickFolder = {
-                showHelp = false
-                onHelpDismissed()
-                onFolderSelected()
-            },
-            onDismiss = {
-                showHelp = false
-                onHelpDismissed()
-            }
-        )
-    }
-}
-
-/**
- * Cocoon folder setting. Cocoon writes its log automatically, so the banner
- * either indicates a folder/launch problem or shows nothing.
- */
-@Composable
-private fun CocoonFolderSetting(
-    folderPath: String?,
-    state: com.twinlore.app.data.CocoonLogParser.CocoonFolderState?,
-    autoOpenHelpFor: com.twinlore.app.data.CocoonLogParser.CocoonFolderState?,
-    onHelpDismissed: () -> Unit,
-    onFolderSelected: () -> Unit,
-    focusId: String
-) {
-    var showHelp by remember { mutableStateOf(false) }
-    val isValid = state is com.twinlore.app.data.CocoonLogParser.CocoonFolderState.Valid
-    val showBanner = folderPath != null &&
-        state != null &&
-        state !is com.twinlore.app.data.CocoonLogParser.CocoonFolderState.Valid
-
-    LaunchedEffect(autoOpenHelpFor) {
-        if (autoOpenHelpFor != null) showHelp = true
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        val statusText = buildString {
-            append(folderPath ?: "Not Set")
-            if (isValid) append(" ✓")
-        }
-        NavigableMenuItem(
-            content = {
-                SettingsSelectorRow(
-                    label = "Cocoon Folder",
-                    currentValue = statusText,
-                    valueColor = if (isValid) Color(0xFF4CAF50) else null
-                )
-            },
-            onClick = onFolderSelected,
-            focusId = focusId
-        )
-        if (showBanner) {
-            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)) {
-                Text(
-                    text = COCOON_BANNER_COPY,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-                TextButton(onClick = { showHelp = true }) {
-                    Text("Show how to fix")
-                }
-            }
-        }
-        Text(
-            text = "Select the Cocoon parent folder (default: Internal Storage/Cocoon).",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-        )
-    }
-
-    if (showHelp) {
-        com.twinlore.app.ui.components.CocoonLoggingHelpDialog(
-            state = state,
-            onPickFolder = {
-                showHelp = false
-                onHelpDismissed()
-                onFolderSelected()
-            },
-            onDismiss = {
-                showHelp = false
-                onHelpDismissed()
-            }
-        )
-    }
-}
-
-/**
  * Accent color selection with color swatches.
  * When [enabled] is false (e.g. adaptive accent is on), manual selection is disabled.
  */
@@ -4030,19 +3705,13 @@ private fun FocusColorSetting(
 private fun RetroAchievementsSetting(
     raCredentials: RaCredentials?,
     raValidationState: SettingsViewModel.RaValidationState,
-    onValidateAndSave: (username: String, apiKey: String) -> Unit,
-    onClear: () -> Unit,
+    hasApiKey: Boolean,
+    onConnect: (username: String) -> Unit,
     onClearValidationState: () -> Unit,
-    focusId: String
 ) {
-
     var username by remember(raCredentials?.username) { mutableStateOf(raCredentials?.username ?: "") }
-
-    LaunchedEffect(raCredentials) {
-        if (raCredentials != null) {
-            username = raCredentials.username
-        }
-    }
+    val connecting = raValidationState is SettingsViewModel.RaValidationState.Loading
+    val canConnect = hasApiKey && username.isNotBlank() && !connecting
 
     Column(
         modifier = Modifier
@@ -4055,8 +3724,19 @@ private fun RetroAchievementsSetting(
             label = "Username",
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             singleLine = true,
-            onSubmit = { if (username.isNotBlank()) onValidateAndSave(username, "") },
-            trailingLoading = raValidationState is SettingsViewModel.RaValidationState.Loading
+            enabled = hasApiKey && !connecting,
+            onSubmit = { if (canConnect) onConnect(username) },
+            trailingLoading = connecting,
+        )
+        if (!hasApiKey) {
+            FeatureBody(stringResource(R.string.feature_ra_key_first), Modifier.padding(horizontal = 16.dp))
+        }
+        NavigableButton(
+            text = stringResource(R.string.feature_ra_connect),
+            onClick = { onConnect(username) },
+            enabled = canConnect,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            compact = true,
         )
         when (raValidationState) {
             is SettingsViewModel.RaValidationState.Error -> {

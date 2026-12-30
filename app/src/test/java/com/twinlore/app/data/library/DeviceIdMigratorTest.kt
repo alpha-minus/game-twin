@@ -57,11 +57,11 @@ class DeviceIdMigratorTest {
     }
 
     @Test
-    fun `deletes old snapshot when new name already exists`() = runTest {
+    fun `keeps old snapshot when new name already exists`() = runTest {
         snapshot("library.abc12345.gametwin", oldUuid)
         snapshot("library.fedcba98.gametwin", newId)
         migrateSnapshotFileName(context, Uri.fromFile(home), oldUuid, newId)
-        assertFalse(File(home, "library.abc12345.gametwin").exists())
+        assertTrue(File(home, "library.abc12345.gametwin").exists())
         assertTrue(File(home, "library.fedcba98.gametwin").exists())
     }
 

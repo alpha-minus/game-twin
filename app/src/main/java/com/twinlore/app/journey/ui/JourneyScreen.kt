@@ -43,6 +43,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.twinlore.app.domain.AppFeature
+import com.twinlore.app.ui.screens.FeaturePreviewButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -482,7 +484,7 @@ private fun ConfigurePanel(
     val pending = pendingRivals(rivalRoster, state)
 
     CentredPanel {
-        HeaderRow(onBack, onOpenStats)
+        HeaderRow(onBack, onOpenStats, showPreview = true)
 
         if (notice != null) NoticeRow(notice, onDismissNotice)
 
@@ -559,7 +561,11 @@ private fun CentredPanel(content: @Composable ColumnScope.() -> Unit) {
 private val PANEL_MAX_WIDTH = 560.dp
 
 @Composable
-private fun HeaderRow(onBack: () -> Unit, onOpenStats: (() -> Unit)? = null) {
+private fun HeaderRow(
+    onBack: () -> Unit,
+    onOpenStats: (() -> Unit)? = null,
+    showPreview: Boolean = false,
+) {
     // The pixel font's glyphs sit askew in their own line box (no descenders, ascent past the
     // em), so the baseline-aligned heading rode visibly high beside the box-centred back arrow
     // (owner report: "Journey" skewed toward the top). The same cure the strip's award dots got:
@@ -589,6 +595,9 @@ private fun HeaderRow(onBack: () -> Unit, onOpenStats: (() -> Unit)? = null) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f).alignByBaseline(),
         )
+        if (showPreview) {
+            FeaturePreviewButton(AppFeature.JOURNEY, iconOnly = onOpenStats != null)
+        }
         // The doorway to the play-statistics screen: the two are the app's twin readings of
         // "what have I been playing", and the stats had no way in from here. Baseline-aligned
         // with the heading, not box-centred against it: the two type sizes centre to different
@@ -642,9 +651,7 @@ private fun LockedCard(
             Text(
                 when (reason) {
                     LockedReason.NO_API_KEY ->
-                        "This screen replays your unlock history and can make many " +
-                            "RetroAchievements API calls. To use it, add your own " +
-                            "RetroAchievements API key in Settings."
+                        "Replay your unlocks with a personal RetroAchievements API key. A replay can make many API calls."
                     LockedReason.NO_ACCOUNT ->
                         "Add your RetroAchievements username in Settings to use the journey."
                 },
@@ -660,6 +667,7 @@ private fun LockedCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FocusableButton("Open settings", onOpenSettings)
+                FeaturePreviewButton(AppFeature.JOURNEY)
                 FocusableButton("Back", onBack, outlined = true)
             }
         }

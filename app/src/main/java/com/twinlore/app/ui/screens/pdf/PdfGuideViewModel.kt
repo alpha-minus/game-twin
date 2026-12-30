@@ -190,10 +190,7 @@ class PdfGuideViewModel @Inject constructor(
     }
 
     suspend fun loadPdfFilePath(guide: SavedTab): Pair<String, Int>? = withContext(Dispatchers.IO) {
-        // PdfRenderer requires a real filesystem path. For new-flow saves (resourceId != null)
-        // that may live behind a content:// URI in the SAF home folder, we copy bytes into
-        // cacheDir/pdf_source/<guideId>.pdf and hand back that path. The cache file is reused
-        // when present with non-zero length so repeated page changes don't re-read SAF.
+        // Always open the current source. A guide id survives storage switches and imports.
         val resourceId = guide.resourceId
         if (resourceId == null) {
             Log.w(TAG, "loadPdfFilePath: guide=${guide.id} has no resourceId; legacy storage path no longer supported")
@@ -207,19 +204,30 @@ class PdfGuideViewModel @Inject constructor(
         val path: String? = when (uri.scheme) {
             "file" -> uri.path
             "content" -> {
-                val tmp = File(context.cacheDir, "pdf_source/${guide.id}.pdf")
-                tmp.parentFile?.mkdirs()
-                if (!tmp.exists() || tmp.length() == 0L) {
-                    val copied = context.contentResolver.openInputStream(uri)?.use { input ->
-                        tmp.outputStream().use { input.copyTo(it) }
-                        true
-                    } ?: false
-                    if (!copied) {
-                        Log.w(TAG, "loadPdfFilePath: failed to open content uri=$uri for guide=${guide.id}")
-                        return@withContext null
+                val dir = File(context.cacheDir, "pdf_source").apply { mkdirs() }
+                val key = java.util.UUID.nameUUIDFromBytes("$resourceId|$uri".toByteArray())
+                val target = File(dir, "$key.pdf")
+                try {
+                    val stage = File.createTempFile("loading-", ".partial", dir)
+                    try {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                            stage.outputStream().use { input.copyTo(it) }
+                        } ?: return@withContext null
+                        if (bytes == 0L) return@withContext null
+                        java.nio.file.Files.move(stage.toPath(), target.toPath(),
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                        target.absolutePath
+                    } finally {
+                        stage.delete()
                     }
+                } catch (e: java.io.IOException) {
+                    Log.w(TAG, "Cannot read PDF from storage", e)
+                    null
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "PDF permission lost", e)
+                    null
                 }
-                tmp.absolutePath
             }
             else -> null
         }
@@ -228,7 +236,7 @@ class PdfGuideViewModel @Inject constructor(
             return@withContext null
         }
         val file = File(path)
-        if (!file.exists()) {
+        if (!file.isFile || !file.canRead() || file.length() == 0L) {
             Log.w(TAG, "loadPdfFilePath: file does not exist at $path for guide=${guide.id}")
             return@withContext null
         }

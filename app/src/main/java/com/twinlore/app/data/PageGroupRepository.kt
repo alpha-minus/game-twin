@@ -35,26 +35,11 @@ import javax.inject.Singleton
  * directory directly.
  */
 /**
- * Resolves the on-disk folder for a given page-group, and performs the
- * scheme-aware on-disk delete that `File.deleteRecursively()` can't do
- * on SAF (`content://`) homes.
- *
- * Production wiring points at `<library>/<vault>/<group folder name>/`
- * (or `<library>/<vault>/groups/<groupTabId>/` for legacy v0 groups);
- * tests pass an inline impl that returns a temp directory. An interface
- * (instead of a raw `suspend (String) -> File`) so Hilt can bind a
- * singleton without tripping over generic erasure on the lambda type.
+ * Locates groups and delegates individual verified page cleanup to the storage layer.
  */
 interface GroupsFolderResolver {
     suspend fun resolve(groupTabId: String): File
-    /**
-     * Best-effort delete of the on-disk group folder. For file:// homes
-     * this is equivalent to `resolve(id).deleteRecursively()`; for SAF
-     * homes it walks via `DocumentsContract` so the deletion actually
-     * reaches the user-visible storage. Default no-op so test fakes
-     * don't have to implement it.
-     */
-    suspend fun deleteOnDisk(groupTabId: String) {}
+    suspend fun removePages(rows: List<com.twinlore.app.data.local.ResourceFileEntity>) {}
 
     /**
      * Write `manifest.json` into the group's on-disk folder.
@@ -180,6 +165,39 @@ class PageGroupRepository(
         groupTabId
     }
 
+    suspend fun retryFolder(groupTabId: String): String? =
+        checkNotNull(savedTabDao.getTabById(groupTabId)).groupFolderName
+
+    /** Fill placeholders in place, including every fragment sharing the recovered page. */
+    suspend fun restorePages(groupTabId: String, folderName: String?, pages: List<NewEntry>) =
+        withContext(Dispatchers.IO) {
+            if (pages.isEmpty()) return@withContext
+            database.withTransaction {
+                val parent = checkNotNull(savedTabDao.getTabById(groupTabId))
+                val byUrl = pages.associateBy { it.savedHref }
+                var activeId = parent.groupActiveEntryId
+                val anchors = mutableListOf<PageGroupEntryAnchorEntity>()
+                for (row in pageGroupEntryDao.getForGroup(groupTabId)) {
+                    if (row.mhtResourceId != null) continue
+                    val page = byUrl[row.savedHref] ?: continue
+                    val resource = page.mhtResourceId ?: continue
+                    if (pageGroupEntryDao.attachMissingResource(row.id, resource) == 0) continue
+                    if (activeId == null) activeId = row.id
+                    anchors += page.anchors.mapIndexed { index, anchor ->
+                        PageGroupEntryAnchorEntity(
+                            id = UUID.randomUUID().toString(), pageGroupEntryId = row.id,
+                            position = index, label = anchor.label, scrollPosition = anchor.scrollPosition
+                        )
+                    }
+                }
+                if (anchors.isNotEmpty()) pageGroupEntryAnchorDao.insertAll(anchors)
+                if (parent.groupFolderName == null || parent.groupActiveEntryId == null) {
+                    savedTabDao.updateTab(parent.copy(groupFolderName = folderName, groupActiveEntryId = activeId))
+                }
+            }
+            rewriteManifestFromRoom(groupTabId)
+        }
+
     /** Renames the group's title and rewrites the manifest. */
     suspend fun renameGroup(groupTabId: String, newTitle: String) = withContext(Dispatchers.IO) {
         val parent = savedTabDao.getTabById(groupTabId) ?: return@withContext
@@ -272,10 +290,9 @@ class PageGroupRepository(
         row.mhtResourceId?.let { resourceId ->
             if (pageGroupEntryDao.countReferences(groupTabId, resourceId) == 0) {
                 val resource = resourceFileDao.getById(resourceId)
-                if (resource != null) {
+                if (resource != null && !resourceFileDao.isReferenced(resourceId)) {
                     resourceFileDao.delete(resource)
-                    val folder = groupsFolderResolver.resolve(groupTabId)
-                    File(folder, resource.filename).delete()
+                    groupsFolderResolver.removePages(listOf(resource))
                 }
                 sidecarCache?.deleteResource(groupTabId, resourceId)
             }
@@ -296,23 +313,19 @@ class PageGroupRepository(
         rewriteManifestFromRoom(groupTabId)
     }
 
-    /** Deletes the group, every entry, every group_page resource, the on-disk folder, and the sidecar cache. */
+    /** Deletes the group, every entry, every group_page resource, verified pages, and the sidecar cache. */
     suspend fun deleteGroup(groupTabId: String) = withContext(Dispatchers.IO) {
         val entries = pageGroupEntryDao.getForGroup(groupTabId)
         val resourceIds = entries.mapNotNull { it.mhtResourceId }.toSet().toList()
-        // On-disk delete FIRST — both the resolver's path derivation and the
-        // SAF traversal need the saved_tabs row's group_folder_name + vaultId,
-        // and those are gone after the transaction. If the transaction then
-        // fails (rare), the integrity checker reconciles the orphan row on
-        // next launch — worse to leave files behind than rows.
-        val folder = groupsFolderResolver.resolve(groupTabId)
-        groupsFolderResolver.deleteOnDisk(groupTabId)
-        folder.deleteRecursively()
-        sidecarCache?.clear(groupTabId)
-        database.withTransaction {
-            savedTabDao.deleteTabById(groupTabId)   // FK cascades page_group_entries
-            if (resourceIds.isNotEmpty()) resourceFileDao.deleteByIds(resourceIds)
+        val resources = resourceFileDao.getByIds(resourceIds)
+        val released = database.withTransaction {
+            savedTabDao.deleteTabById(groupTabId)
+            val unused = resources.filterNot { resourceFileDao.isReferenced(it.id) }
+            if (unused.isNotEmpty()) resourceFileDao.deleteByIds(unused.map { it.id })
+            unused
         }
+        groupsFolderResolver.removePages(released)
+        sidecarCache?.clear(groupTabId)
     }
 
     private data class ManifestSeed(

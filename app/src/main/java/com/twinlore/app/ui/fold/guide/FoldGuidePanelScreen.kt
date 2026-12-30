@@ -1,5 +1,8 @@
 package com.twinlore.app.ui.fold.guide
 
+import com.twinlore.app.domain.SettingsPage
+import com.twinlore.app.ui.screens.AchievementsIntro
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +14,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -79,6 +83,7 @@ data class FoldGuideActions(
     val onHandleSizePreviewing: (Boolean) -> Unit = {},
     /** Leave the mode and land the app on its own settings screen. */
     val onOpenAppSettings: () -> Unit = {},
+    val onOpenFeatureSetup: (SettingsPage) -> Unit = {},
     val onTapStatus: () -> Unit = {},
     val onDismissIntro: () -> Unit = {},
     val onCloseApp: () -> Unit = {},
@@ -260,12 +265,13 @@ fun FoldGuidePanelScreen(
             // icons and the reader's own top bar leaves room above its icons
             // too, so flush, the two rows of icons stood a band of nothing
             // apart. What is tucked under is only that slack, never a control.
-            FocusableTabContainer(
+            if (FoldPanelSurface.GUIDE in state.visibleSurfaces) FocusableTabContainer(
                 isActive = state.surface == FoldPanelSurface.GUIDE,
                 modifier = Modifier.padding(top = (topBarHeight - GUIDE_TUCK_UNDER_BAR).coerceAtLeast(0.dp)),
             ) {
                 FoldGuideContent(
                     guide = state.guide,
+                    isActive = state.surface == FoldPanelSurface.GUIDE,
                     loading = state.loading,
                     onOpenApp = actions.onOpenApp,
                     // A tap on the page hides the reader's chrome; the bar goes
@@ -288,7 +294,7 @@ fun FoldGuidePanelScreen(
 
             // Under the top bar too, not below it: the picture is the whole
             // point here, and both bars float over it. See [FoldImageContent].
-            FocusableTabContainer(isActive = state.surface == FoldPanelSurface.IMAGE) {
+            if (FoldPanelSurface.IMAGE in state.visibleSurfaces) FocusableTabContainer(isActive = state.surface == FoldPanelSurface.IMAGE) {
                 FoldImageContent(
                     images = state.images,
                     index = state.imageIndex,
@@ -315,11 +321,18 @@ fun FoldGuidePanelScreen(
                 )
             }
 
-            FocusableTabContainer(
+            if (FoldPanelSurface.AWARDS in state.visibleSurfaces) FocusableTabContainer(
                 isActive = state.surface == FoldPanelSurface.AWARDS,
                 modifier = belowTopBar.testTag(FOLD_SURFACE_AWARDS_TAG),
             ) {
-                FoldAchievementsContent(
+                if (state.achievementAccountsConnected == false) {
+                    AchievementsIntro(
+                        onRetroAchievementsSetup = { actions.onOpenFeatureSetup(SettingsPage.RETRO_ACHIEVEMENTS) },
+                        onSteamSetup = { actions.onOpenFeatureSetup(SettingsPage.STEAM) },
+                        modifier = Modifier.padding(bottom = bottomBarHeight),
+                        showPreview = false, // The overlay window cannot open the preview dialog.
+                    )
+                } else FoldAchievementsContent(
                     awards = state.awards,
                     loading = state.awardsLoading,
                     refreshing = state.awardsRefreshing,
@@ -350,6 +363,42 @@ fun FoldGuidePanelScreen(
                     scroll = state.awardScroll,
                     onScrollChanged = actions.onAwardScrollChanged,
                 )
+            }
+
+            if (state.surface == FoldPanelSurface.NOTES) {
+                val id = state.vaultId
+                if (id == null) {
+                    Box(belowTopBar.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Text("Choose a game in Library to use notes.")
+                    }
+                } else {
+                    com.twinlore.app.ui.screens.NotesScreen(
+                        id,
+                        belowTopBar.padding(bottom = if (keyboardVisible || state.barCollapsed) 0.dp else bottomBarHeight),
+                        actions.onWantsKeyboard,
+                    )
+                }
+            }
+
+            // Loading a checklist can create the first tab. Only do that on a visit.
+            if (FoldPanelSurface.CHECKLIST in state.visibleSurfaces) key(state.vaultId) {
+                val checklistActive = state.surface == FoldPanelSurface.CHECKLIST
+                var visited by remember { mutableStateOf(false) }
+                LaunchedEffect(checklistActive) {
+                    if (checklistActive) visited = true
+                }
+                if (visited || checklistActive) {
+                    FocusableTabContainer(isActive = checklistActive, modifier = belowTopBar) {
+                        FoldChecklistContent(
+                            vaultId = state.vaultId,
+                            onWantsKeyboard = actions.onWantsKeyboard,
+                            active = checklistActive,
+                            modifier = Modifier.padding(
+                                bottom = if (keyboardVisible || state.barCollapsed) 0.dp else bottomBarHeight,
+                            ),
+                        )
+                    }
+                }
             }
 
             // A surface of its own, kept composed like the rest. It was a
@@ -440,6 +489,7 @@ fun FoldGuidePanelScreen(
             // keeps only the labels clear of the gesture bar.
             bottomInset = systemBottomInset(),
             surface = state.surface,
+            visibleSurfaces = state.visibleSurfaces,
             collapsed = state.barCollapsed,
             swapAvailable = state.swapAvailable,
             onSelectSurface = actions.onSelectSurface,

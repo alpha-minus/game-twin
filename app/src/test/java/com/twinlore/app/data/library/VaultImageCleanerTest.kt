@@ -62,7 +62,9 @@ class VaultImageCleanerTest {
         whenever(resourceFileDao.getForVaultAndKindOnce("v1", "screenshot")).thenReturn(listOf(res("old", "screenshot")))
         val uri = Uri.parse("file:///lib/Game/x.png")
         whenever(resolver.resolve(any())).thenReturn(uri)
-        whenever(folder.deleteFileUnderHome(any())).thenReturn(true)
+        whenever(resourceFileDao.isReferenced(any())).thenReturn(false)
+        whenever(folder.removeOwned(any(), any())).thenReturn(1)
+        whenever(resourceFileDao.getById(any())).thenAnswer { mock<com.twinlore.app.data.local.ResourceFileEntity>() }
         whenever(vaultDao.getVaultById("v1")).thenReturn(vault(mapResourceId = "added"))
 
         val removed = cleaner.deleteAllImagesForVault("v1")
@@ -75,7 +77,7 @@ class VaultImageCleanerTest {
             verify(resourceFileDao).deleteById(eq(id))
             verify(thumbs).invalidate(eq(id))
         }
-        verify(folder, org.mockito.kotlin.times(3)).deleteFileUnderHome(eq(uri))
+        verify(folder, org.mockito.kotlin.times(3)).removeOwned(any(), eq(resourceFileDao))
         verify(resourceFileDao, never()).getForVaultAndKindOnce(eq("v1"), eq("artwork"))
         verify(vaultDao).updateMapResourceId(eq("v1"), eq(null))
         verify(vaultDao, never()).deleteVaultById(any())
@@ -107,14 +109,16 @@ class VaultImageCleanerTest {
         whenever(savedTabDao.getTabsForVaultSync("v1")).thenReturn(emptyList())
         val uri = Uri.parse("file:///lib/Game/shot.png")
         whenever(resolver.resolve("shot")).thenReturn(uri)
-        whenever(folder.deleteFileUnderHome(any())).thenReturn(true)
+        whenever(resourceFileDao.isReferenced(any())).thenReturn(false)
+        whenever(folder.removeOwned(any(), any())).thenReturn(1)
+        whenever(resourceFileDao.getById(any())).thenAnswer { mock<com.twinlore.app.data.local.ResourceFileEntity>() }
         whenever(vaultDao.getVaultById("v1")).thenReturn(vault(mapResourceId = "shot"))
 
         cleaner.deleteImage("v1", "m1")
 
         verify(markers).clearMarkers(eq("v1"), eq("m1"))
         verify(savedMapDao).deleteMap(eq("m1"))
-        verify(folder).deleteFileUnderHome(eq(uri))
+        verify(folder).removeOwned(any(), eq(resourceFileDao))
         verify(resourceFileDao).deleteById(eq("shot"))
         verify(thumbs).invalidate(eq("shot"))
         verify(vaultDao).updateMapResourceId(eq("v1"), eq(null))
@@ -134,7 +138,7 @@ class VaultImageCleanerTest {
 
         verify(savedMapDao).deleteMap(eq("m1"))
         verify(savedMapDao).deleteMap(eq("m3"))
-        verify(folder, never()).deleteFileUnderHome(any())
+        verify(folder, never()).removeOwned(any(), eq(resourceFileDao))
         verify(resourceFileDao, never()).deleteById(any())
     }
 

@@ -1,5 +1,7 @@
 package com.twinlore.app.data
 
+import android.net.Uri
+import java.io.File
 import android.util.Log
 import com.twinlore.app.data.library.MediaSearchPathRepository
 import com.twinlore.app.data.library.ResourceResolver
@@ -52,7 +54,19 @@ class PersistedFolderValidator @Inject constructor(
             val cocoonUri = settings.cocoonFolderUri.first()
 
             // Probe in parallel; each probe is independent IO-bound work.
-            val homeOk = async { homeUri == null || checkUri(homeUri) }
+            val homeOk = async {
+                when {
+                    homeUri == null -> true
+                    homeUri.startsWith("file:") -> {
+                        if (homeUri == settings.internalLibraryUri.toString()) {
+                            runCatching { settings.ensureInternalLibraryDirectory() }.isSuccess
+                        } else {
+                            Uri.parse(homeUri).path?.let { File(it).isDirectory && File(it).canWrite() } == true
+                        }
+                    }
+                    else -> checkUri(homeUri)
+                }
+            }
             val esdeOk = async { esdeUri == null || checkUri(esdeUri) }
             val cocoonOk = async { cocoonUri == null || checkUri(cocoonUri) }
 

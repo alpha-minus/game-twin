@@ -157,7 +157,7 @@ fun CompactBottomBar(
                         hasActiveSelection = selectedIndex >= 0,
                         focusColor = focusColor,
                         labelFontSize = labelFontSize,
-                        modifier = Modifier
+                        modifier = (if (items.size > 7) Modifier.weight(1f) else Modifier)
                             .onKeyEvent { keyEvent ->
                                 val nativeKeyEvent = keyEvent.nativeKeyEvent
                                 if (nativeKeyEvent.action == KeyEvent.ACTION_DOWN || nativeKeyEvent.action == KeyEvent.ACTION_UP) {
@@ -279,7 +279,7 @@ private fun CompactIconButton(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = navigationGlyph(icon),
                 contentDescription = contentDescription,
                 modifier = Modifier.size(18.dp),
                 tint = iconTint

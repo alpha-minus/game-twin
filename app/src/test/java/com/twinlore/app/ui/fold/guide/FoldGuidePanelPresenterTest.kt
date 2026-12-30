@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.fold.guide
 
+import com.twinlore.app.domain.AppFeature
 import com.twinlore.app.data.SettingsRepository
 import com.twinlore.app.ui.fold.FoldHandover
 import com.twinlore.app.domain.AppState
@@ -72,6 +73,7 @@ class FoldGuidePanelPresenterTest {
     }
 
     private class FakeData(var guide: SavedTab? = null) : FoldGuideData {
+        override val achievementAccountsConnected = flowOf(true)
         val asked = mutableListOf<String>()
         val touched = mutableListOf<String>()
         val zoomWrites = mutableListOf<Pair<String, Float>>()
@@ -203,6 +205,7 @@ class FoldGuidePanelPresenterTest {
         on { checklistTapGameHighScore } doReturn flowOf(0)
         on { keepTopBarVisible } doReturn flowOf(false)
         on { foldPanelSurface } doReturn flowOf(null)
+        on { visibleFeatures } doReturn flowOf(AppFeature.fullExperience)
         on { foldPanelAwardSort } doReturn flowOf(null)
         on { foldPanelAwardSortDirection } doReturn flowOf(null)
         on { foldPanelAwardTypeFilter } doReturn flowOf(null)
@@ -594,6 +597,50 @@ class FoldGuidePanelPresenterTest {
     }
 
     @Test
+    fun `a remembered Awards surface falls back to Guide when Achievements is hidden`() = runTest(dispatcher) {
+        data.guide = tab()
+        val settings = foldSettings()
+        whenever(settings.visibleFeatures).thenReturn(flowOf(AppFeature.essentials))
+        whenever(settings.foldPanelSurface).thenReturn(flowOf(FoldPanelSurface.AWARDS.name))
+        val presenter = FoldGuidePanelPresenter(
+            stateManager, data, settings, systemMetrics(), FoldHandover(), FakeLicense(), mock(),
+            TestScope(dispatcher),
+        )
+        advanceUntilIdle()
+        stateManager.setState(AppState.VaultSession(VAULT, VaultTab.Guide))
+        presenter.onPanelOpened()
+        presenter.selectSurface(FoldPanelSurface.AWARDS)
+        advanceUntilIdle()
+
+        assertEquals(FoldPanelSurface.GUIDE, presenter.state.value.surface)
+        assertFalse(FoldPanelSurface.AWARDS in presenter.state.value.visibleSurfaces)
+        assertTrue(data.refreshedVaults.isEmpty())
+    }
+
+    @Test
+    fun `overlay checklist follows feature visibility`() = runTest(dispatcher) {
+        val settings = foldSettings()
+        val features = kotlinx.coroutines.flow.MutableStateFlow(AppFeature.essentials)
+        whenever(settings.visibleFeatures).thenReturn(features)
+        val presenter = FoldGuidePanelPresenter(
+            stateManager, data, settings, systemMetrics(), FoldHandover(), FakeLicense(), mock(),
+            TestScope(dispatcher),
+        )
+        advanceUntilIdle()
+        assertFalse(FoldPanelSurface.CHECKLIST in presenter.state.value.visibleSurfaces)
+
+        features.value = AppFeature.fullExperience
+        advanceUntilIdle()
+        presenter.selectSurface(FoldPanelSurface.CHECKLIST)
+        assertEquals(FoldPanelSurface.CHECKLIST, presenter.state.value.surface)
+
+        features.value = AppFeature.essentials
+        advanceUntilIdle()
+        assertEquals(FoldPanelSurface.GUIDE, presenter.state.value.surface)
+        assertFalse(FoldPanelSurface.CHECKLIST in presenter.state.value.visibleSurfaces)
+    }
+
+    @Test
     fun `reopening onto the achievements refreshes again`() = runTest(dispatcher) {
         data.guide = tab()
         data.cachedAwards = FoldAwards(achievements = listOf(achievement(1)), linked = true)
@@ -680,6 +727,23 @@ class FoldGuidePanelPresenterTest {
 
         presenter.selectSurface(FoldPanelSurface.AWARDS)
         assertNotNull(presenter.state.value.commentsFor)
+    }
+
+    @Test
+    fun `the app opens on the checklist tab from the checklist surface`() = runTest(dispatcher) {
+        data.guide = tab()
+        val presenter = presenter()
+        stateManager.setState(AppState.VaultSession(VAULT, VaultTab.Guide))
+        presenter.onPanelOpened()
+        advanceUntilIdle()
+
+        presenter.selectSurface(FoldPanelSurface.CHECKLIST)
+        presenter.openAppOnCurrentGuide {}
+        advanceUntilIdle()
+        assertEquals(
+            VaultTab.Checklist,
+            (stateManager.currentState.value as AppState.VaultSession).activeTab,
+        )
     }
 
     // App from the achievements surface lands on the achievements tab, the way
@@ -1031,12 +1095,28 @@ class FoldGuidePanelPresenterTest {
         verify(settings).setFoldPanelSurface(FoldPanelSurface.IMAGE.name)
     }
 
+    @Test
+    fun `a saved checklist opens on the checklist surface`() = runTest(dispatcher) {
+        val settings = foldSettings()
+        whenever(settings.foldPanelSurface).thenReturn(flowOf("CHECKLIST"))
+        val presenter = FoldGuidePanelPresenter(
+            stateManager, data, settings, systemMetrics(), FoldHandover(), FakeLicense(), mock(),
+            TestScope(dispatcher),
+        )
+        advanceUntilIdle()
+        stateManager.setState(AppState.VaultSession(VAULT, VaultTab.Guide))
+        presenter.onPanelOpened()
+        advanceUntilIdle()
+
+        assertEquals(FoldPanelSurface.CHECKLIST, presenter.state.value.surface)
+    }
+
     // A name that no longer matches any case - an enum that lost one, or a
     // store written by an older build - falls back rather than throwing.
     @Test
     fun `an unknown stored surface falls back to the guide`() = runTest(dispatcher) {
         val settings = foldSettings()
-        whenever(settings.foldPanelSurface).thenReturn(flowOf("CHECKLIST"))
+        whenever(settings.foldPanelSurface).thenReturn(flowOf("UNKNOWN_SURFACE"))
         val presenter = FoldGuidePanelPresenter(
             stateManager, data, settings, systemMetrics(), FoldHandover(), FakeLicense(), mock(),
             TestScope(dispatcher),
@@ -1525,6 +1605,11 @@ class FoldGuidePanelPresenterTest {
         data.guide = tab(fileType = "pdf")
         presenter().apply { onPanelOpened() }.also { advanceUntilIdle() }
             .let { assertTrue(it.state.value.guide is FoldGuide.Pdf) }
+
+        inVault()
+        data.guide = tab(fileType = "cbz")
+        presenter().apply { onPanelOpened() }.also { advanceUntilIdle() }
+            .let { assertTrue(it.state.value.guide is FoldGuide.Cbz) }
     }
 
     // Code wheels, HTMLZIP bundles and links are whole screens with their own

@@ -70,10 +70,10 @@ class LibraryFolderManager @Inject constructor(
          * computed field.
          */
         fun resolveFolderName(vault: com.twinlore.app.domain.Vault): String =
-            vault.folderName ?: sanitizeForPath(vault.name)
+            vault.folderName?.takeIf { safeRelative(it) && '/' !in it } ?: sanitizeForPath(vault.name)
 
         fun resolveFolderName(entity: com.twinlore.app.data.local.VaultEntity): String =
-            entity.folderName ?: sanitizeForPath(entity.name)
+            entity.folderName?.takeIf { safeRelative(it) && '/' !in it } ?: sanitizeForPath(entity.name)
 
         /**
          * Titles that carry the article at the end ("Legend of Zelda, The: A
@@ -158,8 +158,9 @@ class LibraryFolderManager @Inject constructor(
         when (uri.scheme) {
             "file" -> uri.path?.let(::File)
             "content" -> {
+                if (uri.authority != "com.android.externalstorage.documents") return@withContext null
                 val docId = try {
-                    DocumentsContract.getTreeDocumentId(uri)
+                    documentId(uri)
                 } catch (_: Throwable) {
                     return@withContext null
                 }
@@ -209,7 +210,7 @@ class LibraryFolderManager @Inject constructor(
                     ?: emptyMap()
             }
 
-            val docRoot = DocumentFile.fromTreeUri(context, rootUri) ?: return@withContext emptyMap()
+            val docRoot = exactTree(context, rootUri) ?: return@withContext emptyMap()
             val vaultDoc = docRoot.listFiles().firstOrNull { it.isDirectory && it.name?.let(::isVaultDir) == true }
                 ?: return@withContext emptyMap()
             val vaultName = vaultDoc.name ?: vaultDirName
@@ -239,7 +240,7 @@ class LibraryFolderManager @Inject constructor(
                 ?.map { it.name }
                 ?: emptyList()
         }
-        val docRoot = DocumentFile.fromTreeUri(context, rootUri) ?: return@withContext emptyList()
+        val docRoot = exactTree(context, rootUri) ?: return@withContext emptyList()
         docRoot.listFiles().filter { it.isDirectory }.mapNotNull { it.name }
     }
 
@@ -290,7 +291,7 @@ class LibraryFolderManager @Inject constructor(
             return@withContext null
         }
         // SAF tree fallback: locate the vault child (and variants), search inside.
-        val docRoot = DocumentFile.fromTreeUri(context, rootUri) ?: return@withContext null
+        val docRoot = exactTree(context, rootUri) ?: return@withContext null
         val candidateDocs = docRoot.listFiles()
             .filter { it.isDirectory && it.name?.let(::isVaultDirOrVariant) == true }
             .sortedBy { it.name?.length ?: Int.MAX_VALUE } // base dir before "(N)" variants
@@ -337,7 +338,7 @@ class LibraryFolderManager @Inject constructor(
             }
             return@withContext out
         }
-        val docRoot = DocumentFile.fromTreeUri(context, rootUri) ?: return@withContext emptyList()
+        val docRoot = exactTree(context, rootUri) ?: return@withContext emptyList()
         val candidateDocs = docRoot.listFiles()
             .filter { it.isDirectory && it.name?.let(::isVaultDirOrVariant) == true }
             .sortedBy { it.name?.length ?: Int.MAX_VALUE }
@@ -390,8 +391,7 @@ class LibraryFolderManager @Inject constructor(
      * uniquifying on collision. Works for both file:// and content:// (SAF) storage
      * folders. Returns null if the storage folder is unset or the write fails.
      *
-     * Note: this is a copy (the source file is not deleted). Callers performing a
-     * "move" should delete the source after a successful return.
+     * The source is always preserved.
      */
     suspend fun copyInto(
         sourceFile: File,
@@ -416,7 +416,7 @@ class LibraryFolderManager @Inject constructor(
             }
             "content" -> {
                 val vaultDocUri = findOrCreateChildDir(homeUri, vaultDirName) ?: return@withContext null
-                val vaultDoc = DocumentFile.fromTreeUri(context, vaultDocUri) ?: return@withContext null
+                val vaultDoc = exactTree(context, vaultDocUri) ?: return@withContext null
                 val uniqueName = pickUniqueDocName(vaultDoc, suggestedFilename)
                 val targetDoc = vaultDoc.createFile(
                     mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream",
@@ -427,7 +427,7 @@ class LibraryFolderManager @Inject constructor(
                     true
                 } ?: false
                 if (!ok) {
-                    targetDoc.delete()
+                    if (targetDoc.isFile) targetDoc.delete()
                     return@withContext null
                 }
                 val storedName = targetDoc.name ?: uniqueName
@@ -455,8 +455,9 @@ class LibraryFolderManager @Inject constructor(
      * null if neither resolution nor creation succeeded.
      */
     suspend fun findOrCreateChildDir(treeUri: Uri, displayName: String): Uri? = withContext(Dispatchers.IO) {
+        if (!safeRelative(displayName) || '/' in displayName) return@withContext null
         val parentDocId = try {
-            DocumentsContract.getTreeDocumentId(treeUri)
+            documentId(treeUri)
         } catch (_: Throwable) { return@withContext null }
         val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
@@ -504,14 +505,15 @@ class LibraryFolderManager @Inject constructor(
      * stream from regardless of whether the old tree was file:// or content://.
      */
     suspend fun resolveInTree(treeUri: Uri, homeRelativePath: String): Uri? = withContext(Dispatchers.IO) {
+        if (!safeRelative(homeRelativePath)) return@withContext null
         when (treeUri.scheme) {
             "file" -> {
                 val root = File(treeUri.path ?: return@withContext null)
                 val target = File(root, homeRelativePath)
-                if (target.exists()) Uri.fromFile(target) else null
+                if (target.isFile && target.canonicalFile == target.absoluteFile) Uri.fromFile(target) else null
             }
             "content" -> {
-                var doc: DocumentFile? = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext null
+                var doc: DocumentFile? = exactTree(context, treeUri) ?: return@withContext null
                 for (seg in homeRelativePath.split('/').filter { it.isNotEmpty() }) {
                     doc = doc?.findChildIgnoreCase(seg) ?: return@withContext null
                 }
@@ -557,7 +559,7 @@ class LibraryFolderManager @Inject constructor(
                 }
                 "content" -> {
                     val vaultDocUri = findOrCreateChildDir(destTreeUri, vaultDirName) ?: return@withContext null
-                    val vaultDoc = DocumentFile.fromTreeUri(context, vaultDocUri) ?: return@withContext null
+                    val vaultDoc = exactTree(context, vaultDocUri) ?: return@withContext null
                     val uniqueName = pickUniqueDocName(vaultDoc, suggestedFilename)
                     val targetDoc = vaultDoc.createFile(
                         mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream",
@@ -568,7 +570,7 @@ class LibraryFolderManager @Inject constructor(
                         true
                     } ?: false
                     if (!ok) {
-                        targetDoc.delete()
+                        if (targetDoc.isFile) targetDoc.delete()
                         return@withContext null
                     }
                     val storedName = targetDoc.name ?: uniqueName
@@ -603,6 +605,7 @@ class LibraryFolderManager @Inject constructor(
         parentDocUri: Uri,
         displayName: String
     ): Uri? = withContext(Dispatchers.IO) {
+        if (!safeRelative(displayName) || '/' in displayName) return@withContext null
         val parentDocId = runCatching { DocumentsContract.getDocumentId(parentDocUri) }.getOrNull()
             ?: return@withContext null
         val docId = findOrCreateChildDirDocId(treeUri, parentDocId, displayName) ?: return@withContext null
@@ -679,160 +682,185 @@ class LibraryFolderManager @Inject constructor(
         }
     }
 
-    /**
-     * Copy [srcFile]'s bytes into the configured home folder at the relative
-     * path `<subdir>/<filename>`. Works with both `file://` and `content://`
-     * home schemes. Uses a `.partial` → rename atomic-commit pattern.
-     *
-     * Returns the destination URI on success, null when the home folder isn't
-     * configured or the copy / rename fails.
-     *
-     * - `subdir` may contain `/` to create nested directories
-     *   (e.g. `"MyVault/guide/bookmark-xyz"`). Directory components are
-     *   created on demand.
-     * - If a file with the same name already exists at the destination, it
-     *   gets replaced.
-     * - Orphan `.partial` files in the destination directory are swept first.
-     */
+    /** Legacy migration keeps originals and refuses conflicting destinations. */
     suspend fun copyFileIntoTree(
         srcFile: File,
         subdir: String,
         filename: String
     ): Uri? = withContext(Dispatchers.IO) {
         val homeUri = homeFolderUri() ?: return@withContext null
-        when (homeUri.scheme) {
-            "file" -> copyToFileHome(homeUri, srcFile, subdir, filename)
-            "content" -> copyToSafHome(homeUri, srcFile, subdir, filename)
-            else -> null
-        }
-    }
-
-    private fun copyToFileHome(
-        homeUri: Uri,
-        srcFile: File,
-        subdir: String,
-        filename: String
-    ): Uri? {
-        val home = homeUri.path?.let(::File) ?: return null
-        val targetDir = File(home, subdir).apply { mkdirs() }
-        sweepPartialsInFileDir(targetDir, filename)
-        val partial = File(targetDir, "$filename.partial")
-        val target = File(targetDir, filename)
-        // Pre-delete any existing target so ATOMIC_MOVE (without REPLACE_EXISTING)
-        // succeeds — matches LibraryFileStore.saveToFileHome's pattern.
-        if (target.exists()) target.delete()
-        return runCatching {
-            srcFile.copyTo(partial, overwrite = true)
-            try {
-                java.nio.file.Files.move(
-                    partial.toPath(), target.toPath(),
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: Exception) {
-                partial.delete()
-                return@runCatching null
-            }
-            Uri.fromFile(target)
-        }.getOrNull()
-    }
-
-    private fun sweepPartialsInFileDir(dir: File, filename: String) {
-        dir.listFiles { _, name -> name == "$filename.partial" }?.forEach { it.delete() }
-    }
-
-    private suspend fun copyToSafHome(
-        homeUri: Uri,
-        srcFile: File,
-        subdir: String,
-        filename: String
-    ): Uri? {
-        // Walk subdir components within the tree, tracking the parent doc id
-        // explicitly. Re-passing each returned doc URI as a "tree URI" to
-        // findOrCreateChildDir collapses every segment back to root because
-        // DocumentsContract.getTreeDocumentId always yields the tree's root
-        // doc id, not the deeper one we just navigated into.
-        var parentDocId = try {
-            DocumentsContract.getTreeDocumentId(homeUri)
-        } catch (_: Throwable) { return null }
-        for (segment in subdir.split('/').filter { it.isNotEmpty() }) {
-            parentDocId = findOrCreateChildDirDocId(homeUri, parentDocId, segment) ?: return null
-        }
-        val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(homeUri, parentDocId)
-        val parentDoc = DocumentFile.fromTreeUri(context, parentDocUri)
-            ?: return null
-
-        // Sweep matching partials.
-        parentDoc.listFiles().filter { it.name == "$filename.partial" }.forEach { it.delete() }
-        // Replace existing file with the same name.
-        parentDoc.findFile(filename)?.delete()
-
-        val partialName = "$filename.partial"
-        val partialDoc = parentDoc.createFile("application/octet-stream", partialName) ?: return null
-        val ok = context.contentResolver.openOutputStream(partialDoc.uri)?.use { out ->
-            srcFile.inputStream().use { it.copyTo(out) }
-            true
-        } ?: false
-        if (!ok) {
-            partialDoc.delete()
-            return null
-        }
-        val renamedUri = runCatching {
-            DocumentsContract.renameDocument(context.contentResolver, partialDoc.uri, filename)
-        }.getOrNull()
-        // If renameDocument returns null, the provider either failed or (rare)
-        // succeeded but signalled nothing. Deleting partialDoc.uri is safe: if
-        // rename actually succeeded, the URI is already stale and the delete is
-        // a no-op. The caller retries on the next launch.
-        if (renamedUri == null) {
-            partialDoc.delete()
-            return null
-        }
-        return renamedUri
-    }
-
-    /**
-     * Best-effort delete of the file or directory referenced by [uri]. Used to
-     * complete a "move" — copy succeeded, now drop the source. file:// uses
-     * [File.delete] / [File.deleteRecursively]; content:// uses
-     * [DocumentsContract.deleteDocument]. Returns true if the underlying call
-     * reported success; callers should not retry on false.
-     */
-    suspend fun deleteAt(uri: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
-            when (uri.scheme) {
-                "file" -> {
-                    val f = uri.path?.let(::File) ?: return@withContext false
-                    if (f.isDirectory) f.deleteRecursively() else f.delete()
-                }
-                "content" -> DocumentsContract.deleteDocument(context.contentResolver, uri)
-                else -> false
-            }
-        } catch (_: Throwable) {
-            false
+            copyVerified(Uri.fromFile(srcFile), homeUri, "$subdir/$filename", null)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 
-    /**
-     * Delete one regular file that sits inside the home folder, and nothing
-     * else. This is what bookmark removal uses. Unlike [deleteAt], which a
-     * storage migration calls on a whole old tree, this refuses directories,
-     * the home folder itself, and any path that resolves outside it: the
-     * URI it is handed comes from a resource_files row, and rows arrive from
-     * synced snapshots as well as from this device.
-     */
-    suspend fun deleteFileUnderHome(uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        val home = homeFolderUri() ?: return@withContext false
-        // The normal setup is a SAF (`content://`) home plus All Files Access, and
-        // ResourceResolver's fast path then hands us a `file://` URI derived from
-        // homeFolderFsRoot(). Resolve that same root so the mixed-scheme pair has a
-        // filesystem home to be contained by; without it every such delete is refused
-        // and the guide comes straight back on the next rescan.
-        val homeFsRoot = if (uri.scheme == "file" && home.scheme == "content") homeFolderFsRoot() else null
-        if (!isFileUnderHome(uri, home, homeFsRoot)) {
-            android.util.Log.w("LibraryFolderManager", "refusing delete outside home or of a directory: $uri")
-            return@withContext false
+    /** Copy without overwriting an existing file or sweeping unrelated partials. */
+    suspend fun copyVerified(source: Uri, tree: Uri, relative: String, id: String?): Uri =
+        withContext(Dispatchers.IO) {
+            require(safeRelative(relative))
+            val resolver = context.contentResolver
+            val hash = requireNotNull(resolver.openInputStream(source)).sha256()
+            val existing = resolveInTree(tree, relative)
+            if (existing != null) {
+                // Retry a completed copy without claiming ownership of a pre-existing file.
+                check(requireNotNull(resolver.openInputStream(existing)).sha256() == hash) {
+                    "Different file already exists at $relative"
+                }
+                return@withContext existing
+            }
+            // Stage under a unique name. Interrupted copies never occupy a final path.
+            val temporaryName = "${java.util.UUID.randomUUID()}.partial"
+            val name = relative.substringAfterLast('/')
+            val dest = when (tree.scheme) {
+                "file" -> {
+                    val root = File(requireNotNull(tree.path)).canonicalFile
+                    val target = File(root, relative)
+                    check(target.canonicalFile == target)
+                    target.parentFile?.mkdirs()
+                    val stage = File(target.parentFile, temporaryName)
+                    check(stage.createNewFile())
+                    Uri.fromFile(stage)
+                }
+                "content" -> {
+                    var parent = requireNotNull(exactTree(context, tree))
+                    val parts = relative.split('/')
+                    for (part in parts.dropLast(1)) {
+                        parent = requireNotNull(parent.findFile(part) ?: parent.createDirectory(part))
+                        check(parent.isDirectory)
+                    }
+                    val doc = requireNotNull(parent.createFile("application/octet-stream", temporaryName))
+                    check(doc.isFile)
+                    doc.uri
+                }
+                else -> error("Unsupported storage")
+            }
+            requireNotNull(resolver.openInputStream(source)).use { input ->
+                requireNotNull(resolver.openOutputStream(dest)).use { input.copyTo(it) }
+            }
+            check(requireNotNull(resolver.openInputStream(dest)).sha256() == hash) {
+                "Verification failed for $relative"
+            }
+            check(resolveInTree(tree, relative) == null) { "Destination changed during copy" }
+            val published = if (tree.scheme == "file") {
+                val staged = File(requireNotNull(dest.path))
+                Uri.fromFile(java.nio.file.Files.move(staged.toPath(), File(staged.parentFile, name).toPath()).toFile())
+            } else {
+                requireNotNull(DocumentsContract.renameDocument(resolver, dest, name))
+            }
+            check(resolveInTree(tree, relative) == published) { "Cannot resolve new file at $relative" }
+            if (id != null) recordCreated(published, id)
+            published
         }
-        deleteAt(uri)
+
+    suspend fun recordCreated(uri: Uri, id: String) = withContext(Dispatchers.IO) {
+        try {
+            Ownership(context).record(uri, id)
+        } catch (e: java.io.IOException) {
+            android.util.Log.w("Storage", "No receipt. File protected.", e)
+        } catch (e: SecurityException) {
+            android.util.Log.w("Storage", "File inaccessible. File protected.", e)
+        }
+    }
+
+    /** Resolve the exact recorded path. Never use fuzzy recovery for destructive operations. */
+    suspend fun removeOwned(
+        rows: List<com.twinlore.app.data.local.ResourceFileEntity>,
+        dao: com.twinlore.app.data.local.ResourceFileDao
+    ): Int = withContext(Dispatchers.IO) {
+        if (rows.isEmpty()) return@withContext 0
+        val home = homeFolderUri() ?: return@withContext 0
+        val ids = rows.mapTo(hashSetOf()) { it.id }
+        val remaining = dao.getAllOnce().filter { it.id !in ids }
+        // Linked originals remain protected even when their own rows are being reset.
+        val protectedRows = remaining + rows.filter { it.source == "local_link" }
+        val root = homeFolderFsRoot()
+        val paths = protectedRows.mapNotNull { it.homeRelativePath?.lowercase() }.toSet()
+        val links = mutableSetOf<String>()
+        val documents = mutableSetOf<Pair<String?, String>>()
+        fun protect(file: File) {
+            links.add(file.canonicalPath.lowercase())
+        }
+        try {
+            for (resource in protectedRows) {
+                if (root != null) resource.homeRelativePath?.let { protect(File(root, it)) }
+                val path = resource.absolutePath ?: continue
+                val link = Uri.parse(path)
+                when (link.scheme) {
+                    "content" -> if (DocumentsContract.isDocumentUri(context, link)) {
+                        documents.add(link.authority to DocumentsContract.getDocumentId(link).lowercase())
+                    }
+                    "file" -> link.path?.let { protect(File(it)) }
+                    null -> protect(File(path))
+                }
+            }
+        } catch (_: Exception) {
+            return@withContext 0
+        }
+        var removed = 0
+        for (row in rows) {
+            val path = row.homeRelativePath ?: continue
+            if (!safeRelative(path) || path.lowercase() in paths || row.source == "local_link") continue
+            if (dao.isReferenced(row.id)) continue
+            try {
+                val uri = resolveInTree(home, path) ?: continue
+                if (protectedRows.any { it.absolutePath == uri.toString() }) continue
+                if (root != null && File(root, path).canonicalPath.lowercase() in links) continue
+                if (uri.scheme == "content" &&
+                    (uri.authority to DocumentsContract.getDocumentId(uri).lowercase()) in documents) continue
+                if (deleteFileUnderHome(uri, row.id)) removed++
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Storage", "Keeping unverifiable resource", e)
+            }
+        }
+        removed
+    }
+
+    internal fun isDefaultHome(uri: Uri): Boolean {
+        if (uri.scheme != "file") return false
+        return listOfNotNull(context.filesDir, context.getExternalFilesDir(null)).any {
+            Uri.fromFile(File(it, "GameTwin")) == uri
+        }
+    }
+
+    internal fun digest(uri: Uri): String =
+        requireNotNull(context.contentResolver.openInputStream(uri)).sha256()
+
+    /** Move cleanup never accepts a user-selected source, even an old file:// library. */
+    internal suspend fun retireAppFile(old: Uri, new: Uri, path: String, id: String): Boolean {
+        if (!isDefaultHome(old) || old == new || homeFolderUri() != new) return false
+        val source = resolveInTree(old, path) ?: return false
+        val destination = resolveInTree(new, path) ?: return false
+        if (source == destination || digest(source) != digest(destination)) return false
+        return deleteVerified(source, id, old)
+    }
+
+    internal suspend fun retireAppSnapshot(old: Uri, new: Uri, deviceId: String) {
+        if (!isDefaultHome(old) || old == new || homeFolderUri() != new) return
+        val name = LibraryFileStore.fileName(deviceId)
+        if (resolveInTree(new, name) == null) return
+        val previous = resolveInTree(old, name) ?: return
+        deleteVerified(previous, "snapshot:$deviceId", old)
+    }
+
+    internal suspend fun deleteFileUnderHome(uri: Uri, id: String): Boolean = withContext(Dispatchers.IO) {
+        deleteVerified(uri, id, homeFolderUri() ?: return@withContext false)
+    }
+
+    private fun deleteVerified(uri: Uri, id: String, home: Uri): Boolean {
+        if (!isFileUnderHome(uri, home)) return false
+        val ledger = Ownership(context)
+        if (!ledger.matches(uri, id) || !ledger.forget(uri)) return false
+        return when (uri.scheme) {
+            "file" -> File(requireNotNull(uri.path)).let { it.isFile && it.delete() }
+            "content" -> DocumentsContract.deleteDocument(context.contentResolver, uri)
+            else -> false
+        }
     }
 
     /**
@@ -853,12 +881,12 @@ class LibraryFolderManager @Inject constructor(
                 target.path.startsWith(homeCanonical.path + File.separator)
         }
         uri.scheme == "content" && home.scheme == "content" -> {
-            val homeDocId = runCatching { DocumentsContract.getTreeDocumentId(home) }.getOrNull()
+            val homeDocId = runCatching { documentId(home) }.getOrNull()
             val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
-            homeDocId != null && docId != null &&
+            home.authority == uri.authority && homeDocId != null && docId != null &&
                 docId != homeDocId &&
                 docId.startsWith("$homeDocId/") &&
-                runCatching { DocumentFile.fromSingleUri(context, uri)?.isDirectory == false }.getOrDefault(false)
+                runCatching { DocumentFile.fromSingleUri(context, uri)?.isFile == true }.getOrDefault(false)
         }
         uri.scheme == "file" && home.scheme == "content" -> {
             val homeCanonical = homeFsRoot?.canonicalFile
@@ -868,118 +896,6 @@ class LibraryFolderManager @Inject constructor(
                 target.path.startsWith(homeCanonical.path + File.separator)
         }
         else -> false
-    }
-
-    /**
-     * Delete every immediate child of [treeUri]. Used by the "Reset library"
-     * → "Also delete files" flow to wipe the storage folder while keeping the
-     * folder itself intact (so the persistable SAF permission survives).
-     * Returns the number of children that reported successful deletion.
-     */
-    suspend fun deleteAllChildrenIn(treeUri: Uri): Int = withContext(Dispatchers.IO) {
-        var deleted = 0
-        when (treeUri.scheme) {
-            "file" -> {
-                val root = File(treeUri.path ?: return@withContext 0)
-                root.listFiles()?.forEach { child ->
-                    val ok = if (child.isDirectory) child.deleteRecursively() else child.delete()
-                    if (ok) deleted++
-                }
-            }
-            "content" -> {
-                val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext 0
-                rootDoc.listFiles().forEach { child ->
-                    if (try { child.delete() } catch (_: Throwable) { false }) deleted++
-                }
-            }
-        }
-        deleted
-    }
-
-    /**
-     * Delete an immediate child directory of the home folder named [name].
-     * Returns true if the directory didn't exist or was successfully deleted.
-     * Returns false if the home folder is unset or deletion failed.
-     */
-    suspend fun deleteChildDir(name: String): Boolean = withContext(Dispatchers.IO) {
-        val safeName = sanitizeForPath(name)
-        val homeUri = homeFolderUri()
-        if (homeUri == null) {
-            android.util.Log.i("VAULT_RESIDUE", "deleteChildDir homeUri=null safeName='$safeName' name='$name'")
-            return@withContext false
-        }
-        android.util.Log.i(
-            "VAULT_RESIDUE",
-            "deleteChildDir scheme=${homeUri.scheme} safeName='$safeName' name='$name' homeUri=$homeUri"
-        )
-        when (homeUri.scheme) {
-            "file" -> {
-                val home = homeUri.path?.let(::File) ?: return@withContext false
-                val child = File(home, safeName).canonicalFile
-                val homeCanonical = home.canonicalFile
-                if (!child.path.startsWith(homeCanonical.path + File.separator)) {
-                    android.util.Log.w("LibraryFolderManager",
-                        "deleteChildDir refusing to delete outside home: $safeName")
-                    return@withContext false
-                }
-                val existedBefore = child.exists()
-                android.util.Log.i(
-                    "VAULT_RESIDUE",
-                    "deleteChildDir[file] path=${child.path} existedBefore=$existedBefore"
-                )
-                if (!existedBefore) return@withContext true
-                val deleted = child.deleteRecursively()
-                val stillExists = child.exists()
-                android.util.Log.i(
-                    "VAULT_RESIDUE",
-                    "deleteChildDir[file] deleteRecursively=$deleted POST-CHECK still-exists=$stillExists"
-                )
-                deleted
-            }
-            "content" -> {
-                val rootDoc = DocumentFile.fromTreeUri(context, homeUri)
-                if (rootDoc == null) {
-                    android.util.Log.i("VAULT_RESIDUE", "deleteChildDir[saf] rootDoc=null homeUri=$homeUri")
-                    return@withContext false
-                }
-                // Case-insensitive lookup: the emulated FS is case-insensitive but
-                // SAF findFile is case-sensitive, so a casing drift between the
-                // stored folder name and the on-disk dir would otherwise "treat as
-                // already gone" and strand the folder (the resurrection bug).
-                val child = rootDoc.findChildIgnoreCase(safeName)
-                if (child == null) {
-                    android.util.Log.i(
-                        "VAULT_RESIDUE",
-                        "deleteChildDir[saf] findChildIgnoreCase='$safeName' returned null (treating as already gone)"
-                    )
-                    return@withContext true
-                }
-                val isDir = child.isDirectory
-                val childCount = if (isDir) try { child.listFiles().size } catch (_: Throwable) { -1 } else -1
-                android.util.Log.i(
-                    "VAULT_RESIDUE",
-                    "deleteChildDir[saf] found=true isDirectory=$isDir childCount=$childCount uri=${child.uri}"
-                )
-                val deleteReturned = try {
-                    child.delete()
-                } catch (t: Throwable) {
-                    android.util.Log.i("VAULT_RESIDUE", "deleteChildDir[saf] delete() threw: ${t.message}")
-                    false
-                }
-                // Re-resolve from the tree (fresh DocumentFile) so we don't trust a cached node.
-                val postCheck = DocumentFile.fromTreeUri(context, homeUri)?.findChildIgnoreCase(safeName)
-                val stillExists = postCheck != null
-                val postChildCount = if (stillExists && postCheck!!.isDirectory) {
-                    try { postCheck.listFiles().size } catch (_: Throwable) { -1 }
-                } else -1
-                android.util.Log.i(
-                    "VAULT_RESIDUE",
-                    "deleteChildDir[saf] delete()=$deleteReturned POST-CHECK still-exists=$stillExists postChildCount=$postChildCount"
-                )
-                deleteReturned
-            }
-            else -> false
-        }
     }
 
     /** Returns true if the file referenced by [uri] currently exists. */
