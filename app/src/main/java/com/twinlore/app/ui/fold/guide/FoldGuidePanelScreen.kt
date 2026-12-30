@@ -368,13 +368,13 @@ fun FoldGuidePanelScreen(
             if (state.surface == FoldPanelSurface.NOTES) {
                 val id = state.vaultId
                 if (id == null) {
-                    Box(belowTopBar.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         androidx.compose.material3.Text("Choose a game in Library to use notes.")
                     }
                 } else {
                     com.twinlore.app.ui.screens.NotesScreen(
                         id,
-                        belowTopBar.padding(bottom = if (keyboardVisible || state.barCollapsed) 0.dp else bottomBarHeight),
+                        Modifier.padding(bottom = if (keyboardVisible || state.barCollapsed) 0.dp else bottomBarHeight),
                         actions.onWantsKeyboard,
                     )
                 }
@@ -446,7 +446,7 @@ fun FoldGuidePanelScreen(
                 .align(Alignment.TopCenter)
                 .onSizeChanged { topBarHeight = with(density) { it.height.toDp() } },
         ) {
-        if (!state.barCollapsed || state.pinned) {
+        if (state.surface != FoldPanelSurface.NOTES && (!state.barCollapsed || state.pinned)) {
             FoldGuideTopBar(
                 title = state.barTitle,
                 pinned = state.pinned,

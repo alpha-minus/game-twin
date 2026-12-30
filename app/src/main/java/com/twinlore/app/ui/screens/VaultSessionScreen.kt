@@ -904,7 +904,6 @@ fun VaultSessionScreen(
                 NotesScreen(
                     vaultId,
                     Modifier.padding(
-                        top = if (topBarVisible) topBarHeightDp else 0.dp,
                         bottom = if (isKeyboardVisible) 0.dp else bottomBarHeightDp,
                     ),
                     contentFocusRequester = contentFocusRequester,

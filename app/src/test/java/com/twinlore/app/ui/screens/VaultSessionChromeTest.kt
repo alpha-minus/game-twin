@@ -13,6 +13,17 @@ import org.junit.Test
  * both read the exact same gate this test pins down.
  */
 class VaultSessionChromeTest {
+    @Test
+    fun `notes have no top bar even when pinned`() {
+        assertEquals(false, vaultSessionTopBarChromeVisible(
+            isKeyboardVisible = false,
+            browserUrlFieldFocused = false,
+            activeTab = VaultTab.Notes,
+            anyWallpaperView = false,
+            activeTabChromeVisible = true,
+            keepTopBarVisible = true,
+        ))
+    }
 
     @Test
     fun `visible by default when nothing suppresses it`() {
