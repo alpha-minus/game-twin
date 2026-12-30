@@ -317,5 +317,13 @@
       "title": "BS Fire Emblem: Akaneia Senkihen",
       "url": "https://www.fireemblemwod.com/ENG_bsfe.htm"
     }
+  ],
+  "FinalFantasy": [
+    {"title": "Final Fantasy VII", "url": "https://jegged.com/Games/Final-Fantasy-VII/Walkthrough/"},
+    {"title": "Final Fantasy VIII", "url": "https://jegged.com/Games/Final-Fantasy-VIII/Walkthrough/"},
+    {"title": "Final Fantasy IX", "url": "https://jegged.com/Games/Final-Fantasy-IX/Walkthrough/"},
+    {"title": "Final Fantasy X", "url": "https://jegged.com/Games/Final-Fantasy-X/Walkthrough/"},
+    {"title": "Final Fantasy X-2", "url": "https://jegged.com/Games/Final-Fantasy-X-2/Walkthrough/"},
+    {"title": "Final Fantasy XII", "url": "https://jegged.com/Games/Final-Fantasy-XII/Walkthrough/"}
   ]
 }

@@ -38,11 +38,16 @@ class GameTwinCatalogs @Inject constructor(
 ) {
     internal val gameNames = Catalog(GameNameSuggestionProvider.CSV_ASSET_PATH, GameNameSuggestionProvider.Companion::parse)
     internal val gameFaqs = Catalog(GameFaqsCatalog.ASSET_PATH, GameFaqsCatalog.Companion::parse)
-    internal val steam = Catalog(SteamGuideCatalog.ASSET_PATH, SteamGuideCatalog.Companion::parse)
+    internal val steam = Catalog(SteamGuideCatalog.ASSET_PATH, SteamGuideCatalog.Companion::parse) { remote, bundled ->
+        val remoteTitles = remote.mapTo(hashSetOf()) { it.title.lowercase() }
+        remote + bundled.filter { it.exactTitleOnly && it.title.lowercase() !in remoteTitles }
+    }
     internal val strategyWiki = Catalog(StrategyWikiCatalog.ASSET_PATH, StrategyWikiCatalog.Companion::parse)
     internal val vgMaps = Catalog(VgmapsCatalog.ASSET_PATH, VgmapsCatalog.Companion::parse)
     internal val codeWheels = Catalog(CodeWheelCatalog.ASSET_PATH, CodeWheelCatalog.Companion::parse)
-    internal val guideSeries = Catalog(GuideSeriesCatalog.ASSET_PATH, GuideSeriesCatalog.Companion::parse)
+    internal val guideSeries = Catalog(GuideSeriesCatalog.ASSET_PATH, GuideSeriesCatalog.Companion::parse) { remote, bundled ->
+        remote.zip(bundled) { downloaded, local -> downloaded.ifEmpty { local } }
+    }
     private val catalogs = listOf(gameNames, gameFaqs, steam, strategyWiki, vgMaps, codeWheels, guideSeries)
 
     private val _revision = MutableStateFlow(0)
@@ -77,16 +82,19 @@ class GameTwinCatalogs @Inject constructor(
     internal inner class Catalog<T : Collection<*>>(
         val assetPath: String,
         private val parse: (String) -> T,
+        private val withBundled: ((remote: T, bundled: T) -> T)? = null,
     ) {
         private val cacheFile: File
             get() = File(context.filesDir, "game-twin-catalogs/$assetPath")
         private val lock = Any()
         private var value: T? = null
 
+        private val bundled by lazy {
+            parse(context.assets.open(assetPath).bufferedReader().use { it.readText() })
+        }
+
         fun get(): T = synchronized(lock) {
-            value ?: (readCache() ?: parse(
-                context.assets.open(assetPath).bufferedReader().use { it.readText() }
-            )).also { value = it }
+            value ?: (readCache() ?: bundled).also { value = it }
         }
 
         private fun readCache(): T? {
@@ -97,8 +105,11 @@ class GameTwinCatalogs @Inject constructor(
                 .getOrNull()
         }
 
-        private fun parseNonEmpty(body: String): T =
-            parse(body).also { require(it.isNotEmpty()) { "Empty $assetPath" } }
+        private fun parseNonEmpty(body: String): T {
+            val remote = parse(body)
+            require(remote.isNotEmpty()) { "Empty $assetPath" }
+            return withBundled?.invoke(remote, bundled) ?: remote
+        }
 
         fun refreshIfStale(): Boolean {
             val file = cacheFile
