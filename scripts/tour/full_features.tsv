@@ -14,6 +14,11 @@
 4	browser	2.6	Type “missile locations”.
 3	browser	4.7	Press Go to search.
 5	browser	6	Game Twin adds Metro-Droid to the search for you.
+3	title	0	Notes
+5	notes	0	Jot down a door code or a clue. Notes save as you type for each game.
+4	notes	4	Spread two fingers to make the text larger.
+3	notes	6.6	Pinch to make it smaller.
+4	notes	9.3	Overlay Mode keeps the text size you chose.
 3	title	0	Checklists
 3	checklists	0	Open Checklist to track your goals.
 4	checklists	1.4	Tick the first box after collecting a missile.
