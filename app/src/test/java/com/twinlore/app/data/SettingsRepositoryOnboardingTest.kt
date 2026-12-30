@@ -29,6 +29,7 @@ class SettingsRepositoryOnboardingTest {
             it.remove(booleanPreferencesKey("tour_pending"))
             it.remove(stringPreferencesKey("device_id"))
             it.remove(booleanPreferencesKey("notes_configured"))
+            it.remove(androidx.datastore.preferences.core.intPreferencesKey("app_text_size_percent"))
             it.remove(stringSetPreferencesKey("visible_features"))
             it.remove(booleanPreferencesKey("internal_library"))
             it.remove(stringPreferencesKey("home_folder_uri"))
@@ -153,6 +154,16 @@ class SettingsRepositoryOnboardingTest {
         assertFalse(AppFeature.SLEEP in reopened.visibleFeatures.first())
         assertEquals(AppFeature.fullExperience - AppFeature.SLEEP, reopened.visibleFeatures.first())
         assertEquals(settings.internalLibraryUri.toString(), reopened.homeFolderUri.first())
+    }
+
+    @Test
+    fun `app text size persists independently of the current vault`() = runTest {
+        val settings = SettingsRepository(context)
+        assertEquals(100, settings.appTextSize.first())
+        settings.setAppTextSize(120)
+        assertEquals(120, SettingsRepository(context).appTextSize.first())
+        settings.setAppTextSize(200)
+        assertEquals(130, settings.appTextSize.first())
     }
 
     @Test

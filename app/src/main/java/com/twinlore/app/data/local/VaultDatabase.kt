@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *  the @Database annotation AND by LibraryAutoSaveObserver when it
  *  writes the library_meta row, so a future schema bump only edits one
  *  place. */
-const val SCHEMA_VERSION = 40
+const val SCHEMA_VERSION = 41
 
 /**
  * Room database for vault storage

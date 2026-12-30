@@ -16,5 +16,4 @@ import androidx.room.PrimaryKey
 data class VaultNote(
     @PrimaryKey val vaultId: String,
     val body: String = "",
-    val tint: Int = 0,
 )

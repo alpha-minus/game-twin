@@ -71,6 +71,7 @@ class SettingsRepository @Inject constructor(
         
         // Settings keys
         private val THEME_KEY = stringPreferencesKey("theme")
+        private val TEXT_SIZE_KEY = intPreferencesKey("app_text_size_percent")
         private val FONT_KEY = stringPreferencesKey("font")
         private val SELECTED_APP_ICON_KEY = stringPreferencesKey("selected_app_icon")
         private val ART_DISPLAY_MODE_KEY = stringPreferencesKey("art_display_mode")
@@ -324,6 +325,12 @@ class SettingsRepository @Inject constructor(
     /**
      * Get font setting
      */
+    val appTextSize = dataStore.data.map { it[TEXT_SIZE_KEY] ?: 100 }.distinctUntilChanged()
+
+    suspend fun setAppTextSize(percent: Int) {
+        dataStore.edit { it[TEXT_SIZE_KEY] = percent.coerceIn(80, 130) }
+    }
+
     val appFont: Flow<AppFont> = dataStore.data.map { preferences ->
         val fontValue = preferences[FONT_KEY] ?: AppFont.DEFAULT.name
         try {

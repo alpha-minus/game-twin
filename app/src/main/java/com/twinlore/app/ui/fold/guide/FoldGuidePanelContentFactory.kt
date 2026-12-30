@@ -95,6 +95,7 @@ class AndroidFoldGuidePanelContentFactory @Inject constructor(
 
         return {
             val palette by settingsRepository.themePalette.collectAsState(initial = null)
+            val textSizePercent by settingsRepository.appTextSize.collectAsState(initial = 100)
             val font by settingsRepository.appFont.collectAsState(initial = AppFont.DEFAULT)
             val state by presenter.state.collectAsState()
             val panelView = androidx.compose.ui.platform.LocalView.current
@@ -115,7 +116,7 @@ class AndroidFoldGuidePanelContentFactory @Inject constructor(
             CompositionLocalProvider(LocalCachedFocusColor provides accent) {
                 // The app's own theme, from the app's own settings. The panel drew
                 // its own approximation once and it never quite matched.
-                ThemedContent(paletteSelection = palette, appFont = font) {
+                ThemedContent(paletteSelection = palette, appFont = font, textSizePercent = textSizePercent) {
                     OverlayLedSync(vaultId = state.vaultId)
                     FoldGuidePanelScreen(
                         state = state,

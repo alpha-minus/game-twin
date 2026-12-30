@@ -347,19 +347,19 @@ class LibrarySyncEngineTest {
     // ── 7 ────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `notes travel with their vault and preserve whitespace and tint`() = runTest {
+    fun `notes travel with their vault and preserve whitespace`() = runTest {
         insertVault(local, "v2", "Other")
         val dao = local.vaultDao()
         val before = VaultFingerprintCalculator().computeAll(local)
-        val other = VaultNote("v2", "local", 1)
+        val other = VaultNote("v2", "local")
         dao.saveNote(other)
         assertFalse(before["v2"] == VaultFingerprintCalculator().computeAll(local)["v2"])
-        val note = VaultNote("v1", "  Gate 🔑\n7301\n", 3)
+        val note = VaultNote("v1", "  Gate 🔑\n7301\n")
         val snap = buildSnapshot("remote_notes.db") { db ->
             insertVault(db, "v1", "Remote")
             setSyncState(db, "v1", 200)
             db.openHelper.writableDatabase.execSQL(
-                "INSERT INTO vault_notes VALUES (?, ?, ?)", arrayOf(note.vaultId, note.body, note.tint)
+                "INSERT INTO vault_notes VALUES (?, ?)", arrayOf(note.vaultId, note.body)
             )
         }
         val remote = engine.openRemote(snap)

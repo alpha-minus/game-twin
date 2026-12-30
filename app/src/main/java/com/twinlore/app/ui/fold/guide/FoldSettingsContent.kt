@@ -288,7 +288,7 @@ private fun ThemePaletteRow(selected: ThemePalette?, onPicked: (ThemePalette) ->
  * rather than read. Scrolled sideways: six names will not fit the panel.
  */
 @Composable
-private fun FontRow(selected: com.twinlore.app.data.AppFont, onPicked: (com.twinlore.app.data.AppFont) -> Unit) {
+internal fun FontRow(selected: com.twinlore.app.data.AppFont, onPicked: (com.twinlore.app.data.AppFont) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(

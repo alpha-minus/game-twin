@@ -193,6 +193,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     val themePalette: Flow<ThemePalette?> = settingsRepository.themePalette
+    val appTextSize = settingsRepository.appTextSize
+    fun setAppTextSize(percent: Int) {
+        viewModelScope.launch { settingsRepository.setAppTextSize(percent) }
+    }
+
     val appFont: Flow<AppFont> = settingsRepository.appFont
 
     val licenseTier: kotlinx.coroutines.flow.StateFlow<com.twinlore.app.data.license.LicenseTier> =

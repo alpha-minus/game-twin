@@ -499,7 +499,8 @@ fun PageGroupViewerScreen(
     val currentAppFont by rememberUpdatedState(appFont)
     val currentGuideThemeInject by rememberUpdatedState(guideThemeInject)
     val currentSmartFormatting by rememberUpdatedState(smartFormatting)
-    val currentTextZoomFraction by rememberUpdatedState(textZoomFraction)
+    val displayZoom = textZoomFraction * com.twinlore.app.ui.LocalAppTextScale.current
+    val currentTextZoomFraction by rememberUpdatedState(displayZoom)
 
     // Focus color — same source the single-page guide viewer uses so highlighted
     // markers render with an identical tint across both viewer types.
@@ -767,14 +768,14 @@ fun PageGroupViewerScreen(
     // Mirrors the LaunchedEffect in GuideBrowserWebViewContent (line 374).
     // Apply Resize-text slider value to the WebView. Reapplied on entry
     // changes via the same webView ref so cross-file loads pick it up.
-    LaunchedEffect(webViewRef.value, textZoomFraction) {
+    LaunchedEffect(webViewRef.value, displayZoom) {
         val wv = webViewRef.value ?: return@LaunchedEffect
         // textZoom still drives saved web guides, which never opt out of the
         // autosizer. Converted text guides ignore it entirely (see
         // buildTextZoomJs) and take their size from the injected font-size.
-        wv.settings.textZoom = (textZoomFraction * 100).toInt().coerceIn(50, 200)
+        wv.settings.textZoom = (displayZoom * 100).toInt().coerceIn(50, 200)
         wv.evaluateJavascript(
-            com.twinlore.app.ui.screens.offline.buildTextZoomJs(textZoomFraction), null
+            com.twinlore.app.ui.screens.offline.buildTextZoomJs(displayZoom), null
         )
     }
 

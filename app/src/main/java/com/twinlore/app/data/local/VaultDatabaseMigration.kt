@@ -1319,6 +1319,19 @@ object VaultDatabaseMigration {
         }
     }
 
+    // Preserve notes created with the early per-vault color picker.
+    val MIGRATION_40_41 = object : Migration(40, 41) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL(
+                "CREATE TABLE notes_new (vaultId TEXT NOT NULL PRIMARY KEY, body TEXT NOT NULL, " +
+                    "FOREIGN KEY(vaultId) REFERENCES vaults(id) ON DELETE CASCADE)"
+            )
+            database.execSQL("INSERT INTO notes_new SELECT vaultId, body FROM vault_notes")
+            database.execSQL("DROP TABLE vault_notes")
+            database.execSQL("ALTER TABLE notes_new RENAME TO vault_notes")
+        }
+    }
+
     /** Every migration in order. Single source of truth for DatabaseModule and LibrarySyncEngine. */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_1_2,
@@ -1360,5 +1373,6 @@ object VaultDatabaseMigration {
         MIGRATION_37_38,
         MIGRATION_38_39,
         MIGRATION_39_40,
+        MIGRATION_40_41,
     )
 }
