@@ -40,9 +40,9 @@
     "sha256": "60506837840793954abd2f61f92042eceb2a8ff44c5f22936e7d5b4a17f38f26"
   },
   "tour_advanced": {
-    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/tour_advanced.mp4",
-    "bytes": 10036851,
-    "sha256": "f03cebdfab9ba3397ec834f8cf064e447b80245ff98a0a1ef5e15d9524f9d0db"
+    "path": "486ddcc2c999b93f00b70238d602212c38ded022/tutorials/v1/tour_advanced.mp4",
+    "bytes": 7163729,
+    "sha256": "ca13b44650a78d89a82886ef6106f0ee8d54be9656d86829fb63c4388ac0f130"
   },
   "tour_essentials": {
     "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/tour_essentials.mp4",
