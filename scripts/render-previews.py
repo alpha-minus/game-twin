@@ -220,6 +220,13 @@ clips = {
         (3.4, "achievements0", "Type a keyword to filter the list", None),
         (5.2, "achievements6", "Read the unlock requirement", None),
     ],
+    "notes": [
+        (0, "notes0", "Tap to write a note for this game", (600, 420)),
+        (1.2, "notes1", "Notes save as you type", None),
+        (4.0, "notes14", "Spread two fingers to enlarge the text", None),
+        (6.6, "notes30", "Pinch in to make the text smaller", None),
+        (9.3, "notes47", "Keep the same size in the overlay", None),
+    ],
     "checklists": [
         (0, "images4", "Tap Checklist", (600, 877)),
         (1.4, "checklists0", "Check off a completed task", (152, 483)),
@@ -263,6 +270,7 @@ lengths = dict(
     guides=10,
     images=14,
     achievements=8,
+    notes=12,
     checklists=9,
     browser=9,
     ai=9,
@@ -307,6 +315,15 @@ def render(directory, feature, time):
         asset = f"journey{min(120,1+int((time-4)*24))}"
     if feature == "achievements" and 3.4 <= time < 5.2:
         asset = f"achievements{min(6,int((time-3.4)*5))}"
+    # Each step comes from a two-pointer event in the Compose capture.
+    fingers = None
+    if feature == "notes" and idx == 1:
+        asset = f"notes{min(14, 1 + int((time - start) * 5.5))}"
+    if feature == "notes" and idx in (2, 3) and time - start >= 0.35:
+        step = min(15, int((time - start - 0.35) * 10))
+        asset = f"notes{(15 if idx == 2 else 31) + step}"
+        if step < 15:
+            fingers = 150 + 10 * step if idx == 2 else 300 - 7.5 * step
     view = read_frame(directory, asset)
     if feature == "images" and time < 2.45:
         view = dual_screen(directory, view, time)
@@ -332,6 +349,10 @@ def render(directory, feature, time):
     assert font(46, True).getlength(caption) < 1120, caption
     overlay.text((40, 78), caption, font=font(46, True), anchor="lm", fill=W)
     overlay.line((0, 117, 1200 * time / duration, 117), fill="#ff486c", width=6)
+    if fingers is not None:
+        for x in (600 - fingers, 600 + fingers):
+            overlay.ellipse((x - 34, 636, x + 34, 704), fill=(255, 202, 118, 55), outline=G, width=5)
+            overlay.ellipse((x - 10, 660, x + 10, 680), fill=W)
     if target:
         x, y = target
         y += 120
@@ -420,7 +441,7 @@ if __name__ == "__main__":
     parser.add_argument("--sheet", action="store_true")
     args = parser.parse_args()
     if args.sheet:
-        sheet = Image.new("RGB", (1200, 8 * 364))
+        sheet = Image.new("RGB", (1200, len(clips) * 364))
         for row, k in enumerate(clips):
             for col, t in enumerate(
                 [clips[k][1][0] - 0.27, clips[k][2][0] - 0.28, lengths[k] - 0.52]

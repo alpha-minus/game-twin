@@ -15,6 +15,10 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.geometry.Offset
+import com.twinlore.app.data.local.VaultNote
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
@@ -298,7 +302,10 @@ class TutorialCaptureTest {
         capture("downloads", 3) { step ->
             VaultFrame(1) { Document(0) }
             when (step) {
-                0 -> SaveTypeBottomSheet(true, 3, 3, {}, {}, {}, {})
+                0 -> SaveTypeBottomSheet(
+                    List(3) { com.twinlore.app.data.library.TocEntry("Chapter ${it + 1}", "chapter$it.html", null) },
+                    3, {}, {}, {}, {}
+                )
                 1 -> VgmapsPickerScreen(game, {}, {}, {})
                 else -> BrowserImageContextMenu(android.net.Uri.fromFile(File(dir, "doc2.png")).toString(), {}, {}, {})
             }
@@ -346,6 +353,59 @@ class TutorialCaptureTest {
             }
         }
 
+    @Test
+    fun notes() {
+        var note by mutableStateOf(VaultNote("preview"))
+        var zoom by mutableFloatStateOf(1f)
+        capture("notes", 48) { step ->
+            val editor: @Composable () -> Unit = {
+                NotesContent(note, false, { note = it }, Modifier, {}, null, zoom) { zoom = it }
+            }
+            if (step < 47) {
+                VaultFrame(3, essentials = true, notes = true, body = editor)
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) { editor() }
+                    FoldGuideBottomBar(
+                        0.dp, FoldPanelSurface.NOTES, false, true, {}, {}, {},
+                        visibleSurfaces = listOf(FoldPanelSurface.GUIDE, FoldPanelSurface.IMAGE,
+                            FoldPanelSurface.NOTES, FoldPanelSurface.SETTINGS),
+                    )
+                }
+            }
+        }
+        check(zoom in 1.2f..1.3f)
+    }
+
+    private fun notesInput(step: Int) {
+        val editor = compose.onNodeWithContentDescription("Vault notes")
+        val chunks = listOf("West ", "gate", "   7", " 3", " 1", " 9", "\n\nReturn ", "after ", "sunset.", "\nBring ", "the silver ", "key.")
+        when (step) {
+            1 -> editor.performTouchInput { click() }
+            in 2..13 -> editor.performTextInput(chunks[step - 2])
+            14 -> compose.onNodeWithText("Done").performClick()
+            in 15..46 -> editor.performTouchInput {
+                val n = (step - 15) % 16
+                val reach = if (step < 31) 150f + 10f * n else 300f - 7.5f * n
+                val left = Offset(600f - reach, 550f)
+                val right = Offset(600f + reach, 550f)
+                if (n == 0) {
+                    down(0, left)
+                    down(1, right)
+                } else {
+                    updatePointerTo(0, left)
+                    updatePointerTo(1, right)
+                    move()
+                    if (n == 15) {
+                        up(1)
+                        up(0)
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(80)
+    }
+
     private fun capture(name: String, count: Int, content: @Composable (Int) -> Unit) {
         var step by mutableIntStateOf(0)
         compose.mainClock.autoAdvance = false
@@ -354,7 +414,8 @@ class TutorialCaptureTest {
                 LocalViewModelStoreOwner provides owner,
                 com.twinlore.app.ui.LocalImageLoader provides coil.Coil.imageLoader(compose.activity),
             ) {
-                ThemedContent(ThemePalette.OBSIDIAN, AppFont.DEFAULT) {
+                val icon = if (name == "notes" && step == 47) AppIcon.PIXEL else AppIcon.DEFAULT
+                ThemedContent(ThemePalette.OBSIDIAN, AppFont.DEFAULT, appIcon = icon) {
                     Surface(Modifier.fillMaxSize()) { content(step) }
                 }
             }
@@ -372,6 +433,7 @@ class TutorialCaptureTest {
                 compose.onNodeWithText(label).performClick()
                 compose.mainClock.advanceTimeBy(400)
             }
+            if (name == "notes") notesInput(index)
             if (name == "settings") navigateSettings(index)
             if (name == "browser" && index > 0) {
                 when (index) {
@@ -439,6 +501,7 @@ class TutorialCaptureTest {
         title: String = game,
         includeSleep: Boolean = true,
         essentials: Boolean = false,
+        notes: Boolean = false,
         body: @Composable () -> Unit,
     ) {
         val buttons =
@@ -448,15 +511,17 @@ class TutorialCaptureTest {
                     Icons.Default.Map to "Image",
                     Icons.Default.EmojiEvents to "Achieve",
                     Icons.Default.Checklist to "Checklist",
+                    Icons.Default.Edit to "Notes",
                     Icons.Default.Language to "Browser",
                     Icons.Default.AutoAwesome to "AI",
                     Icons.Default.Bedtime to "Sleep",
                     Icons.Default.MoreHoriz to "Tools",
                 )
+                .filter { notes || it.second != "Notes" }
                 .filter { includeSleep || it.second != "Sleep" }
-                .filter { !essentials || it.second in setOf("Library", "Guide", "Image", "Browser", "Tools") }
+                .filter { !essentials || it.second in setOf("Library", "Guide", "Image", "Notes", "Browser", "Tools") }
         Column(Modifier.fillMaxSize()) {
-            VaultSessionTopBarRow(
+            if (!notes) VaultSessionTopBarRow(
                 StatusBarMode.OFF,
                 true,
                 title = {
