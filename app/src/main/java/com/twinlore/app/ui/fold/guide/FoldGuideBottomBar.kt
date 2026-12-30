@@ -148,8 +148,12 @@ fun FoldGuideBottomBar(
     // The outer box already contributes 12dp per side.
     val available = maxWidth - ROW_PADDING - dividerRoom
     val handleRoom = (available - 48.dp * entryCount).coerceIn(0.dp, 72.dp)
-    val entryWidth = ((available - handleRoom) / entryCount).coerceIn(0.dp, ENTRY_WIDTH)
     val density = LocalDensity.current
+    // Round down once. Rounding each entry up can eat into the handle gap.
+    val entryWidth = with(density) {
+        val width = ((available - handleRoom) / entryCount).coerceIn(0.dp, ENTRY_WIDTH)
+        width.toPx().toInt().toDp()
+    }
     Row(
         modifier = Modifier
             .testTag(FOLD_BOTTOM_BAR_TAG)
