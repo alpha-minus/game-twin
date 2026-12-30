@@ -22,7 +22,7 @@ internal class TutorialStore(
             .readTimeout(15, TimeUnit.SECONDS).build()
     }
 
-    private data class Clip(val path: String, val size: Long, val hash: String, val chapters: String)
+    private data class Clip(val path: String, val size: Long, val hash: String, val edition: String)
 
     private fun parse(json: String, name: String): Clip {
         val item = JSONObject(json).getJSONObject(name)
@@ -33,7 +33,9 @@ internal class TutorialStore(
         require(size in 1..32_000_000L && hash.matches(Regex("[a-f0-9]{64}")))
         val chapters = item.optString("chapters")
         require(chapters.isEmpty() || chapters.matches(Regex("[a-f0-9]{64}")))
-        return Clip(path, size, hash, chapters)
+        val series = item.optString("series")
+        require(series.matches(Regex("[a-z0-9-]{0,32}")))
+        return Clip(path, size, hash, chapters.ifEmpty { series })
     }
 
     // Cancel the socket as soon as the dialog leaves composition.
@@ -54,9 +56,9 @@ internal class TutorialStore(
         lock.withLock {
             require(name.matches(Regex("[a-z_]+")))
             directory.mkdirs()
-            // Only reuse edits that match the chapter schedule shipped with the app.
+            // Keep the preview series and tour timeline consistent with the bundled index.
             val fallback = parse(bundled(), name)
-            val prefix = if (fallback.chapters.isEmpty()) name else "$name-${fallback.chapters}"
+            val prefix = if (fallback.edition.isEmpty()) name else "$name-${fallback.edition}"
             val old = directory.listFiles().orEmpty().filter {
                 it.name.startsWith("$prefix-") && it.extension == "mp4"
             }.sortedByDescending { it.lastModified() }.firstOrNull {
@@ -75,7 +77,7 @@ internal class TutorialStore(
                 fetch("main/app/src/main/assets/tutorials-v1.json", 3) {
                     val bytes = it.readNBytes(65537)
                     require(bytes.size <= 65536)
-                    parse(bytes.decodeToString(), name).takeIf { it.chapters == fallback.chapters }
+                    parse(bytes.decodeToString(), name).takeIf { it.edition == fallback.edition }
                 }
             } catch (e: CancellationException) {
                 throw e

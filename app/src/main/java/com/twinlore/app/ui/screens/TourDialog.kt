@@ -52,6 +52,12 @@ internal fun TourDialog(onDismiss: () -> Unit) {
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         icon = Icons.Filled.PlayArrow,
                     )
+                    Text(
+                        stringResource(R.string.tour_advanced_soon),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
                     OutlinedButton(
                         onClick = onDismiss,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

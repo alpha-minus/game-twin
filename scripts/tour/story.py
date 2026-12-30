@@ -3,6 +3,7 @@ from pathlib import Path
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageEnhance
 from scenes import font
+from details import access, download, handheld, reactor, vgmenu
 
 HERE = Path(__file__).parent
 ACCENT = '#ed1744'
@@ -36,11 +37,8 @@ def story(media, captures, cache, preview, t):
 
     if media in ('history0.png', 'history1.png'):
         return shot(media[:-4])
-    if media == 'history2.png':
-        frame = shot('history2')
-        frame.paste(frame.getpixel((630,310)), (193, 296, 630, 333))
-        label(frame, (198, 313), 'Metro-Droid')
-        return frame
+    if media in ('history2.png','access','allowed'):
+        return access(media)
     if media == 'first':
         frame = shot('library0')
         frame.paste('black', (30, 101, 960, 600))
@@ -78,37 +76,28 @@ def story(media, captures, cache, preview, t):
         return frame
     if media == 'downloads0.png':
         frame = ImageEnhance.Brightness(frame).enhance(.35)
-        frame.paste(shot('downloads0').crop((0,205,960,720)), (0,205))
+        sheet = shot('downloads0')
+        frame.paste(sheet.crop((0,205,960,570)), (0,122))
+        frame.paste(sheet.crop((0,582,960,720)),(0,582))
+        # The guide-set row now has a separate chapter chooser.
+        frame.paste(sheet.getpixel((52,570)),(30,487,930,582))
+        label(frame,(645,532),'Choose chapters',23,ACCENT)
         return frame
-    if media == 'reading' or media == 'permission':
+    if media in ('saving','guideDone'):
+        return download(frame,media,t)
+    if media == 'reading':
         frame.paste(guide.crop((0,617,960,720)), (0,617))
         frame.paste('black', (0,48,960,110))
         label(frame, (48,78), 'Blue lock walkthrough')
-        if media == 'permission':
-            frame = ImageEnhance.Brightness(frame).enhance(.3)
-            ImageDraw.Draw(frame).rounded_rectangle((88,135,872,575), 36, '#17151e')
-            label(frame, (134,196), 'Overlay Mode', 35)
-            for i, line in enumerate(('Display Game Twin on top of all apps, with your',
-                    'guide, images and achievements one tap away.',
-                    'Fold it down to a small handle whenever you',
-                    'want the whole screen back.', '',
-                    'Android needs your permission to draw over',
-                    'other apps.')):
-                label(frame, (134,254+32*i), line, 22, '#dad8de')
-            label(frame, (492,524), 'Not now')
-            label(frame, (676,524), 'Continue')
         return frame
-    if media == 'saving':
-        frame.paste('#272727', (30,106,930,110))
-        if t:
-            frame.paste(ACCENT, (30,106,30+int(900*t),110))
-        return frame
-    if media in ('map', 'scroll', 'options'):
+    if media in ('map', 'scroll', 'options','imageDone','imageSaving'):
         page = Image.new('RGB', (900,1024), '#16171b')
         page.paste(doc)
         page.paste(art.resize((780,494)), (60,516))
         y = int(505*t) if media == 'scroll' else 505
         frame.paste(page.crop((0,y,900,y+505)), (30,110))
+        if media in ('imageDone','imageSaving'):
+            return download(frame,media,t)
         if media == 'options':
             frame = ImageEnhance.Brightness(frame).enhance(.43)
             frame.paste(shot('downloads2').crop((99,150,861,570)), (99,150))
@@ -117,29 +106,64 @@ def story(media, captures, cache, preview, t):
     viewer = header(preview('images',7).copy(), 'Sector 7  /  Flooded Line')
     viewer.paste('#101526', (30,108,930,618))
     viewer.paste(art.resize((806,510)), (77,108))
-    if media == 'album':
+    if media in ('vg','selected'):
+        picker=shot('downloads1')
+        picker.paste('black',(95,0,585,103))
+        label(picker,(111,42),'VGMaps for Metro-Droid',25)
+        picker.paste('black',(0,166,480,529))
+        picker.paste(reactor().resize((280,174)),(42,196))
+        label(picker,(44,405),'Reactor Loop',22)
+        pen=ImageDraw.Draw(picker)
+        pen.rectangle((282,205,315,238),'white' if media=='selected' else 'black',outline='white',width=3)
+        if media=='selected':
+            pen.line([(288,221),(296,229),(309,213)],'black',4)
+        else:
+            picker.paste('black',(696,0,960,99))
+            pen.rounded_rectangle((722,15,937,75),30,'#29282d')
+            label(picker,(829,45),'Download (0)',20,'#9b9ba0','mm')
+        return picker
+    if media in ('album','browseMaps','vgDone','twoMaps'):
         guide.paste('black', (0,260,960,590))
         guide.paste('black', (330,83,550,152))
         label(guide, (360,117), 'Browse Image')
         guide.paste(art.resize((278,176)), (66,270))
         label(guide, (66,470), 'Flooded Line')
         guide.paste(viewer.crop((0,617,960,720)), (0,617))
-        return guide
+        if media=='browseMaps':
+            return vgmenu(guide)
+        if media in ('vgDone','twoMaps'):
+            guide.paste(reactor().resize((278,176)),(391,270))
+            label(guide,(391,470),'Reactor Loop')
+        return download(guide,media,t) if media=='vgDone' else guide
     if media == 'opened':
         return viewer
     if media == 'picker':
         frame = ImageEnhance.Brightness(viewer).enhance(.43)
         dialog = preview('images',11.1)
         frame.paste(dialog.crop((189,218,771,502)), (189,218))
-        frame.paste('black', (236,305,730,392))
-        for x, dest in zip((298,420,541,662), (271,376,480,584)):
-            frame.paste(dialog.crop((x-35,310,x+35,386)), (dest-35,310))
-        check(frame,689,346)
         return frame
     ImageDraw.Draw(viewer).ellipse((621,308,685,372), '#171321')
     check(viewer,653,340)
     if media == 'marked':
         return viewer
+    header(viewer, 'Metro-Droid  /  Reactor Loop')
+    viewer.paste(reactor().resize((806,510)),(77,108))
+    if media=='reactor':
+        return viewer
+    if media=='permission':
+        frame = ImageEnhance.Brightness(viewer).enhance(.3)
+        ImageDraw.Draw(frame).rounded_rectangle((88,135,872,575), 36, '#17151e')
+        label(frame, (134,196), 'Overlay Mode', 35)
+        for i, line in enumerate(('Display Game Twin on top of all apps, with your',
+                'guide, images and achievements one tap away.',
+                'Fold it down to a small handle whenever you',
+                'want the whole screen back.', '',
+                'Android needs your permission to draw over',
+                'other apps.')):
+            label(frame, (134,254+32*i), line, 22, '#dad8de')
+        label(frame, (492,524), 'Not now')
+        label(frame, (676,524), 'Continue')
+        return frame
     if media in ('off','on'):
         frame = preview('sleep',1.7).copy()
         pen = ImageDraw.Draw(frame)
@@ -158,23 +182,20 @@ def story(media, captures, cache, preview, t):
             viewer.paste(preview('images',7).crop((x-48,618,x+48,720)), (dest-48,618))
         return viewer
 
-    assert media in ('panel','folded','fold','unfold'), media
+    dual = media.startswith('dual')
     game = asset(HERE / 'metro-droid.png', (960,720)).copy()
-    fraction = {'panel':1,'folded':0,'fold':1-t,'unfold':t}[media]
-    if fraction:
-        panel = shot('overlay0')
-        panel.paste('black', (0,0,166,76))
-        label(panel, (23,39), 'Metro-Droid', 20)
+    fraction = {'panel':1,'folded':0,'fold':1-t,'unfold':t,
+                'dualOpen':t,'dualMap':1,'dualClosed':0,'dualClose':1-t}[media]
+    panel = shot('overlay0')
+    panel.paste('black', (0,0,166,76))
+    label(panel, (23,39), 'Metro-Droid', 20)
+    if dual:
+        panel.paste(reactor(),(30,77))
+    else:
         panel.paste('#161719', (0,77,960,636))
         panel.paste(doc, (30,99))
         panel.paste('black', (308,639,424,718))
         panel.paste('black', (233,639,307,718))
         for x,dest in [(327,281),(480,376)]:
             panel.paste(guide.crop((x-42,623,x+42,716)).resize((80,76)), (dest-40,640))
-        game.paste(panel.resize((800,600)), (int(60+900*(1-fraction)),60))
-    pen = ImageDraw.Draw(game)
-    pen.ellipse((875,319,957,401), '#16131b', '#fc4566', 3)
-    mask = Image.new('L', (70,70))
-    ImageDraw.Draw(mask).ellipse((0,0,69,69), fill=255)
-    game.paste(shot('library0').crop((46,12,116,82)), (881,325), mask)
-    return game
+    return handheld(game,panel,fraction,dual)

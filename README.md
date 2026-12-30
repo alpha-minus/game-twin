@@ -55,7 +55,7 @@ On dual-screen devices, release builds capture the screen opposite the Game Twin
 
 ## Tutorial videos
 
-Watch [Essentials (3:19)](tutorials/v1/tour_essentials.mp4) to add a game, save a guide, mark a map, choose tools and use Overlay Mode. Advanced is coming soon.
+Watch [Essentials (4:18)](tutorials/v1/tour_essentials.mp4) to add a game, save a guide, mark a map, browse VGMaps and choose tools. The last two chapters show Overlay Mode on dual-screen and single-screen handhelds.
 
 | Feature | Preview | Feature | Preview |
 | --- | --- | --- | --- |

@@ -291,7 +291,7 @@ def dual_screen(directory, view, time):
     # Start with both displays visible, then bring the lower display to full size.
     progress = min(1, max(0, (time - 1.8) / 0.65))
     ease = progress * progress * (3 - 2 * progress)
-    width = round(660 + 540 * ease)
+    width = round(590 + 610 * ease)
     left = (1200 - width) // 2
     top = 960 - round(width * 0.8)
     panel = Image.new("RGB", (1200, 960), B)

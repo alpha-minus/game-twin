@@ -65,8 +65,8 @@ def preview(name, at):
 
 def viewport(media, offset, count):
     for i in range(count):
-        if i == 0 or media in ('scroll', 'saving', 'unfold', 'fold'):
-            t = min(1, max(0, (i / FPS - .1) / (.45 if media in ('fold', 'unfold') else 2.4)))
+        if i == 0 or media in ('scroll', 'saving', 'unfold', 'fold', 'dualOpen', 'dualClose'):
+            t = min(1, max(0, (i / FPS - .1) / (.45 if media in ('fold', 'unfold', 'dualOpen', 'dualClose') else 2.4)))
             shot = story(media, CAPTURES, CACHE, preview, t*t*(3-2*t))
         yield shot
 

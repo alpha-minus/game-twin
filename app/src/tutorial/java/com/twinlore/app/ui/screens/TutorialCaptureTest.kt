@@ -754,16 +754,16 @@ class TutorialCaptureTest {
     fun awards() =
         capture("achievements", 7) { step ->
             VaultFrame(3) {
-                val query = "patent".take(step)
+                val query = "plasma".take(step)
                 Column(
                     Modifier.padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     AchievementDrawerSearch(query, {}, accent, Color.White)
                     listOf(
-                            "Square One" to "Fold into a cube for the first time.",
-                            "Patent pending" to "Escape without touching a sphere.",
-                            "Vent enthusiast" to "Visit all twelve vents.",
+                            "First stop" to "Reach the Flooded Line.",
+                            "Plasma power" to "Charge the plasma rifle.",
+                            "Tunnel runner" to "Cross all twelve tunnels.",
                         )
                         .forEachIndexed { i, (title, desc) ->
                             if (title.contains(query, true))

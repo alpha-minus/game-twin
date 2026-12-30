@@ -49,6 +49,18 @@ class TutorialStoreTest {
         assertEquals("two", store.load("preview_ai") {}.readText())
     }
 
+    @Test fun previewIgnoresThePreviousGameSeries() = runBlocking {
+        MockWebServer().use { server ->
+            val current = manifest("metro").replace("{\"path", "{\"series\":\"metro-droid\",\"path")
+            val store = TutorialStore(folder.root, { current }, server.url("/").toString())
+            server.enqueue(MockResponse().setBody(manifest("previous")))
+            server.enqueue(MockResponse().setBody("metro"))
+            assertEquals("metro", store.load("preview_ai") {}.readText())
+            server.enqueue(MockResponse().setResponseCode(404))
+            assertEquals("metro", store.load("preview_ai") {}.readText())
+        }
+    }
+
     @Test fun tourRejectsAnOlderTimelineInCacheAndOnline() = runBlocking {
         MockWebServer().use { server ->
             fun tour(data: String) = manifest(data).replace("preview_ai", "tour_essentials")
