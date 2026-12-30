@@ -19,6 +19,18 @@ internal fun ignSlug(name: String): String {
         .trim('-')
 }
 
+private const val IGN_WIKIS_URL = "https://www.ign.com/wikis"
+
+private val curatedIgnSlugs = mapOf(
+    "the-simpsons-hit-run" to "the-simpsons-hit-run",
+    "the-simpsons-hit-and-run" to "the-simpsons-hit-run",
+    "simpsons-hit-run" to "the-simpsons-hit-run",
+    "simpsons-hit-and-run" to "the-simpsons-hit-run",
+)
+
+internal fun curatedIgnGuideUrl(gameName: String): String? =
+    curatedIgnSlugs[ignSlug(gameName)]?.let { "$IGN_WIKIS_URL/$it" }
+
 /**
  * Build the IGN wiki guide URL for [gameName] (the game's wiki landing page —
  * no "/walkthrough" suffix). Falls back to the IGN wikis landing page when the
@@ -26,6 +38,5 @@ internal fun ignSlug(name: String): String {
  */
 internal fun ignGuideUrl(gameName: String): String {
     val slug = ignSlug(gameName)
-    return if (slug.isEmpty()) "https://www.ign.com/wikis"
-    else "https://www.ign.com/wikis/$slug"
+    return if (slug.isEmpty()) IGN_WIKIS_URL else "$IGN_WIKIS_URL/$slug"
 }

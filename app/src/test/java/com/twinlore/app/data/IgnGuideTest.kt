@@ -1,6 +1,7 @@
 package com.twinlore.app.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class IgnGuideTest {
@@ -31,5 +32,13 @@ class IgnGuideTest {
 
     @Test fun `blank name falls back to the wikis landing page`() {
         assertEquals("https://www.ign.com/wikis", ignGuideUrl("   "))
+    }
+
+    @Test fun `Hit and Run title variants open the curated wiki`() {
+        val url = "https://www.ign.com/wikis/the-simpsons-hit-run"
+        for (name in listOf("The Simpsons: Hit & Run", "The Simpsons - Hit & Run", "Simpsons Hit and Run")) {
+            assertEquals(url, curatedIgnGuideUrl(name))
+        }
+        assertNull(curatedIgnGuideUrl("The Simpsons: Road Rage"))
     }
 }

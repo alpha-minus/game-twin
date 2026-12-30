@@ -43,6 +43,7 @@ import com.twinlore.app.data.ContentSources
 import com.twinlore.app.data.FocusColor
 import com.twinlore.app.data.GuideSeries
 import com.twinlore.app.data.SeriesMatchResult
+import com.twinlore.app.data.curatedIgnGuideUrl
 import com.twinlore.app.data.ignGuideUrl
 import com.twinlore.app.data.matchSeries
 import com.twinlore.app.data.neoseekerSearchUrl
@@ -119,6 +120,7 @@ fun GuideFindMenu(
         modifier = Modifier.widthIn(min = 280.dp, max = 380.dp),
     ) {
         val safeName = gameName.trim()
+        val directIgnUrl = remember(safeName) { curatedIgnGuideUrl(safeName) }
         var firstRowConsumed = false
 
         // Series row (optional, top) — highlighted with focus color to mark the curated match.
@@ -260,6 +262,21 @@ fun GuideFindMenu(
             firstRowConsumed = true
         }
 
+        if (directIgnUrl != null) {
+            FindMenuRow(
+                label = AnnotatedString("IGN"),
+                subtitle = AnnotatedString("Go to walkthrough"),
+                onClick = { onPickUrl(directIgnUrl) },
+                focusColor = focusColor,
+                externalFocusRequester = if (!firstRowConsumed) firstRowFocusRequester else null,
+                highlighted = true,
+                faviconHost = "ign.com",
+                supportUrl = ContentSources.byFaviconHost("ign.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+            firstRowConsumed = true
+        }
+
         FindMenuRow(
             label = AnnotatedString("GameFAQs"),
             subtitle = AnnotatedString("Recommended for retro games"),
@@ -279,15 +296,17 @@ fun GuideFindMenu(
             supportUrl = ContentSources.byFaviconHost("neoseeker.com")?.supportUrl,
             onOpenSupport = onOpenSupportUrl,
         )
-        FindMenuRow(
-            label = AnnotatedString("IGN"),
-            subtitle = AnnotatedString("Game wiki & walkthrough"),
-            onClick = { onPickUrl(ignGuideUrl(safeName)) },
-            focusColor = focusColor,
-            faviconHost = "ign.com",
-            supportUrl = ContentSources.byFaviconHost("ign.com")?.supportUrl,
-            onOpenSupport = onOpenSupportUrl,
-        )
+        if (directIgnUrl == null) {
+            FindMenuRow(
+                label = AnnotatedString("IGN"),
+                subtitle = AnnotatedString("Game wiki & walkthrough"),
+                onClick = { onPickUrl(ignGuideUrl(safeName)) },
+                focusColor = focusColor,
+                faviconHost = "ign.com",
+                supportUrl = ContentSources.byFaviconHost("ign.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+        }
         FindMenuRow(
             label = AnnotatedString("Steam Community Guides"),
             subtitle = AnnotatedString("Recommended for modern games"),
