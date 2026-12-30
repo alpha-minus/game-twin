@@ -41,7 +41,19 @@ internal fun NotesScreen(
     modifier: Modifier = Modifier,
     onWantsKeyboard: (Boolean) -> Unit = {},
     contentFocusRequester: FocusRequester? = null,
-) = key(vaultId) {
+) {
+    key(vaultId) {
+        VaultNotesEditor(vaultId, modifier, onWantsKeyboard, contentFocusRequester)
+    }
+}
+
+@Composable
+private fun VaultNotesEditor(
+    vaultId: String,
+    modifier: Modifier,
+    onWantsKeyboard: (Boolean) -> Unit,
+    contentFocusRequester: FocusRequester?,
+) {
     val context = LocalContext.current.applicationContext
     val deps = remember {
         EntryPointAccessors.fromApplication(context, NotesEntryPoint::class.java)
@@ -55,7 +67,7 @@ internal fun NotesScreen(
     }
     val focus = LocalFocusManager.current
     DisposableEffect(Unit) { onDispose { onWantsKeyboard(false) } }
-    val note = draft?.note ?: return@key
+    val note = draft?.note ?: return
     fun edit(value: VaultNote) {
         draft = NotesRepository.Draft(value)
         repository.save(value)
