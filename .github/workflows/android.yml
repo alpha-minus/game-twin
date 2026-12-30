@@ -63,7 +63,22 @@ jobs:
           java-version: '17'
           cache: gradle
       - name: Run unit tests
-        run: ./gradlew --no-daemon --stacktrace -PciTestGroup=${{ matrix.group }} :app:testDebugUnitTest
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/gradle-test.log"
+          for delay in 30 90 0; do
+            if ./gradlew --no-daemon --stacktrace -PciTestGroup=${{ matrix.group }} :app:testDebugUnitTest 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            # Only retry rate-limited SDK downloads before tests start.
+            if [[ "$delay" == 0 ]] ||
+               ! grep -Fq ':app:prepareRobolectricSdkJars FAILED' "$log" ||
+               ! grep -Eq 'android-all-instrumented.*Received status code 429' "$log"; then
+              exit 1
+            fi
+            echo "Robolectric SDK download rate limited. Retrying in ${delay}s."
+            sleep "$delay"
+          done
       - name: Save failure details
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
