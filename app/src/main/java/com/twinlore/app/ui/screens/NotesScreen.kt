@@ -1,6 +1,9 @@
 package com.twinlore.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.twinlore.app.ui.screens.offline.ScrollIndicatorChip
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -92,6 +95,7 @@ internal fun NotesContent(
     onWantsKeyboard: (Boolean) -> Unit,
     contentFocusRequester: FocusRequester?,
     savedZoom: Float,
+    imeInsets: WindowInsets = WindowInsets.ime,
     onZoomFinished: (Float) -> Unit,
 ) {
     val focus = LocalFocusManager.current
@@ -106,46 +110,60 @@ internal fun NotesContent(
     var focused by remember { mutableStateOf(false) }
     // Notes only exists while selected. Give it the same hit-test priority as other active tabs.
     FocusableTabContainer(isActive = true) {
-        Column(modifier.fillMaxSize().background(palette.background)) {
-            BasicTextField(
-                value = note.body,
-                onValueChange = { edit(note.copy(body = it)) },
-                textStyle = style,
-                cursorBrush = SolidColor(accent),
-                modifier = Modifier.weight(1f).fillMaxWidth()
-                    .pointerInput(savedZoom) {
-                        // Only claim multi-touch. Leave ordinary taps, selection and scrolling to the editor.
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            var pinching = false
-                            val start = zoom
-                            try {
-                                do {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    if (event.changes.count { it.pressed } >= 2) {
-                                        pinching = true
-                                        zoom = (zoom * event.calculateZoom()).coerceIn(0.5f, 3f)
-                                    }
-                                    if (pinching) event.changes.forEach { it.consume() }
-                                } while (event.changes.any { it.pressed })
-                            } finally {
-                                if (pinching && zoom != start) finishZoom(zoom)
+        Column(modifier.fillMaxSize().background(palette.background).windowInsetsPadding(imeInsets)) {
+            val scroll = rememberScrollState()
+            val scope = rememberCoroutineScope()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                BasicTextField(
+                    value = note.body,
+                    onValueChange = { edit(note.copy(body = it)) },
+                    textStyle = style,
+                    cursorBrush = SolidColor(accent),
+                    modifier = Modifier.fillMaxSize()
+                        .pointerInput(savedZoom) {
+                            // Only claim multi-touch. Leave ordinary taps, selection and scrolling to the editor.
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                var pinching = false
+                                val start = zoom
+                                try {
+                                    do {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (event.changes.count { it.pressed } >= 2) {
+                                            pinching = true
+                                            zoom = (zoom * event.calculateZoom()).coerceIn(0.5f, 3f)
+                                        }
+                                        if (pinching) event.changes.forEach { it.consume() }
+                                    } while (event.changes.any { it.pressed })
+                                } finally {
+                                    if (pinching && zoom != start) finishZoom(zoom)
+                                }
                             }
                         }
-                    }
-                    .semantics { contentDescription = "Vault notes" }
-                    .then(if (contentFocusRequester != null) Modifier.focusRequester(contentFocusRequester) else Modifier)
-                    .onFocusChanged {
-                        focused = it.isFocused
-                        onWantsKeyboard(it.isFocused)
+                        .verticalScroll(scroll)
+                        .semantics { contentDescription = "Vault notes" }
+                        .then(if (contentFocusRequester != null) Modifier.focusRequester(contentFocusRequester) else Modifier)
+                        .onFocusChanged {
+                            focused = it.isFocused
+                            onWantsKeyboard(it.isFocused)
+                        },
+                    decorationBox = { field ->
+                        Box(Modifier.fillMaxSize().padding(16.dp)) {
+                            if (note.body.isEmpty()) Text("Write a note for this game…", style = style, color = palette.foreground.copy(alpha = 0.6f))
+                            field()
+                        }
                     },
-                decorationBox = { field ->
-                    Box(Modifier.fillMaxSize().padding(16.dp)) {
-                        if (note.body.isEmpty()) Text("Write a note for this game…", style = style, color = palette.foreground.copy(alpha = 0.6f))
-                        field()
-                    }
-                },
-            )
+                )
+                if (scroll.maxValue in 1 until Int.MAX_VALUE) {
+                    ScrollIndicatorChip(
+                        scrollY = scroll.value,
+                        maxScroll = scroll.maxValue,
+                        topInset = 4.dp,
+                        bottomInset = 4.dp,
+                        onScrollTo = { y -> scope.launch { scroll.scrollTo(y) } },
+                    )
+                }
+            }
             if (failed || focused) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (failed) {

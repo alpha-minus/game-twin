@@ -850,6 +850,8 @@ fun BoxScope.NavigationHistoryStrip(
 fun BoxScope.ScrollIndicatorChip(
     scrollY: Int,
     maxScroll: Int,
+    topInset: androidx.compose.ui.unit.Dp = 56.dp,
+    bottomInset: androidx.compose.ui.unit.Dp = 156.dp,
     onScrollTo: (Int) -> Unit,
 ) {
     val ratio = if (maxScroll > 0) (scrollY.toFloat() / maxScroll.toFloat()).coerceIn(0f, 1f) else 0f
@@ -895,8 +897,8 @@ fun BoxScope.ScrollIndicatorChip(
         // trackHeight excludes both so the chip never overlaps chrome.
         val containerHpx = with(density) { maxHeight.toPx() }
         val chipHpx = with(density) { 32.dp.toPx() }
-        val topInsetPx = with(density) { 56.dp.toPx() }
-        val bottomInsetPx = with(density) { 156.dp.toPx() }
+        val topInsetPx = with(density) { topInset.toPx() }
+        val bottomInsetPx = with(density) { bottomInset.toPx() }
         val trackHeight = (containerHpx - chipHpx - topInsetPx - bottomInsetPx).coerceAtLeast(1f)
         val chipYpx = (ratio * trackHeight + topInsetPx).toInt()
         // Push the pill past the right edge so its trailing side sits
@@ -914,7 +916,7 @@ fun BoxScope.ScrollIndicatorChip(
                     .offset { IntOffset(overhangPx, chipYpx) }
                     .height(32.dp)
                     .width(82.dp)
-                    .pointerInput(Unit) {
+                    .pointerInput(trackHeight) {
                         detectDragGestures(
                             onDragStart = { isDragging = true },
                             onDragEnd = { isDragging = false },

@@ -15,6 +15,8 @@ import com.twinlore.app.data.AppIcon
 import com.twinlore.app.ui.navigation.navigationGlyph
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.twinlore.app.data.local.VaultNote
@@ -30,6 +32,52 @@ import org.robolectric.annotation.Config
 @Config(sdk = [33])
 class NotesContentTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun doneMovesWithKeyboardAndReleasesEditorFocus() {
+        val ime = mutableStateOf(0.dp)
+        compose.setContent {
+            ThemedContent(ThemePalette.OBSIDIAN, AppFont.DEFAULT) {
+                NotesContent(
+                    VaultNote("game"), false, {}, Modifier, {}, null, 1f,
+                    imeInsets = WindowInsets(bottom = ime.value),
+                ) {}
+            }
+        }
+        val editor = compose.onNodeWithContentDescription("Vault notes")
+        editor.performTouchInput { click(center) }
+        val done = compose.onNodeWithText("Done")
+        val initial = done.getUnclippedBoundsInRoot().bottom
+        compose.runOnIdle { ime.value = 120.dp }
+        done.assertIsDisplayed()
+        val raised = done.getUnclippedBoundsInRoot()
+        assertEquals(120f, (initial - raised.bottom).value, 1f)
+        assertTrue(editor.getUnclippedBoundsInRoot().bottom <= raised.top)
+        done.performTouchInput { click() }
+        editor.assertIsNotFocused()
+        done.assertDoesNotExist()
+    }
+
+    @Test
+    fun guideHandleScrubsLongNotes() {
+        val note = VaultNote("game", (1..200).joinToString("\n") { "Line $it" })
+        compose.setContent {
+            ThemedContent(ThemePalette.OBSIDIAN, AppFont.DEFAULT) {
+                NotesContent(note, false, { fail("Scrolling edited the note") }, Modifier, {}, null, 1f) {}
+            }
+        }
+        val handle = compose.onNodeWithContentDescription("Drag to scrub")
+        handle.assertDoesNotExist()
+        val scroll = compose.onNode(hasScrollAction())
+        scroll.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100f) }
+        compose.mainClock.advanceTimeBy(500)
+        val range = scroll.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        val before = range.value()
+        handle.assertIsDisplayed().performTouchInput {
+            swipe(center, center + Offset(0f, 160f), durationMillis = 300)
+        }
+        compose.runOnIdle { assertTrue(range.value() > before) }
+    }
 
     @Test
     fun editorClearsStatusIconsWithoutAddingTheirHeightTwice() {
