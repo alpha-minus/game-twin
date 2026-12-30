@@ -99,12 +99,12 @@ def map_art():
                     1,
                 )
     for x, y, s in [
-        (80, 146, "Dock A"),
+        (80, 146, "Depot"),
         (473, 294, "Vents"),
-        (737, 140, "Patent Office"),
+        (737, 140, "Flooded Line"),
         (500, 520, "Lift"),
     ]:
-        txt(x, y, s, 27 if s == "Patent Office" else 32)
+        txt(x, y, s, 27 if s == "Flooded Line" else 32)
 
     # Printed pickups belong to the saved map. The player adds a separate pin.
     def pickup(x, y, symbol, color):
@@ -147,37 +147,37 @@ def fixtures(directory):
             dot(68, 31, 8, W)
         icon.save(directory / f"b{i}.png")
     assets = Path(__file__).parent / "tour"
-    with Image.open(assets / "cease-and-descend.png") as screenshot:
+    with Image.open(assets / "metro-droid.png") as screenshot:
         art = screenshot.convert("RGB")
-    for i, title in enumerate(("cease-and-descend", "astral-vow", "duskkeep")):
-        with Image.open(assets / "covers" / f"{title}.jpg") as cover:
+    for i, title in enumerate(("metro-droid", "astral-vow", "duskkeep")):
+        with Image.open(assets / "covers" / (title + (".png" if i == 0 else ".jpg"))) as cover:
             cover.save(directory / f"cover{i}.png")
     art.save(directory / "shot.png")
     map_art().save(directory / "doc2.png")
     im = Image.new("RGB", (1200, 700), "#161719")
     d = ImageDraw.Draw(im)
-    txt(60, 73, "SECTOR 07   /   PATENT OFFICE", 32, G)
-    txt(60, 162, "Vent shaft route", 54)
+    txt(60, 73, "SECTOR 07   /   FLOODED LINE", 32, G)
+    txt(60, 162, "Blue lock route", 54)
     for i, words in enumerate(
         [
-            "Pick up the Fold Suit in the mailroom.",
-            "Duck under the scanner, then head right.",
-            "Press down twice to fold into a cube.",
+            "Jump across the acid to the upper ledge.",
+            "Aim at the blue lock on the right.",
+            "Fire one missile to open the door.",
             "",
-            "The sphere was taken.",
+            "Save your energy for the next tunnel.",
         ]
     ):
         txt(60, 262 + i * 67, words, 40, W, False)
     im.save(directory / "doc0.png")
     im = Image.new("RGB", (1200, 700), "#f8edd6")
     d = ImageDraw.Draw(im)
-    txt(45, 76, "SUE P. NOVA    /    FIELD MANUAL", 32, "#96355b")
+    txt(45, 76, "METRO-DROID    /    FIELD MANUAL", 32, "#96355b")
     txt(1150, 76, "07", 32, B, True, "rm")
     line([(45, 130), (1150, 130)], B, 3)
     im.paste(art.resize((600, 336), Image.Resampling.NEAREST), (45, 192))
-    txt(686, 234, "The Fold Suit", 49, B)
+    txt(686, 234, "Plasma rifle", 49, B)
     for i, s in enumerate(
-        ["Compact. Stackable.", "Fits in most vents.", "Doesn’t roll downhill."]
+        ["Charge to fire.", "Use it on drones.", "Save your missiles."]
     ):
         txt(686, 340 + i * 62, s, 36, B, False)
     im.save(directory / "doc1.png")
@@ -188,10 +188,10 @@ def fixtures(directory):
     rect(48, 134, 1104, 110, P, 32)
     query = "missile locations "
     txt(86, 187, query, 46)
-    txt(86 + font(46, True).getlength(query), 187, "Cease & Descend", 46, G)
+    txt(86 + font(46, True).getlength(query), 187, "Metro-Droid", 46, G)
     txt(56, 356, "All 12 missile upgrades", 52, C)
-    txt(56, 448, "Sector 7  /  Patent Office", 36)
-    txt(56, 518, "Look behind the filing cabinet marked “Top Secret”.", 38, W, False)
+    txt(56, 448, "Sector 7  /  Flooded Line", 36)
+    txt(56, 518, "Check the tunnel under the flooded station.", 38, W, False)
     im.save(directory / "doc3.png")
 
 
@@ -201,7 +201,7 @@ clips = {
     "guides": [
         (0, "images0", "Tap Guide", (385, 877)),
         (1.3, "guides0", "Choose a saved text guide", (405, 408)),
-        (3.0, "guides1", "Tap the folder to switch guides", (48, 103)),
+        (3.0, "guides1", "Tap Back to switch guides", (48, 103)),
         (5.6, "guides0", "Select a PDF manual", (445, 538)),
         (7.2, "guides2", "Read the manual in your vault", None),
     ],
@@ -219,6 +219,8 @@ clips = {
         (1.4, "achievements0", "Tap the search field", (309, 113)),
         (3.4, "achievements0", "Type a keyword to filter the list", None),
         (5.2, "achievements6", "Read the unlock requirement", None),
+        (7.5, "achievements6", "Tap the speech bubble to show comments", (1119, 258)),
+        (10, "comments", "Look for tips from other players", None),
     ],
     "notes": [
         (0, "notes0", "Tap to write a note for this game", (600, 420)),
@@ -269,8 +271,8 @@ clips = {
 lengths = dict(
     guides=10,
     images=14,
-    achievements=8,
     notes=12,
+    achievements=14,
     checklists=9,
     browser=9,
     ai=9,
@@ -291,7 +293,7 @@ def dual_screen(directory, view, time):
     # Start with both displays visible, then bring the lower display to full size.
     progress = min(1, max(0, (time - 1.8) / 0.65))
     ease = progress * progress * (3 - 2 * progress)
-    width = round(660 + 540 * ease)
+    width = round(590 + 610 * ease)
     left = (1200 - width) // 2
     top = 960 - round(width * 0.8)
     panel = Image.new("RGB", (1200, 960), B)
@@ -303,6 +305,36 @@ def dual_screen(directory, view, time):
         panel.paste(game.resize((width, height), Image.Resampling.NEAREST), (left, top - height - 23))
     panel.paste(view.resize((width, 960 - top), Image.Resampling.LANCZOS), (left, top))
     return panel
+
+
+@lru_cache(None)
+def comment_sheet(directory):
+    """Illustrative RetroAchievements discussion for the fictional game."""
+    base = read_frame(directory, "achievements6")
+    sheet = Image.blend(base, Image.new("RGB", base.size), .6)
+    pen = ImageDraw.Draw(sheet)
+    accent = "#ff556d"
+    bg = "#15141a"
+    pen.rounded_rectangle((34, 138, 1166, 1000), 42, bg)
+    sheet.paste(base.crop((37, 187, 184, 333)).resize((124, 124)), (85, 188))
+    def label(x, y, copy, size=30, color="white", anchor="lm"):
+        pen.text((x, y), copy, color, ImageFont.truetype("NotoSansMono-Regular.ttf", size), anchor=anchor)
+    label(241, 205, "Plasma power", 34, accent)
+    label(241, 255, "Charge the plasma rifle.")
+    label(241, 300, "10 points (0 RetroPoints)", 24, M)
+    for i, caption in enumerate(("Open on RetroAchievements", "Search on YouTube")):
+        y = 388 + i * 104
+        pen.rounded_rectangle((78, y-41, 1122, y+41), 41, bg if i else accent, accent, 2)
+        label(600, y, caption, 29, accent if i else bg, "mm")
+    label(85, 595, "Comments", 32)
+    label(85, 667, "RailRunner", 27, accent)
+    label(283, 667, "2d ago", 24, M)
+    label(85, 718, "Hold Fire until the third light turns blue.")
+    label(85, 762, "Release it before you leave the platform.")
+    label(85, 838, "TunnelScout", 27, accent)
+    label(301, 838, "1d ago", 24, M)
+    label(85, 889, "That worked for me at the first station.")
+    return sheet
 
 
 def render(directory, feature, time):
@@ -324,7 +356,7 @@ def render(directory, feature, time):
         asset = f"notes{(15 if idx == 2 else 31) + step}"
         if step < 15:
             fingers = 150 + 10 * step if idx == 2 else 300 - 7.5 * step
-    view = read_frame(directory, asset)
+    view = comment_sheet(directory) if asset == "comments" else read_frame(directory, asset)
     if feature == "images" and time < 2.45:
         view = dual_screen(directory, view, time)
     if feature == "images" and 4 <= time < 4.24:

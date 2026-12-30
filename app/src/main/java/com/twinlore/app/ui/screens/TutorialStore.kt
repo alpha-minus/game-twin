@@ -22,7 +22,7 @@ internal class TutorialStore(
             .readTimeout(15, TimeUnit.SECONDS).build()
     }
 
-    private data class Clip(val path: String, val size: Long, val hash: String)
+    private data class Clip(val path: String, val size: Long, val hash: String, val edition: String)
 
     private fun parse(json: String, name: String): Clip {
         val item = JSONObject(json).getJSONObject(name)
@@ -31,7 +31,11 @@ internal class TutorialStore(
         val hash = item.getString("sha256")
         require(path.matches(Regex("[a-f0-9]{40}/(app/src/main/res/raw|tutorials/v1)/$name\\.mp4")))
         require(size in 1..32_000_000L && hash.matches(Regex("[a-f0-9]{64}")))
-        return Clip(path, size, hash)
+        val chapters = item.optString("chapters")
+        require(chapters.isEmpty() || chapters.matches(Regex("[a-f0-9]{64}")))
+        val series = item.optString("series")
+        require(series.matches(Regex("[a-z0-9-]{0,32}")))
+        return Clip(path, size, hash, chapters.ifEmpty { series })
     }
 
     // Cancel the socket as soon as the dialog leaves composition.
@@ -52,8 +56,11 @@ internal class TutorialStore(
         lock.withLock {
             require(name.matches(Regex("[a-z_]+")))
             directory.mkdirs()
+            // Keep the preview series and tour timeline consistent with the bundled index.
+            val fallback = parse(bundled(), name)
+            val prefix = if (fallback.edition.isEmpty()) name else "$name-${fallback.edition}"
             val old = directory.listFiles().orEmpty().filter {
-                it.name.startsWith("$name-") && it.extension == "mp4"
+                it.name.startsWith("$prefix-") && it.extension == "mp4"
             }.sortedByDescending { it.lastModified() }.firstOrNull {
                 it.inputStream().use { stream ->
                     val digest = MessageDigest.getInstance("SHA-256")
@@ -63,23 +70,22 @@ internal class TutorialStore(
                         if (count < 0) break
                         digest.update(buffer, 0, count)
                     }
-                    it.name == "$name-${digest.hex()}.mp4"
+                    it.name == "$prefix-${digest.hex()}.mp4"
                 }
             }
             val remote = try {
                 fetch("main/app/src/main/assets/tutorials-v1.json", 3) {
                     val bytes = it.readNBytes(65537)
                     require(bytes.size <= 65536)
-                    parse(bytes.decodeToString(), name)
+                    parse(bytes.decodeToString(), name).takeIf { it.edition == fallback.edition }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) { null }
             if (remote == null && old != null) return@withLock old
 
-            val fallback = parse(bundled(), name)
             for (clip in listOfNotNull(remote, fallback).distinct()) {
-                val target = File(directory, "$name-${clip.hash}.mp4")
+                val target = File(directory, "$prefix-${clip.hash}.mp4")
                 if (old == target) return@withLock old
                 val temp = File(directory, "$name.part")
                 try {
@@ -103,7 +109,9 @@ internal class TutorialStore(
                     }
                     ensureActive()
                     if (!temp.renameTo(target)) throw IOException("Cannot save clip")
-                    old?.delete()
+                    directory.listFiles().orEmpty().filter {
+                        it != target && it.name.startsWith("$name-") && it.extension == "mp4"
+                    }.forEach { it.delete() }
                     return@withLock target
                 } catch (_: IOException) {
                     ensureActive()

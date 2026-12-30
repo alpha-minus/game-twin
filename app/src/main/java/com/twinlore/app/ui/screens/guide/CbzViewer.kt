@@ -19,7 +19,7 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -270,7 +270,7 @@ internal fun CbzViewer(
                     ) {
                         if (onShowGuidePicker != null) {
                             NavigableIconButton(
-                                imageVector = Icons.Default.FolderOpen,
+                                imageVector = Icons.Default.ArrowBack,
                                 contentDescription = "Guide picker",
                                 onClick = onShowGuidePicker,
                                 focusId = "cbz_guide_picker",

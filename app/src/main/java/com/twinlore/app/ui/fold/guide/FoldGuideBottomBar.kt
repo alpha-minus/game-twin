@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.SwapVert
@@ -218,15 +218,8 @@ fun FoldGuideBottomBar(
     }
 }
 
-/**
- * The Library entry's mark, named so a test can hold it to the app's own.
- *
- * The app's vault bottom bar puts Library first behind a back arrow
- * (`VaultSessionScreen.kt:1043`). The panel's bar is the same bar for the same
- * job, so it wears the same mark: this entry is the way back out of the game,
- * not a fifth thing to look at inside it.
- */
-internal fun foldLibraryIcon(): ImageVector = Icons.Default.ArrowBack
+/** Match the Library destination in VaultSessionScreen. */
+internal fun foldLibraryIcon(): ImageVector = Icons.Default.Home
 
 private fun FoldPanelSurface.icon(): ImageVector = when (this) {
     FoldPanelSurface.GUIDE -> Icons.Default.MenuBook

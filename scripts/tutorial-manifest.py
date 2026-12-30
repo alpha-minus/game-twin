@@ -16,6 +16,11 @@ for path in sorted((root / "tutorials/v1").glob("*.mp4")):
         raise SystemExit(f"Commit {relative} first")
     entries[path.stem] = dict(path=f"{revision}/{relative}", bytes=path.stat().st_size,
                               sha256=hashlib.sha256(path.read_bytes()).hexdigest())
-if len(entries) != 10:
-    raise SystemExit("Expected eight previews and two tours")
+    if path.stem.startswith("preview_"):
+        entries[path.stem]["series"] = "metro-droid-v2"
+    if path.stem.startswith("tour_"):
+        chapters = manifest.with_name(path.stem + ".tsv")
+        entries[path.stem]["chapters"] = hashlib.sha256(chapters.read_bytes()).hexdigest()
+if len(entries) != 11 or not {"tour_essentials", "tour_full_features"} <= entries.keys():
+    raise SystemExit("Expected nine previews and both tours")
 manifest.write_text(json.dumps(entries, indent=2) + "\n")

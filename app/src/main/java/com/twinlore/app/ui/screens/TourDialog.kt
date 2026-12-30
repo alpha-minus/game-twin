@@ -1,6 +1,7 @@
 package com.twinlore.app.ui.screens
 
 import android.widget.VideoView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,32 +26,32 @@ import com.twinlore.app.ui.LocalThemePalette
 import com.twinlore.app.ui.navigation.NavigableButton
 import kotlinx.coroutines.delay
 
-private enum class TourPart(val title: Int, val video: String) {
-    ESSENTIALS(R.string.tour_essentials, "tour_essentials"),
-    ADVANCED(R.string.tour_advanced, "tour_advanced"),
+private enum class Tour(val video: String, val title: Int) {
+    ESSENTIALS("tour_essentials", R.string.tour_essentials),
+    FULL_FEATURES("tour_full_features", R.string.tour_full_features),
 }
 
 @Composable
 internal fun TourDialog(onDismiss: () -> Unit) {
-    var part by rememberSaveable { mutableStateOf<TourPart?>(null) }
+    var selected by rememberSaveable { mutableStateOf<Tour?>(null) }
+    val tour = selected
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            modifier = Modifier.widthIn(max = if (part == null) 440.dp else 1100.dp).fillMaxWidth(0.96f),
+            modifier = Modifier.widthIn(max = if (tour == null) 440.dp else 1100.dp).fillMaxWidth(0.96f),
             shape = MaterialTheme.shapes.large,
             color = LocalThemePalette.current.background,
         ) {
-            val video = part
-            if (video == null) {
+            if (tour == null) {
                 Column(
                     Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(stringResource(R.string.tour_welcome), style = MaterialTheme.typography.headlineSmall)
                     Text(stringResource(R.string.tour_intro))
-                    TourPart.entries.forEach { choice ->
+                    Tour.entries.forEach { choice ->
                         NavigableButton(
                             text = stringResource(choice.title),
-                            onClick = { part = choice },
+                            onClick = { selected = choice },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -66,16 +67,31 @@ internal fun TourDialog(onDismiss: () -> Unit) {
                     }
                 }
             } else {
-                key(video) {
-                    TourPlayer(video, onNext = { part = TourPart.ADVANCED }, onDismiss = onDismiss)
+                // Each clip owns its VideoView, playback position and download state.
+                key(tour) {
+                    TourPlayer(tour, onDismiss) {
+                        if (tour == Tour.ESSENTIALS) selected = Tour.FULL_FEATURES else onDismiss()
+                    }
                 }
             }
         }
     }
 }
 
+private fun timestamp(ms: Int) = "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
+
 @Composable
-private fun TourPlayer(part: TourPart, onNext: () -> Unit, onDismiss: () -> Unit) {
+private fun TourPlayer(tour: Tour, onDismiss: () -> Unit, onComplete: () -> Unit) {
+    val assets = LocalContext.current.assets
+    val chapters = remember(assets, tour) {
+        assets.open("${tour.video}.tsv").bufferedReader().useLines { lines ->
+            lines.map { line ->
+                val (seconds, title) = line.split('\t')
+                seconds.toInt() * 1000 to title
+            }.toList()
+        }
+    }
+    var expanded by remember { mutableStateOf(false) }
     var position by rememberSaveable { mutableIntStateOf(0) }
     var playing by rememberSaveable { mutableStateOf(true) }
     var player by remember { mutableStateOf<VideoView?>(null) }
@@ -109,33 +125,56 @@ private fun TourPlayer(part: TourPart, onNext: () -> Unit, onDismiss: () -> Unit
                 if (failed) {
                     Text(stringResource(R.string.feature_preview_error))
                 } else {
-                    TutorialVideo(part.video) { file ->
+                    TutorialVideo(tour.video) { file ->
                         AndroidView(
                             modifier = Modifier.aspectRatio(10f / 9f),
                             factory = { context ->
                                 VideoView(context).apply {
                                     setOnPreparedListener {
                                         lengthMs = it.duration
-                                        seekTo(position)
+                                        // Starting a fresh clip with a pending seek can stall VideoView.
+                                        if (position > 0) seekTo(position)
                                         player = this
-                                        if (playing) start()
                                     }
                                     setOnCompletionListener {
-                                        if (part == TourPart.ESSENTIALS) onNext() else onDismiss()
+                                        onComplete()
                                     }
                                     setOnErrorListener { _, _, _ -> failed = true; true }
                                     setVideoPath(file.absolutePath)
                                 }
                             },
-                            onRelease = { player = null; it.stopPlayback() },
+                            onRelease = {
+                                if (player === it) player = null
+                                it.setOnCompletionListener(null)
+                                it.setOnPreparedListener(null)
+                                it.stopPlayback()
+                            },
                         )
                     }
                 }
             }
         }
         val controls: @Composable () -> Unit = {
-            Text(stringResource(part.title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(tour.title), style = MaterialTheme.typography.titleMedium)
             if (!failed) {
+                val current = chapters.indexOfLast { it.first <= position }.coerceAtLeast(0)
+                Box {
+                    TextButton(onClick = { expanded = true }, enabled = lengthMs > 0) {
+                        Text("${timestamp(position)}  ·  ${chapters[current].second}  ▾")
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        chapters.forEach { (start, title) ->
+                            DropdownMenuItem(
+                                text = { Text("${timestamp(start)}   $title") },
+                                onClick = {
+                                    expanded = false
+                                    position = start
+                                    player?.seekTo(start)
+                                },
+                            )
+                        }
+                    }
+                }
                 Slider(
                     value = position.toFloat(),
                     valueRange = 0f..lengthMs.coerceAtLeast(1).toFloat(),
@@ -154,9 +193,7 @@ private fun TourPlayer(part: TourPart, onNext: () -> Unit, onDismiss: () -> Unit
                 }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.tour_skip)) }
             }
-            if (part == TourPart.ESSENTIALS) {
-                TextButton(onClick = onNext) { Text(stringResource(R.string.tour_advanced)) }
-            }
+
         }
         if (maxWidth > maxHeight) {
             Row(verticalAlignment = Alignment.CenterVertically) {

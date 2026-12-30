@@ -3,14 +3,14 @@ from functools import lru_cache
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-GAMES = ('Astral Vow', 'Duskkeep', 'Cease & Descend')
+GAMES = ('Astral Vow', 'Duskkeep', 'Metro-Droid')
 COLORS = ((55, 169, 255), (255, 54, 46), (32, 235, 208))
 
 
 @lru_cache(None)
 def cover(index, size):
-    name = ('astral-vow', 'duskkeep', 'cease-and-descend')[index]
-    return ImageOps.fit(Image.open(Path(__file__).parent / 'covers' / (name + '.jpg')), size)
+    name = ('astral-vow', 'duskkeep', 'metro-droid')[index]
+    return ImageOps.fit(Image.open(Path(__file__).parent / 'covers' / (name + ('.png' if index == 2 else '.jpg'))), size)
 
 
 @lru_cache(None)

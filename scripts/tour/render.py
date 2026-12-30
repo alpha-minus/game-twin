@@ -1,4 +1,4 @@
-"""Rebuild the offline tours with real Compose captures and preview footage."""
+"""Build both tours from Compose controls, artwork and scripted transitions."""
 from functools import lru_cache
 from pathlib import Path
 import math
@@ -8,14 +8,15 @@ import sys
 import textwrap
 
 from PIL import Image, ImageDraw, ImageFont
-from scenes import scene
+from scenes import font
+from story import story
 
 HERE = Path(__file__).resolve().parent
 RAW = HERE.parents[1] / 'tutorials/v1'
 CAPTURES = HERE.parents[1] / 'app/build/tutorials'
 CACHE = Path(sys.argv[1]).resolve()
 CACHE.mkdir(exist_ok=True, parents=True)
-CUES = runpy.run_path(str(HERE.parent / 'render-previews.py'))['clips']
+
 FPS = 12
 WIDTH, HEIGHT = 960, 864
 VIEW = 720
@@ -53,40 +54,46 @@ def tap(draw, point, t):
         draw.ellipse((x-r, y-r, x+r, y+r), outline=color, width=width)
 
 
+@lru_cache(None)
+def preview(name, at):
+    data = subprocess.check_output([
+        'ffmpeg', '-v', 'error', '-ss', str(at), '-i', str(RAW / f'preview_{name}.mp4'),
+        '-vf', 'crop=960:768:0:96,scale=900:720,pad=960:720:30:0',
+        '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
+    return Image.frombytes('RGB', (960, 720), data)
+
+
+def preview_segment(media, start, stop, count):
+    """Strip the preview caption and fit its action to the new reading time."""
+    rate = count / (stop - start)
+    filters = (f'crop=960:768:0:96,scale=900:720,pad=960:720:30:0,'
+               f'trim=duration={stop-start},setpts=PTS-STARTPTS,fps={rate},tpad=stop_mode=clone:stop={count}')
+    command = ['ffmpeg', '-v', 'error', '-ss', str(start), '-i',
+               str(RAW / f'preview_{media}.mp4'), '-vf', filters,
+               '-frames:v', str(count), '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as decoder:
+        for _ in range(count):
+            yield Image.frombytes('RGB', (WIDTH, VIEW), decoder.stdout.read(WIDTH * VIEW * 3))
+    assert decoder.returncode == 0
+
+
 def viewport(media, offset, count):
-    # The original clips have a 96px caption strip. Retain the app viewport
-    # and reuse their timed instructions below it, like the new captures.
-    if media in ("thor", "launcher", "sync"):
-        for i in range(count):
-            yield scene(media, offset + i / FPS)
-        return
-    video = not media.isdigit() and not media.endswith('.png')
-    source = (RAW / f'preview_{media}.mp4' if video else
-              CACHE / media if media.isdigit() else CAPTURES / media)
-    still = not video
-    args = ['ffmpeg', '-v', 'error', '-threads', '1']
-    args += ['-i', str(source), '-ss', str(offset)]
-    filters = ['crop=960:768:0:96'] if video else []
-    filters += ['scale=960:720:force_original_aspect_ratio=decrease:flags=lanczos',
-                'pad=960:720:(ow-iw)/2:(oh-ih)/2']
-    if not still:
-        filters += [f'fps={FPS}']
-    args += ['-vf', ','.join(filters), '-frames:v', str(1 if still else count),
-             '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']
-    with subprocess.Popen(args, stdout=subprocess.PIPE) as decoder:
-        for i in range(count):
-            if not still or i == 0:
-                data = decoder.stdout.read(WIDTH * VIEW * 3)
-                assert len(data) == WIDTH * VIEW * 3, (media, i)
-                shot = Image.frombytes('RGB', (WIDTH, VIEW), data)
-            yield shot
-    assert decoder.returncode == 0, media
+    for i in range(count):
+        if i == 0 or media in ('scroll', 'saving', 'unfold', 'fold', 'dualOpen', 'dualClose', 'dualShot'):
+            t = min(1, max(0, (i / FPS - .1) / (.45 if media in ('fold', 'unfold', 'dualOpen', 'dualClose', 'dualShot') else 2.4)))
+            shot = story(media, CAPTURES, CACHE, preview, t*t*(3-2*t))
+        yield shot
 
 
 def render(name, steps):
     rows = [row.split('\t') for row in steps.splitlines()]
+    for row in rows:
+        if len(row) == 3:
+            row.append('')
     total = sum(round(float(row[0]) * FPS) for row in rows)
-    assert total < 60 * FPS if name == 'essentials' else total <= 240 * FPS
+    assert 120 * FPS < total <= 600 * FPS
+    chapters = []
+    lengths = runpy.run_path(str(HERE.parent / 'render-previews.py'))['lengths']
     output = CACHE / f'tour_{name}.mp4'
     command = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
                '-s', '960x864', '-r', str(FPS), '-i', '-', '-c:v', 'libx264',
@@ -96,21 +103,37 @@ def render(name, steps):
     draw = ImageDraw.Draw(frame)
     elapsed = 0
     with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
-        for seconds, media, offset, *fields in rows:
+        for index, (seconds, media, offset, *fields) in enumerate(rows):
             count = round(float(seconds) * FPS)
             points = [tuple(map(int, p.split(','))) for p in fields[1:]]
-            for i, shot in enumerate(viewport(media, float(offset), count)):
+            if media in ('title', 'end'):
+                if media == 'title':
+                    chapters.append((elapsed // FPS, fields[0]))
+                card = Image.new('RGB', (WIDTH, VIEW), '#101014')
+                pen = ImageDraw.Draw(card)
+                pen.text((74, 284), 'GAME TWIN' if media == 'end' else f'{name.replace("_", " ").upper()}   /   {len(chapters):02}', '#ff5273', font(26))
+                pen.text((70, 342), fields[0], 'white', font(48))
+                pen.rectangle((74, 434, 166, 440), fill=CRIMSON)
+                shots = [card] * count
+            elif media in ('display','accent','ledOff','ledOn','lights'):
+                from lighting import lighting
+                shots = (lighting(media, float(offset) + i / FPS, preview) for i in range(count))
+            elif name == 'full_features':
+                following = rows[index+1] if index+1 < len(rows) else None
+                stop = float(following[2]) if following and following[1] == media else lengths[media]
+                if media == 'images':
+                    stop = min(stop, 7)  # End after the screenshot, before the map tutorial.
+                shots = preview_segment(media, float(offset), stop, count)
+            else:
+                shots = viewport(media, float(offset), count)
+            for i, shot in enumerate(shots):
                 frame.paste(shot)
-                if fields:
-                    text = fields[0]
-                else:
-                    text = next(c[2] for c in reversed(CUES[media])
-                                if c[0] <= float(offset) + i / FPS)
-                frame.paste(subtitle(text), (0, VIEW))
+                frame.paste(subtitle(fields[0]) if fields[0] and media not in ('title', 'end') else 'black',
+                            (0, VIEW, WIDTH, HEIGHT))
                 draw.rectangle((0, VIEW, WIDTH, VIEW+3), fill='#272727')
                 draw.rectangle((0, VIEW, WIDTH*(elapsed+1)//total, VIEW+3), fill=CRIMSON)
                 for n, point in enumerate(points):
-                    start = (n + 0.4) * count / len(points)
+                    start = (n + 1) * count / len(points) - 1.6 * FPS
                     tap(draw, point, (i - start) / (1.3 * FPS))
                 encoder.stdin.write(frame.tobytes())
                 elapsed += 1
@@ -119,14 +142,18 @@ def render(name, steps):
                                       'stream=nb_frames', '-of', 'csv=p=0', str(output)])
     assert int(actual) == total
     (RAW / output.name).write_bytes(output.read_bytes())
+    assets = HERE.parents[1] / 'app/src/main/assets'
+    (assets / f'tour_{name}.tsv').write_text(''.join(
+        f'{second}\t{title}\n' for second, title in chapters))
     print(name, total / FPS, flush=True)
 
 
-for line in (HERE / 'sources.txt').read_text().splitlines():
-    key, url = line.split()
-    if not (CACHE / key).exists():
-        subprocess.run(['curl', '-fsSL', url, '-o', str(CACHE / key)], check=True)
-
-parts = (HERE / 'steps.tsv').read_text().strip().split('\n\n')
-for name, steps in zip(('essentials', 'advanced'), parts, strict=True):
-    render(name, steps)
+name = sys.argv[2] if len(sys.argv) > 2 else 'essentials'
+if name == 'essentials':
+    runpy.run_path(str(HERE.parent / 'render-previews.py'))['fixtures'](CACHE)
+script = {'essentials': 'steps.tsv', 'full_features': 'full_features.tsv'}[name]
+steps = (HERE / script).read_text().strip()
+for row in steps.splitlines():
+    if len(row.split('\t')) > 3:
+        subtitle(row.split('\t')[3])
+render(name, steps)

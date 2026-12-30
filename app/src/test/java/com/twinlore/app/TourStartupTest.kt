@@ -27,6 +27,8 @@ class TourStartupTest {
         }
         compose.onNodeWithText(title).assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.tour_intro)).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.tour_full_features))
+            .performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(skip).performScrollTo().performClick()
         compose.onNodeWithText(title).assertDoesNotExist()
         compose.waitUntil(timeoutMillis = 15_000) {

@@ -1,53 +1,52 @@
-5	history0.png	0	Play a game, then tap Detect last played game in Game Twin.	325,360
-4	history1.png	0	Allow file access so Game Twin can find your play history.
-4	history2.png	0	Tap Done to add your last game.	770,569
-3	library0.png	0	Open the game in your library.	196,360
-2.5	guides0.png	0	In Guide, tap Browse Guide.	438,116
-2.5	guides4.png	0	Browse GameFAQs to find a guide.	363,321
-3	guides4.png	0	Or open the suggested GameFAQs walkthrough for Cease & Descend.	363,218
-5	browser0.png	0	Tap the download arrow in the browser toolbar.	816,77
-4	downloads0.png	0	Choose Save guide to keep this page offline.	116,380
-4	guides	0	Return to Guide and open the saved copy.
-6	downloads1.png	0	In Image, open Browse Image > VGMaps. Select a map and tap Download.	305,222	821,43
-5	browser	1	To find another image, search in Browser. Game Twin adds the game name.
-4	downloads2.png	0	Hold the image, then tap Save Image.	194,450
-4	images	0	In Image, tap the camera to save a visual note from the other screen.
-3	images	4	Reopen the screenshot in Image when you need the clue.
-
-6	sleep	2	Open Tools. Turn on Achievements, Checklists and AI Assistant.
-4	setup0.png	0	Open Achieve and tap Set up RetroAchievements.	250,116
-7	setup1.png	0	Save your API key if prompted. Enter your username and tap Connect.	827,196	212,300	123,375
-8	achievements	0
-2	library0.png	0	Open Journey from the library.	797,47
-8	journey	2
-5	checklists0.png	0	In Checklist, add a section for your goals.	422,175
-9	checklists	0
-5	checklists0.png	0	For notes, tap + Tab and name it Notes.	456,104
-5	checklists4.png	0	Add a section, then write each note as an item. Leave it unchecked.
-6	setup4.png	0	Copy a Markdown list and tap Import checklist. Paste one task per line.	115,175
-5	1	0	Tap Overlay in the game's top bar. Allow Game Twin to appear over other apps.	884,360
-7	overlay0.png	0	Open Image. Tap Swap to move the panel or tap its handle to fold it away.	376,664	767,664
-6	settings5.png	0	In Settings > Look & Feel, set Status Bar to Performance.	778,657
-6	10	0	Check CPU and RAM by the clock. Tap the status area to hide the meters.	180,360	414,360
-3	images	8	On a saved map, hold a missile upgrade (M).
-3	images	11
-4	setup2.png	0	In AI, tap Set up AI Assistant.	218,188
-6	setup3.png	0	Add your Gemini API key. Check screenshots for private details before sending.	827,223
-9	ai	0
-5	settings7.png	0	In Settings > Look & Feel, turn on Adaptive Accent Color.	841,50
-5	settings5.png	0	On supported handhelds, turn on LED follows accent color.	841,343
-4	thor	0	Launch another game. Watch the rings around both sticks.
-4	thor	4	When the new cover appears, the LEDs shift from blue to red.
-6	thor	8	Switch games again. Game Twin picks a new color from the cover art.
-5	settings6.png	0	In Look & Feel, set Library view to Apps.	831,39
-5	launcher	0	Return to Library, expand All apps and tap an app to launch it.
-6	catalog0.png	0	Open Browse emulators. Tap the download arrow to install an emulator.	663,450
-6	catalog0.png	0	Tap Add to Obtainium, then confirm the app in Obtainium.	736,450
-8	catalog1.png	0	Select apps and export the file. In Obtainium, use Import/Export > Obtainium import.	61,424	61,528	871,45
-5	settings1.png	0	In Auto Game Detection, scan for ES-DE or choose its folder manually.	244,492
-6	statistics0.png	0	Open Journey > Statistics to compare play time across games.
-7	settings3.png	0	In Settings > Library Data & Sync, tap Choose library folder to move your files.	199,508	231,663
-7	settings4.png	0	Mirror the whole GameTwin folder with Syncthing. Wait for the first copy to finish.
-7	settings3.png	0	On device two, choose the mirrored folder and confirm loading the library.	237,662
-7	sync	0	After the folder syncs, review the changes on your other device and tap Sync.	720,610
-10	sleep	0
+3	title	0	Find your first game
+5	history0.png	0	Play a game first so Game Twin can find it in your history.	480,360
+3	history1.png	0		710,477
+5	access	0	File access lets Game Twin read launcher logs and play history.	826,300
+2	allowed	0		69,71
+4	history2.png	0	ES-DE found Metro-Droid as the last game played.	787,639
+4	first	0	Game Twin looks for cover art on your device first.
+5	first	0	If it’s missing, Auto-Download Artwork looks online.	183,300
+6	found	0	Game Twin links local files like this PDF without storing a second copy.
+3	title	0	Save a guide offline
+3	manual	0		438,116
+4	suggest	0	The first suggestion leads straight to this game’s walkthrough.	363,218
+4	browser0.png	0		816,77
+5	downloads0.png	0	Save guide keeps this page. Save guide set includes linked chapters.	155,295
+2	saving	0
+3	guideDone	0		675,506
+4	reading	0	The saved page works offline.	640,666
+3	title	0	Save and mark a map
+2	browser0.png	0
+3	scroll	0	Back in Browser, find the map on the same page.
+4	map	0	Hold the map to see image options.	520,390
+3	options	0		194,450
+2	imageSaving	0
+3	imageDone	0		675,506
+5	opened	0	Hold a spot on the saved map to add a marker.	653,403
+3	picker	0		689,346
+4	marked	0	A checkmark helps you remember which upgrades you’ve collected.
+3	title	0	Find another map on VGMaps
+3	marked	0		65,78
+3	album	0		448,118
+4	browseMaps	0	VGMaps lists maps for the game you’re playing.	428,216
+3	vg	0		298,221
+3	selected	0	You can download several maps at once.	826,42
+2	vgDone	0		811,509
+3	twoMaps	0		529,354
+4	reactor	0	Both maps are now available offline.
+3	title	0	Choose your tools
+3	reactor	0		801,665
+6	off	0	Tools lets you show or hide tabs like Achievements for all games.	714,559
+2	on	0		480,36
+4	enabled	0	Achieve now sits beside Image.
+3	title	0	Overlay Mode
+4	enabled	0	Overlay keeps Game Twin within reach while you play.	912,26
+5	permission	0	Android needs permission to show Game Twin over other apps.	732,524
+4	dualClosed	0	On two screens, open the handle on the lower display.	645,525
+5	dualOpen	0	The camera in Image captures the top screen.	636,612
+5	dualShot	0	Allow capture if asked. The screenshot is saved with the game.
+3	dualMap	0		645,525
+2	dualClose	0
+3	folded	0	On one screen, the same handle opens your guide.	741,351
+5	unfold	0	Check the hint without switching apps.	741,351
+3	fold	0	Fold the guide away to keep playing.

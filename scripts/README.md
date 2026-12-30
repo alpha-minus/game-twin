@@ -231,7 +231,7 @@ reconnect.
 
 ## Game Twin tutorial videos
 
-The eight local previews use Android Compose components rendered under Robolectric.
+The nine local previews use Android Compose components rendered under Robolectric.
 The capture test supplies sample view-model states and assembles the vault bar around
 each screen. It uses local page images for document and web content. It does not need
 player data, API keys, a running emulator or a live game.
@@ -249,15 +249,15 @@ python3 scripts/render-previews.py app/build/tutorials --encode
 Check `app/build/tutorials/review.jpg` and play the MP4s after a UI change.
 Tap positions in `scripts/render-previews.py` refer to the 1200 × 960 capture before
 the caption band is added. The script loads the illustrated covers from
-`scripts/tour/covers` and the gameplay scene from `scripts/tour/cease-and-descend.png`.
+`scripts/tour/covers` and the gameplay scene from `scripts/tour/metro-droid.png`.
 The silent videos live in `tutorials/v1/` outside the APK.
 
 ### First-start tour
 
-The two MP4s in `tutorials/v1/tour_*.mp4` combine the previews,
-additional Compose captures, status bar screenshots and fictional game scenes. To rebuild with the
-checked-in previews, run the following from the repository root with Python 3.10+,
-curl, Noto Sans Mono Regular and the tools above.
+Essentials combines Compose captures, controls from the guide, image and sleep
+previews, and original Metro-Droid artwork. The overlay and intermediate
+states are composed in `scripts/tour/story.py`. Use Python 3.10+, Pillow,
+FFmpeg and Noto Sans Mono Regular.
 
 ```sh
 python3 scripts/render-previews.py app/build/tutorials
@@ -265,12 +265,21 @@ python3 scripts/render-previews.py app/build/tutorials
 python3 scripts/tour/render.py app/build/tour-media
 ```
 
-The last command downloads missing release media from the GitHub attachments
-in `scripts/tour/sources.txt`. The app downloads each video on first use.
-Each section of `scripts/tour/steps.tsv` is one video. A row lists seconds and
-source (preview name, capture PNG, scene from `scenes.py` or numbered attachment) and offset in seconds.
-Preview clips reuse their timed captions by default. To specify a caption,
-append the instruction and optional tap
+To rebuild Full Features from the encoded previews, run
+`python3 scripts/tour/render.py app/build/tour-media full_features`.
+In `scripts/tour/full_features.tsv`, each preview offset starts a segment
+that ends at the next offset for that clip or its end. The screenshot
+segment stops before the map demonstration. The last chapter uses
+`scripts/tour/lighting.py` for the guide settings and stick lights.
+The generated handheld illustrations in `scripts/tour/dual.png` and
+`scripts/tour/single.png` are shared by the tours. Check screen bounds,
+handle positions and LED centers if replacing them.
+
+For Essentials, the renderer reads `scripts/tour/steps.tsv`. Each row starts with a duration
+in seconds, a scene name and a reserved offset of zero. Use a title row to
+start a chapter. The renderer writes the chapter times and titles to
+`app/src/main/assets/tour_essentials.tsv`.
+Leave the caption field blank for a silent step. Append optional tap
 coordinates as tab-separated fields. Coordinates are x,y on the final 960 × 864
 frame. Check tap positions after UI changes and keep durations in sync with
 the tour labels in `strings.xml`.
@@ -285,4 +294,6 @@ commits to the public Game Twin repository, preserving the media commit SHA
 (no squash or rebase after generating the index). Verify the pinned URLs before
 merging the index into `main`. Clients check that index on playback and fall back
 to their verified local copy or the index packaged in the app. Keep v1 compatible
-with older clients. Use a new index version for incompatible changes.
+with older clients. Tours refresh only when the chapter file matches the one
+shipped with the app. Ship updated chapter files and durations with the next
+APK when changing the timeline. Use a new index version for incompatible changes.

@@ -28,8 +28,8 @@ class FeatureOnboardingTest {
                 TourDialog { dismissed = true }
             }
         }
-        compose.onNodeWithText("Essentials · 0:59").assertExists()
-        compose.onNodeWithText("Advanced · 3:37").assertExists()
+        compose.onNodeWithText("Essentials · 3:05").assertExists()
+        compose.onNodeWithText("Full Features · 3:32").assertExists()
         compose.onNodeWithText("Skip tour").performClick()
         compose.runOnIdle { assertEquals(true, dismissed) }
     }

@@ -1864,7 +1864,7 @@ internal fun BoxScope.MapSheetTopBar(
                     .fillMaxWidth()
                     .heightIn(min = 40.dp)
                     // 4dp horizontal matches the guide viewers (page-group / single-guide
-                    // top bars) so the leading folder icon lands at the same x when
+                    // top bars) so the leading back arrow lands at the same x when
                     // switching between the Guide and Image tabs.
                     .padding(horizontal = 4.dp)
                     .then(
@@ -1877,8 +1877,8 @@ internal fun BoxScope.MapSheetTopBar(
                 // Back (to Library) - only when not in vault session Map tab (session uses bottom bar for back)
                 if (!inVaultSessionMapTab) {
                 NavigableIconButton(
-                    imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "Back",
+                    imageVector = Icons.Default.Home,
+                    contentDescription = "Back to Library",
                     onClick = {
                         onDismiss()
                         updateInteraction()
@@ -1888,10 +1888,10 @@ internal fun BoxScope.MapSheetTopBar(
                     contentPadding = mapIconPadding
                 )
                 }
-                // Maps folder icon - show map selection panel
+                // Return to the image list
                 if (hasAnyMap) {
                     NavigableIconButton(
-                        imageVector = Icons.Default.FolderOpen,
+                        imageVector = Icons.Default.ArrowBack,
                         contentDescription = "Image List",
                         onClick = {
                             onShowMapSelection()
@@ -2107,12 +2107,7 @@ private fun MapSheetFilterDialog(
                             .padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val icon = when (style) {
-                            MarkerStyle.PIN -> Icons.Default.Place
-                            MarkerStyle.FLAG -> Icons.Default.Flag
-                            MarkerStyle.STAR -> Icons.Default.RadioButtonUnchecked // Circle icon
-                            MarkerStyle.CROSSHAIR -> Icons.Default.Person // Person icon
-                        }
+                        val icon = style.icon()
                         Icon(
                             imageVector = icon,
                             contentDescription = style.displayName,
