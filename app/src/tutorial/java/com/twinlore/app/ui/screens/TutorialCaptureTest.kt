@@ -336,17 +336,19 @@ class TutorialCaptureTest {
         }
     }
 
+    private val previewMetrics = SystemMetricsSnapshot(
+        cpu = MetricSample(0.5f, "1.5"), gpu = MetricSample(0.3f, "300"),
+        ram = MetricSample(0.6f, "4.8"), power = MetricSample(0.4f, "-4.2"),
+        temp = MetricSample(0.5f, "39"),
+    )
+
     @Test
     fun tourOverlay() =
         capture("overlay", 2) { step ->
             Column {
                 FoldGuideTopBar(
                     game, true, {}, if (step == 0) StatusBarMode.STANDARD else StatusBarMode.PERFORMANCE,
-                    {}, {}, SystemMetricsSnapshot(
-                        cpu = MetricSample(0.5f, "1.5"), gpu = MetricSample(0.3f, "300"),
-                        ram = MetricSample(0.6f, "4.8"), power = MetricSample(0.4f, "-4.2"),
-                        temp = MetricSample(0.5f, "39"),
-                    ),
+                    {}, {}, previewMetrics,
                 )
                 Box(Modifier.weight(1f)) { Document(2) }
                 FoldGuideBottomBar(0.dp, FoldPanelSurface.IMAGE, false, true, {}, {}, {})
@@ -365,6 +367,7 @@ class TutorialCaptureTest {
                 VaultFrame(3, essentials = true, notes = true, body = editor)
             } else {
                 Column(Modifier.fillMaxSize()) {
+                    FoldGuideTopBar(game, true, {}, StatusBarMode.PERFORMANCE, {}, {}, previewMetrics)
                     Box(Modifier.weight(1f)) { editor() }
                     FoldGuideBottomBar(
                         0.dp, FoldPanelSurface.NOTES, false, true, {}, {}, {},
@@ -379,6 +382,7 @@ class TutorialCaptureTest {
 
     private fun notesInput(step: Int) {
         val editor = compose.onNodeWithContentDescription("Vault notes")
+        val top = editor.fetchSemanticsNode().boundsInRoot.top
         val chunks = listOf("West ", "gate", "   7", " 3", " 1", " 9", "\n\nReturn ", "after ", "sunset.", "\nBring ", "the silver ", "key.")
         when (step) {
             1 -> editor.performTouchInput { click() }
@@ -387,8 +391,8 @@ class TutorialCaptureTest {
             in 15..46 -> editor.performTouchInput {
                 val n = (step - 15) % 16
                 val reach = if (step < 31) 150f + 10f * n else 300f - 7.5f * n
-                val left = Offset(600f - reach, 550f)
-                val right = Offset(600f + reach, 550f)
+                val left = Offset(600f - reach, 550f - top)
+                val right = Offset(600f + reach, 550f - top)
                 if (n == 0) {
                     down(0, left)
                     down(1, right)
@@ -521,11 +525,11 @@ class TutorialCaptureTest {
                 .filter { includeSleep || it.second != "Sleep" }
                 .filter { !essentials || it.second in setOf("Library", "Guide", "Image", "Notes", "Browser", "Tools") }
         Column(Modifier.fillMaxSize()) {
-            if (!notes) VaultSessionTopBarRow(
-                StatusBarMode.OFF,
+            VaultSessionTopBarRow(
+                if (notes) StatusBarMode.PERFORMANCE else StatusBarMode.OFF,
                 true,
                 title = {
-                    Text(
+                    if (!notes) Text(
                         title,
                         it,
                         color = accent,
@@ -535,7 +539,9 @@ class TutorialCaptureTest {
                 },
                 pin = { PinTopBarButtonContent(false, {}, iconSize = 20.dp) },
                 divider = {},
-                cluster = {},
+                cluster = { modifier ->
+                    if (notes) com.twinlore.app.ui.components.PerfMeters(previewMetrics, modifier)
+                },
                 fold = {},
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             )
