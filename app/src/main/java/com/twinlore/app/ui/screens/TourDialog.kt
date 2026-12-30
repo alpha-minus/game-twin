@@ -1,6 +1,7 @@
 package com.twinlore.app.ui.screens
 
 import android.widget.VideoView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -74,8 +75,20 @@ internal fun TourDialog(onDismiss: () -> Unit) {
     }
 }
 
+private fun timestamp(ms: Int) = "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
+
 @Composable
 private fun TourPlayer(part: TourPart, onNext: () -> Unit, onDismiss: () -> Unit) {
+    val assets = LocalContext.current.assets
+    val chapters = remember(part) {
+        assets.open("${part.video}.tsv").bufferedReader().useLines { lines ->
+            lines.map { line ->
+                val (seconds, title) = line.split('\t')
+                seconds.toInt() * 1000 to title
+            }.toList()
+        }
+    }
+    var expanded by remember { mutableStateOf(false) }
     var position by rememberSaveable { mutableIntStateOf(0) }
     var playing by rememberSaveable { mutableStateOf(true) }
     var player by remember { mutableStateOf<VideoView?>(null) }
@@ -116,9 +129,9 @@ private fun TourPlayer(part: TourPart, onNext: () -> Unit, onDismiss: () -> Unit
                                 VideoView(context).apply {
                                     setOnPreparedListener {
                                         lengthMs = it.duration
-                                        seekTo(position)
+                                        // Starting a fresh clip with a pending seek can stall VideoView.
+                                        if (position > 0) seekTo(position)
                                         player = this
-                                        if (playing) start()
                                     }
                                     setOnCompletionListener {
                                         if (part == TourPart.ESSENTIALS) onNext() else onDismiss()
@@ -127,7 +140,12 @@ private fun TourPlayer(part: TourPart, onNext: () -> Unit, onDismiss: () -> Unit
                                     setVideoPath(file.absolutePath)
                                 }
                             },
-                            onRelease = { player = null; it.stopPlayback() },
+                            onRelease = {
+                                if (player === it) player = null
+                                it.setOnCompletionListener(null)
+                                it.setOnPreparedListener(null)
+                                it.stopPlayback()
+                            },
                         )
                     }
                 }
@@ -136,6 +154,24 @@ private fun TourPlayer(part: TourPart, onNext: () -> Unit, onDismiss: () -> Unit
         val controls: @Composable () -> Unit = {
             Text(stringResource(part.title), style = MaterialTheme.typography.titleMedium)
             if (!failed) {
+                val current = chapters.indexOfLast { it.first <= position }.coerceAtLeast(0)
+                Box {
+                    TextButton(onClick = { expanded = true }, enabled = lengthMs > 0) {
+                        Text("${timestamp(position)}  ·  ${chapters[current].second}  ▾")
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        chapters.forEach { (start, title) ->
+                            DropdownMenuItem(
+                                text = { Text("${timestamp(start)}   $title") },
+                                onClick = {
+                                    expanded = false
+                                    position = start
+                                    player?.seekTo(start)
+                                },
+                            )
+                        }
+                    }
+                }
                 Slider(
                     value = position.toFloat(),
                     valueRange = 0f..lengthMs.coerceAtLeast(1).toFloat(),

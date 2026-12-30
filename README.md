@@ -55,7 +55,7 @@ On dual-screen devices, release builds capture the screen opposite the Game Twin
 
 ## Tutorial videos
 
-Start with [Essentials (0:59)](tutorials/v1/tour_essentials.mp4) for a quick introduction, or watch [Advanced (3:37)](tutorials/v1/tour_advanced.mp4) for a closer look at the tools.
+Start with [Essentials (2:47)](tutorials/v1/tour_essentials.mp4) for a quick introduction, or watch [Advanced (6:47)](tutorials/v1/tour_advanced.mp4) for a closer look at the tools.
 
 | Feature | Preview | Feature | Preview |
 | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ Start with [Essentials (0:59)](tutorials/v1/tour_essentials.mp4) for a quick int
 | AI Assistant | [0:09](tutorials/v1/preview_ai.mp4) | Sleep | [0:10](tutorials/v1/preview_sleep.mp4) |
 | Notes | [0:12](tutorials/v1/preview_notes.mp4) | | |
 
-In the app, choose a tour or open a preview in **Tools**. The first viewing needs an internet connection. Game Twin saves each video on your device for offline playback and checks for updates when you open it again.
+Replay a tour from **Settings → About → Take a tour**. Tap the time and topic below or beside the video to jump to a chapter. Open feature previews in **Tools**. The first viewing needs an internet connection. Game Twin saves each video on your device for offline playback and checks for updates when you open it again.
 
 ---
 

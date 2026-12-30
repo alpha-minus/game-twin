@@ -899,7 +899,8 @@ fun LibraryScreen(
     mainViewModel: MainViewModel,
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     launcherViewModel: LauncherViewModel = hiltViewModel(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLibraryReady: (Boolean) -> Unit = {},
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         PerfLog.mark("LibraryScreen first composition")
@@ -1771,6 +1772,15 @@ fun LibraryScreen(
         animationSpec = androidx.compose.animation.core.tween(durationMillis = 300),
         label = "preloadOverlay"
     )
+    if (preloadOverlayAlpha == 0f) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(750)
+            onLibraryReady(true)
+        }
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose { onLibraryReady(false) }
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize()

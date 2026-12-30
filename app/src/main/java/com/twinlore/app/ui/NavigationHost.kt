@@ -34,7 +34,8 @@ import com.twinlore.app.ui.screens.RAProfileScreen
 @Composable
 fun NavigationHost(
     viewModel: MainViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLibraryReady: (Boolean) -> Unit = {},
 ) {
     // CRITICAL FIX: Use collectAsState() to observe StateFlow changes
     // This ensures the composable recomposes when state changes
@@ -143,6 +144,7 @@ fun NavigationHost(
                 }
                 key == "library" -> {
                     LibraryScreen(
+                        onLibraryReady = onLibraryReady,
                         mainViewModel = viewModel,
                         modifier = Modifier.fillMaxSize()
                     )

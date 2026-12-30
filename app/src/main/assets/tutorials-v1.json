@@ -45,13 +45,15 @@
     "sha256": "60506837840793954abd2f61f92042eceb2a8ff44c5f22936e7d5b4a17f38f26"
   },
   "tour_advanced": {
-    "path": "486ddcc2c999b93f00b70238d602212c38ded022/tutorials/v1/tour_advanced.mp4",
-    "bytes": 7163729,
-    "sha256": "ca13b44650a78d89a82886ef6106f0ee8d54be9656d86829fb63c4388ac0f130"
+    "path": "a45870a73d0bf088ccf0ef84d668f5de74c10ee1/tutorials/v1/tour_advanced.mp4",
+    "bytes": 9834777,
+    "sha256": "cb3d143ec44fe05e681dd50d8be4cc9a5220aec5f9e1a6b17b4473c9a86b7ca1",
+    "chapters": "cbf114fcd4e15f4ce9a429219b4861b2a2c494a22ec5fe9c1083ebfffa7b39e1"
   },
   "tour_essentials": {
-    "path": "6e197471a5f6fbdb003ac6b3e0b799e0b23d6c9a/app/src/main/res/raw/tour_essentials.mp4",
-    "bytes": 2541621,
-    "sha256": "4d5c300444d41b70221b6eddc5a3e3b8242b48979c410168d784fd7df1fa952d"
+    "path": "a45870a73d0bf088ccf0ef84d668f5de74c10ee1/tutorials/v1/tour_essentials.mp4",
+    "bytes": 3126666,
+    "sha256": "d55fd446bf48ddb1966641a9d7d08a79490f8db2a0802e7bb434aa173f1a5f09",
+    "chapters": "53299f7d63271546c4be497191bba0ffa67311df4b6c7195f7046db3ece68fde"
   }
 }

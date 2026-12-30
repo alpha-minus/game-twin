@@ -472,19 +472,23 @@ class MainActivity : ComponentActivity() {
                                 androidx.compose.runtime.LaunchedEffect(Unit) {
                                     PerfLog.mark("StartupGate Ready (NavigationHost mounting)")
                                 }
-                                NavigationHost(viewModel = viewModel)
+                                val libraryReady = remember { mutableStateOf(false) }
+                                NavigationHost(
+                                    viewModel = viewModel,
+                                    onLibraryReady = { libraryReady.value = it },
+                                )
                                 // The Always on Top panel's Support button lands
                                 // here: its window cannot host a dialog, so it
                                 // hands over with a note and the app answers.
                                 // Dialog first and the store only from its own
                                 // button, as everywhere else the app asks.
                                 val supportRequested = viewModel.supportPromptRequested.collectAsState().value
-                                if (showTour) {
+                                if (showTour && libraryReady.value) {
                                     com.twinlore.app.ui.screens.TourDialog {
                                         tourDismissed.value = true
                                         viewModel.dismissTour()
                                     }
-                                } else if (supportRequested) {
+                                } else if (!showTour && supportRequested) {
                                     SupportDevDialog(
                                         onSupport = {
                                             viewModel.dismissSupportPrompt()

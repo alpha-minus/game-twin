@@ -269,8 +269,9 @@ The last command downloads missing release media from the GitHub attachments
 in `scripts/tour/sources.txt`. The app downloads each video on first use.
 Each section of `scripts/tour/steps.tsv` is one video. A row lists seconds and
 source (preview name, capture PNG, scene from `scenes.py` or numbered attachment) and offset in seconds.
-Preview clips reuse their timed captions by default. To specify a caption,
-append the instruction and optional tap
+The renderer plays previews at one third speed. Use a title row to start a chapter.
+It writes the chapter times and titles to the tour TSVs in app/src/main/assets.
+For each row, append the instruction and optional tap
 coordinates as tab-separated fields. Coordinates are x,y on the final 960 × 864
 frame. Check tap positions after UI changes and keep durations in sync with
 the tour labels in `strings.xml`.
@@ -285,4 +286,6 @@ commits to the public Game Twin repository, preserving the media commit SHA
 (no squash or rebase after generating the index). Verify the pinned URLs before
 merging the index into `main`. Clients check that index on playback and fall back
 to their verified local copy or the index packaged in the app. Keep v1 compatible
-with older clients. Use a new index version for incompatible changes.
+with older clients. Tours refresh only when the chapter file matches the one
+shipped with the app. Ship updated chapter files and durations with the next
+APK when changing the timeline. Use a new index version for incompatible changes.

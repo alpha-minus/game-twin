@@ -1,53 +1,93 @@
-5	history0.png	0	Play a game, then tap Detect last played game in Game Twin.	325,360
-4	history1.png	0	Allow file access so Game Twin can find your play history.
-4	history2.png	0	Tap Done to add your last game.	770,569
-3	library0.png	0	Open the game in your library.	196,360
-2.5	guides0.png	0	In Guide, tap Browse Guide.	438,116
-2.5	guides4.png	0	Browse GameFAQs to find a guide.	363,321
-3	guides4.png	0	Or open the suggested GameFAQs walkthrough for Cease & Descend.	363,218
-5	browser0.png	0	Tap the download arrow in the browser toolbar.	816,77
-4	downloads0.png	0	Choose Save guide to keep this page offline.	116,380
-4	guides	0	Return to Guide and open the saved copy.
-6	downloads1.png	0	In Image, open Browse Image > VGMaps. Select a map and tap Download.	305,222	821,43
-5	browser	1	To find another image, search in Browser. Game Twin adds the game name.
-4	downloads2.png	0	Hold the image, then tap Save Image.	194,450
-4	images	0	In Image, tap the camera to save a visual note from the other screen.
-3	images	4	Reopen the screenshot in Image when you need the clue.
+4	title	0	Find your first game
+8	history0.png	0	Play a game first. Back in Game Twin, tap Detect last played game.	480,360
+8	history1.png	0	Tap Open Android settings. Allow file access, then come back to Game Twin.	710,477
+6	history2.png	0	ES-DE is connected. Check the name under Last played.
+5	history2.png	0	Tap Done to add Cease & Descend.	770,569
+6	first	0	One game is now in the library. Tap its cover.	183,300
+7	manual	0	Guide already lists one PDF. It came from this device.
+8	manual	0	Game Twin links matching local files automatically. That saves space by avoiding extra copies.
+4	title	0	Save a guide offline
+6	manual	0	Tap Browse Guide above the manual.	438,116
+7	suggest	0	The first GameFAQs result goes straight to this game. Tap it to open the walkthrough.	363,218
+6	browser0.png	0	The walkthrough opens in Browser. Check that this is the page you want.
+5	browser0.png	0	Tap the download arrow at the top right.	816,77
+7	downloads0.png	0	Choose Save guide to keep this page for offline reading.	116,380
+4	saving	0	Wait for the download to finish.
+5	browser0.png	0	Now tap Guide at the bottom.	325,665
+6	saved	0	The walkthrough is above your PDF. Tap it.	340,295
+7	reading	0	You can read the saved page even when you’re offline.
+4	title	0	Keep a map
+5	reading	0	Tap Browser to return to the original page.	640,666
+6	browser0.png	0	Here’s the same walkthrough. Scroll down to the map.
+6	scroll	0	Look for the map of the Patent Office.
+6	map	0	Touch and hold the map until Image Options appears.	520,390
+6	options	0	Tap Save Image.	194,450
+5	map	0	Open Image at the bottom of the screen.	480,666
+6	album	0	Tap the saved map to see it full size.	170,286
+7	opened	0	Now you can check the route without finding the web page again.
+7	opened	0	Your map and walkthrough are both saved with Cease & Descend.
 
-6	sleep	2	Open Tools. Turn on Achievements, Checklists and AI Assistant.
-4	setup0.png	0	Open Achieve and tap Set up RetroAchievements.	250,116
-7	setup1.png	0	Save your API key if prompted. Enter your username and tap Connect.	827,196	212,300	123,375
-8	achievements	0
-2	library0.png	0	Open Journey from the library.	797,47
-8	journey	2
-5	checklists0.png	0	In Checklist, add a section for your goals.	422,175
-9	checklists	0
-5	checklists0.png	0	For notes, tap + Tab and name it Notes.	456,104
-5	checklists4.png	0	Add a section, then write each note as an item. Leave it unchecked.
-6	setup4.png	0	Copy a Markdown list and tap Import checklist. Paste one task per line.	115,175
-5	1	0	Tap Overlay in the game's top bar. Allow Game Twin to appear over other apps.	884,360
-7	overlay0.png	0	Open Image. Tap Swap to move the panel or tap its handle to fold it away.	376,664	767,664
-6	settings5.png	0	In Settings > Look & Feel, set Status Bar to Performance.	778,657
-6	10	0	Check CPU and RAM by the clock. Tap the status area to hide the meters.	180,360	414,360
-3	images	8	On a saved map, hold a missile upgrade (M).
-3	images	11
-4	setup2.png	0	In AI, tap Set up AI Assistant.	218,188
-6	setup3.png	0	Add your Gemini API key. Check screenshots for private details before sending.	827,223
-9	ai	0
-5	settings7.png	0	In Settings > Look & Feel, turn on Adaptive Accent Color.	841,50
-5	settings5.png	0	On supported handhelds, turn on LED follows accent color.	841,343
-4	thor	0	Launch another game. Watch the rings around both sticks.
-4	thor	4	When the new cover appears, the LEDs shift from blue to red.
-6	thor	8	Switch games again. Game Twin picks a new color from the cover art.
-5	settings6.png	0	In Look & Feel, set Library view to Apps.	831,39
-5	launcher	0	Return to Library, expand All apps and tap an app to launch it.
-6	catalog0.png	0	Open Browse emulators. Tap the download arrow to install an emulator.	663,450
-6	catalog0.png	0	Tap Add to Obtainium, then confirm the app in Obtainium.	736,450
-8	catalog1.png	0	Select apps and export the file. In Obtainium, use Import/Export > Obtainium import.	61,424	61,528	871,45
-5	settings1.png	0	In Auto Game Detection, scan for ES-DE or choose its folder manually.	244,492
-6	statistics0.png	0	Open Journey > Statistics to compare play time across games.
-7	settings3.png	0	In Settings > Library Data & Sync, tap Choose library folder to move your files.	199,508	231,663
-7	settings4.png	0	Mirror the whole GameTwin folder with Syncthing. Wait for the first copy to finish.
-7	settings3.png	0	On device two, choose the mirrored folder and confirm loading the library.	237,662
-7	sync	0	After the folder syncs, review the changes on your other device and tap Sync.	720,610
-10	sleep	0
+4	title	0	Unlocks and progress
+4	sleep	0	Open Tools at the bottom of the screen.
+5	tools	0	Turn on Achievements, Checklists and AI Assistant.
+6	setup0.png	0	In Achieve, tap Set up RetroAchievements.	250,116
+7	setup1.png	0	Save your API key if asked. This example already has a key.
+7	setup1.png	0	Enter your RetroAchievements username, then tap Connect.	212,300	123,375
+6	achievements	1.5	Once connected, tap the search field above the list.
+10	achievements	3.5	Type part of an achievement name. Read the requirement under the matching result.
+6	library0.png	0	Back in the library, tap the graph to open Journey.	797,47
+6	journey	2	Choose a time span and tap Load.
+12	journey	4	Watch the unlocks appear over time. Compare your progress with another player.
+7	statistics0.png	0	Open Statistics in Journey to compare time spent on each game.
+4	title	0	Checklists and notes
+7	setup4.png	0	In Checklist, tap Add section. Name it after the area you’re exploring.	381,80
+7	checklists0.png	0	Add one task per item. Here are three goals for the Patent Office.
+5	checklists	1.5	Tap the box beside the first goal.
+6	checklists	3.17	Check off the next two goals as you finish them.
+7	checklists	6.17	Watch the progress ring fill when you finish the last task.
+7	finished	0	For a separate list, tap + Tab and call it Notes.	456,104
+8	checklists4.png	0	Add a section and enter each note as an item. Leave door codes unchecked.
+8	setup4.png	0	Already have a list? Import checklist accepts Markdown with one task per line.
+4	title	0	Maps and the overlay
+6	images	7	Open a saved map. Hold an M to mark a missile upgrade.
+5	images	10	Choose a pin for the spot.
+7	images	12.5	The marker stays on the map so you can find the upgrade later.
+8	1	0	Tap Overlay in the game’s top bar. Allow Game Twin to appear over other apps.	884,360
+7	overlay0.png	0	Open Image in the panel. The map is now visible over the game.
+7	overlay0.png	0	Use Swap to move the panel. Tap its handle when you want to hide it.
+7	settings5.png	0	In Settings, open Look & Feel and set Status Bar to Performance.	778,657
+8	10	0	Look beside the clock for CPU and memory use. Tap the status area to hide them.
+4	title	0	Ask for a hint
+6	setup2.png	0	In AI, tap Set up AI Assistant.	218,188
+8	setup3.png	0	Tap Edit to add your Gemini API key. Google may charge for use.	827,223
+6	ai	1.5	Back in AI, attach a screenshot. Check it for private details.
+5	ai	3.5	Ask for a hint and tap Send.
+10	ai	5.17	The screenshot stays with your question. Read the reply below it.
+4	title	0	Match the cover colors
+7	settings7.png	0	In Settings, open Look & Feel and turn on Adaptive Accent Color.	841,50
+7	settings5.png	0	On supported handhelds, turn on LED follows accent color.	841,343
+4	thor	0	Notice the blue rings around the sticks.
+5	thor	4	Switch games. The new cover changes the lights to red.
+6	thor	9	The next game brings a different color. No manual adjustment is needed.
+4	title	0	Apps and emulators
+6	settings6.png	0	In Look & Feel, set Library view to Apps.	831,39
+6	launcher	0	Back in Library, expand All apps to see your installed apps.
+7	catalog0.png	0	Open Browse emulators in the library. The arrow downloads a single emulator.
+7	catalog0.png	0	To track updates in Obtainium, tap Add to Obtainium and confirm there.
+7	catalog1.png	0	For several apps, select their checkboxes. Tap the export button at the top.	871,45
+8	catalog1.png	0	In Obtainium, open Import/Export and choose Obtainium import. Select the file you exported.
+7	settings1.png	0	For ES-DE, open Auto Game Detection and scan or choose its folder manually.	244,492
+6	history2.png	0	Look for Connected beside ES-DE and check the last game it found.
+4	title	0	Sync two devices
+8	settings3.png	0	On your first device, open Library Data & Sync. Tap Choose library folder.	231,663
+8	settings4.png	0	Move the library there. Use Syncthing to mirror the whole GameTwin folder.
+8	settings3.png	0	Wait for the copy to finish. On device two, choose the mirrored folder and load it.	237,662
+8	sync	0	After the folders sync, review the changes. Check which version will be kept.
+6	sync	0	Tap Sync to apply the changes.	720,610
+6	library0.png	0	Check the library on the second device for the new game, Astral Vow.
+4	title	0	Dim the second screen
+6	sleep	0	Open Tools and scroll down to Sleep.
+6	sleep	2	Turn on Sleep and close Tools.
+7	sleep	4	Tap Sleep to darken the display without losing your place.
+5	sleep	6.67	Tap anywhere to wake the screen.
+3	sleep	8.75	You’re back on the same page.

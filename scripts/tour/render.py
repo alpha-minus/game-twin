@@ -2,7 +2,8 @@
 from functools import lru_cache
 from pathlib import Path
 import math
-import runpy
+from story import story
+from scenes import font
 import subprocess
 import sys
 import textwrap
@@ -15,7 +16,7 @@ RAW = HERE.parents[1] / 'tutorials/v1'
 CAPTURES = HERE.parents[1] / 'app/build/tutorials'
 CACHE = Path(sys.argv[1]).resolve()
 CACHE.mkdir(exist_ok=True, parents=True)
-CUES = runpy.run_path(str(HERE.parent / 'render-previews.py'))['clips']
+
 FPS = 12
 WIDTH, HEIGHT = 960, 864
 VIEW = 720
@@ -53,7 +54,25 @@ def tap(draw, point, t):
         draw.ellipse((x-r, y-r, x+r, y+r), outline=color, width=width)
 
 
+@lru_cache(None)
+def map_art():
+    return next(viewport('images', 7, 1)).crop((30, 110, 930, 677))
+
+
 def viewport(media, offset, count):
+    stills = {'opened': ('images', 7), 'finished': ('checklists', 8), 'tools': ('sleep', 1.7)}
+    if media in stills:
+        yield from [next(viewport(*stills[media], 1))] * count
+        return
+    if media in ('first', 'manual', 'suggest', 'saved', 'saving', 'reading',
+                 'scroll', 'map', 'options', 'album'):
+        for i in range(count):
+            if i == 0 or media in ('scroll', 'saving'):
+                t = min(1, max(0, (i / count - .2) / .55))
+                shot = story(media, CAPTURES, map_art(),
+                             1 if media in ('map', 'options') else t*t*(3-2*t))
+            yield shot
+        return
     # The original clips have a 96px caption strip. Retain the app viewport
     # and reuse their timed instructions below it, like the new captures.
     if media in ("thor", "launcher", "sync"):
@@ -65,12 +84,12 @@ def viewport(media, offset, count):
               CACHE / media if media.isdigit() else CAPTURES / media)
     still = not video
     args = ['ffmpeg', '-v', 'error', '-threads', '1']
-    args += ['-i', str(source), '-ss', str(offset)]
+    args += ['-ss', str(offset), '-i', str(source)]
     filters = ['crop=960:768:0:96'] if video else []
     filters += ['scale=960:720:force_original_aspect_ratio=decrease:flags=lanczos',
                 'pad=960:720:(ow-iw)/2:(oh-ih)/2']
     if not still:
-        filters += [f'fps={FPS}']
+        filters += ['setpts=3*(PTS-STARTPTS)', f'fps={FPS}', 'tpad=stop_mode=clone:stop_duration=5']
     args += ['-vf', ','.join(filters), '-frames:v', str(1 if still else count),
              '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']
     with subprocess.Popen(args, stdout=subprocess.PIPE) as decoder:
@@ -86,7 +105,8 @@ def viewport(media, offset, count):
 def render(name, steps):
     rows = [row.split('\t') for row in steps.splitlines()]
     total = sum(round(float(row[0]) * FPS) for row in rows)
-    assert total < 60 * FPS if name == 'essentials' else total <= 240 * FPS
+    assert 120 * FPS < total <= 600 * FPS
+    chapters = []
     output = CACHE / f'tour_{name}.mp4'
     command = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
                '-s', '960x864', '-r', str(FPS), '-i', '-', '-c:v', 'libx264',
@@ -99,18 +119,24 @@ def render(name, steps):
         for seconds, media, offset, *fields in rows:
             count = round(float(seconds) * FPS)
             points = [tuple(map(int, p.split(','))) for p in fields[1:]]
-            for i, shot in enumerate(viewport(media, float(offset), count)):
+            if media == 'title':
+                chapters.append((elapsed // FPS, fields[0]))
+                card = Image.new('RGB', (WIDTH, VIEW), '#101014')
+                pen = ImageDraw.Draw(card)
+                pen.text((74, 284), f'{name.upper()}   /   {len(chapters):02}', '#ff5273', font(26))
+                pen.text((70, 342), fields[0], 'white', font(48))
+                pen.rectangle((74, 434, 166, 440), fill=CRIMSON)
+                shots = [card] * count
+            else:
+                shots = viewport(media, float(offset), count)
+            for i, shot in enumerate(shots):
                 frame.paste(shot)
-                if fields:
-                    text = fields[0]
-                else:
-                    text = next(c[2] for c in reversed(CUES[media])
-                                if c[0] <= float(offset) + i / FPS)
-                frame.paste(subtitle(text), (0, VIEW))
+                frame.paste(subtitle(fields[0]) if media != 'title' else 'black',
+                            (0, VIEW, WIDTH, HEIGHT))
                 draw.rectangle((0, VIEW, WIDTH, VIEW+3), fill='#272727')
                 draw.rectangle((0, VIEW, WIDTH*(elapsed+1)//total, VIEW+3), fill=CRIMSON)
                 for n, point in enumerate(points):
-                    start = (n + 0.4) * count / len(points)
+                    start = (n + 1) * count / len(points) - 1.6 * FPS
                     tap(draw, point, (i - start) / (1.3 * FPS))
                 encoder.stdin.write(frame.tobytes())
                 elapsed += 1
@@ -119,6 +145,9 @@ def render(name, steps):
                                       'stream=nb_frames', '-of', 'csv=p=0', str(output)])
     assert int(actual) == total
     (RAW / output.name).write_bytes(output.read_bytes())
+    assets = HERE.parents[1] / 'app/src/main/assets'
+    (assets / f'tour_{name}.tsv').write_text(''.join(
+        f'{second}\t{title}\n' for second, title in chapters))
     print(name, total / FPS, flush=True)
 
 
@@ -129,4 +158,8 @@ for line in (HERE / 'sources.txt').read_text().splitlines():
 
 parts = (HERE / 'steps.tsv').read_text().strip().split('\n\n')
 for name, steps in zip(('essentials', 'advanced'), parts, strict=True):
-    render(name, steps)
+    for row in steps.splitlines():
+        subtitle(row.split('\t')[3])
+for name, steps in zip(('essentials', 'advanced'), parts, strict=True):
+    if len(sys.argv) == 2 or name == sys.argv[2]:
+        render(name, steps)
