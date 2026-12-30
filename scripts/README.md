@@ -254,7 +254,7 @@ The silent videos live in `tutorials/v1/` outside the APK.
 
 ### First-start tour
 
-Essentials combines Compose captures, controls from the image and sleep
+Essentials combines Compose captures, controls from the guide, image and sleep
 previews, and original Metro-Droid artwork. The overlay and intermediate
 states are composed in `scripts/tour/story.py`. Use Python 3.10+, Pillow,
 FFmpeg and Noto Sans Mono Regular.
@@ -269,13 +269,17 @@ To rebuild Full Features from the encoded previews, run
 `python3 scripts/tour/render.py app/build/tour-media full_features`.
 In `scripts/tour/full_features.tsv`, each preview offset starts a segment
 that ends at the next offset for that clip or its end. The screenshot
-segment stops before the map demonstration.
+segment stops before the map demonstration. The last chapter uses
+`scripts/tour/lighting.py` for the guide settings and stick lights.
+The generated handheld illustrations in `scripts/tour/dual.png` and
+`scripts/tour/single.png` are shared by the tours. Check screen bounds,
+handle positions and LED centers if replacing them.
 
 For Essentials, the renderer reads `scripts/tour/steps.tsv`. Each row starts with a duration
 in seconds, a scene name and a reserved offset of zero. Use a title row to
 start a chapter. The renderer writes the chapter times and titles to
 `app/src/main/assets/tour_essentials.tsv`.
-For each row, append the instruction and optional tap
+Leave the caption field blank for a silent step. Append optional tap
 coordinates as tab-separated fields. Coordinates are x,y on the final 960 × 864
 frame. Check tap positions after UI changes and keep durations in sync with
 the tour labels in `strings.xml`.

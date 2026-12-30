@@ -116,16 +116,24 @@ def vgmenu(im):
     return im
 
 
-def handheld(game, panel, fraction, dual):
-    im=Image.new('RGB',(960,720),'#0c0d13')
-    d=ImageDraw.Draw(im)
+@lru_cache(None)
+def device(dual):
+    path = Path(__file__).parent / ('dual.png' if dual else 'single.png')
+    size = (960,720) if dual else (920,614)
+    body = Image.open(path).convert('RGB').resize(size, Image.Resampling.LANCZOS)
     if dual:
-        d.rounded_rectangle((229,7,731,334),33,'#292b35','#535664',3)
-        im.paste(game.resize((400,300)),(280,20))
-        d.rounded_rectangle((241,327,719,349),10,'#4b4d57')
-        bounds=(150,347,810,698)
-        x,y,w,h=274,360,412,310
-        # The game's lower screen is a live equipment display.
+        return body
+    frame = Image.new('RGB',(960,720),body.getpixel((0,0)))
+    frame.paste(body,(20,53))
+    return frame
+
+
+def handheld(game, panel, fraction, dual):
+    im = device(dual).copy()
+    # Use equal 4:3 viewports on both panels, with pillarboxing on wide glass.
+    if dual:
+        x,y,w,h = 296,388,368,276
+        im.paste(game.resize((w,h)), (x,33))
         screen=Image.new('RGB',(412,310),'#080713')
         pen=ImageDraw.Draw(screen)
         pen.rectangle((9,9,402,301),outline='#7144a6',width=3)
@@ -133,30 +141,23 @@ def handheld(game, panel, fraction, dual):
         text(screen,30,91,'SYSTEMS   /   LINE 07',17,'#b495fc')
         for j,(item,val) in enumerate([('ENERGY','89'),('MISSILES','015'),('PLASMA','READY')]):
             text(screen,32,144+j*56,item,20)
-            text(screen,370,144+j*56,val,21,'#73ffe2','rm')
+            text(screen,360,144+j*56,val,21,'#73ffe2','rm')
+        screen=screen.resize((w,h))
     else:
-        bounds=(8,84,952,636)
-        x,y,w,h=141,106,678,508
-        screen=game.resize((w,h))
-    d.rounded_rectangle(bounds,46,'#272933','#535664',3)
-    for side in (-1,1):
-        cx=480+side*(w//2+63)
-        cy=y+h//2
-        for r,c in [(43,'#0e1119'),(36,'#565a68'),(31,'#323642')]:
-            d.ellipse((cx-r,cy-66-r,cx+r,cy-66+r),c)
-        if side==-1:
-            d.rounded_rectangle((cx-38,cy+48,cx+38,cy+74),5,'#0c0e14')
-            d.rounded_rectangle((cx-13,cy+23,cx+13,cy+99),5,'#0c0e14')
-        else:
-            for dx,dy,k in [(0,-27,'X'),(27,0,'A'),(-27,0,'Y'),(0,27,'B')]:
-                d.ellipse((cx+dx-16,cy+dy+45,cx+dx+16,cy+dy+77),'#0c0e14')
-                text(im,cx+dx,cy+dy+61,k,15,'white','mm')
+        x,y,w,h=196,183,568,336
+        screen=Image.new('RGB',(w,h))
+        screen.paste(game.resize((448,336)),(60,0))
     if fraction:
-        screen.paste(panel.resize((w,h)),(round(w*(1-fraction)),0))
+        if dual:
+            overlay=panel.resize((w,h))
+        else:
+            overlay=Image.new('RGB',(w,h))
+            overlay.paste(panel.resize((448,336)),(60,0))
+        screen.paste(overlay,(round(w*(1-fraction)),0))
     im.paste(screen,(x,y))
-    r=21 if dual else 32
+    r=19 if dual else 23
     cx,cy=x+w-r,y+h//2
-    d.ellipse((cx-r,cy-r,cx+r,cy+r),'#0b0217','#4ce08a',2)
+    ImageDraw.Draw(im).ellipse((cx-r,cy-r,cx+r,cy+r),'#0b0217','#4ce08a',2)
     with Image.open(RES/'emblem_adventure.png') as icon:
         icon=icon.convert('RGBA').resize((2*r-4,2*r-4))
         im.paste(icon,(cx-r+2,cy-r+2),icon)

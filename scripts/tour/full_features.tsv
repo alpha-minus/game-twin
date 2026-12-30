@@ -40,3 +40,11 @@
 4	sleep	4.8	Tap Sleep to darken the screen.
 3	sleep	6.6	Tap anywhere to wake it.
 3	sleep	8.4	You’re back where you left off.
+3	title	0	Adaptive LEDs
+4	display	0	In a guide, the palette icon opens Display settings.	810,80
+5	accent	0	Choose the rainbow swatch to match the accent to each game’s cover.	114,588
+5	ledOff	0	Scroll down and turn on LED follows accent color.	815,481
+5	ledOn	0	On supported handhelds, enable the stick lights on the device too.
+4	lights	0	Astral Vow gives the sticks a cool blue glow.
+5	lights	4	Switch to Duskkeep and the rings warm to red.
+5	lights	9	Metro-Droid brings out the violet in its cover.

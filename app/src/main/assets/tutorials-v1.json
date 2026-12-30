@@ -53,15 +53,15 @@
     "series": "metro-droid-v2"
   },
   "tour_essentials": {
-    "path": "c8c1983abe4fad97ae0c8350e22ca0457deb0900/tutorials/v1/tour_essentials.mp4",
-    "bytes": 6300219,
-    "sha256": "d3ce538ee86a7aa5319b23795fb7a9046fa8e9595d30f30ea6b3e090f8916313",
-    "chapters": "f8b33262b814d81975f0e1f25cf1414ee7e834c8829e1c1709cbb137c4b9eb56"
+    "path": "24114c68997ff9e19def9ea4db9b076092fb7a69/tutorials/v1/tour_essentials.mp4",
+    "bytes": 5625672,
+    "sha256": "745a9ce39fd8c2a1eb979a1e25c68dff2d2918471fea015a3c1069d811b53c86",
+    "chapters": "fe94425614f969e06f8a5cdccc977a0cfd2113270999ad042f72e4105ed9f620"
   },
   "tour_full_features": {
-    "path": "c8c1983abe4fad97ae0c8350e22ca0457deb0900/tutorials/v1/tour_full_features.mp4",
-    "bytes": 6347821,
-    "sha256": "aa2bf8dfc0210a426891508960e44a590802cf3f85d592a93450ab21aa29d8cf",
-    "chapters": "643b8b733a73b50c8d3e9e5aaadffe73ddc396cd57d8c7144835eb08c33a4a6e"
+    "path": "24114c68997ff9e19def9ea4db9b076092fb7a69/tutorials/v1/tour_full_features.mp4",
+    "bytes": 7719278,
+    "sha256": "3a9c787d51279fedc670e8ad5a783e5e86513f87ee03e78ac705e81b4830b078",
+    "chapters": "995d65b2be192a3472512a391a8bbef650119ef1a0c126275e89c2a513403d87"
   }
 }

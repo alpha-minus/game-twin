@@ -1,59 +1,52 @@
 3	title	0	Find your first game
-6	history0.png	0	Play a game, then tap Detect last played game in Game Twin.	480,360
-4	history1.png	0	Choose Open Android settings.	710,477
-5	access	0	Allow access so Game Twin can find your play history.	826,300
-3	allowed	0	Go back to Game Twin.	69,71
-5	history2.png	0	ES-DE is connected. Check Last played and tap Done.	787,639
+5	history0.png	0	Play a game first so Game Twin can find it in your history.	480,360
+3	history1.png	0		710,477
+5	access	0	File access lets Game Twin read launcher logs and play history.	826,300
+2	allowed	0		69,71
+4	history2.png	0	ES-DE found Metro-Droid as the last game played.	787,639
 4	first	0	Game Twin looks for cover art on your device first.
-6	first	0	If it’s missing, Auto-Download Artwork looks online for a cover. Tap the game.	183,300
-4	found	0	Game Twin found this PDF on your device.
-6	found	0	It links matching local files automatically. You save space because there’s no extra copy.
+5	first	0	If it’s missing, Auto-Download Artwork looks online.	183,300
+6	found	0	Game Twin links local files like this PDF without storing a second copy.
 3	title	0	Save a guide offline
-4	manual	0	Tap Browse Guide above the manual.	438,116
-5	suggest	0	Open the suggested GameFAQs walkthrough.	363,218
-4	browser0.png	0	The walkthrough opens in Browser.
-4	browser0.png	0	Tap the download arrow at the top right.	816,77
-5	downloads0.png	0	Choose Save guide to keep this page offline.	155,295
-3	saving	0	Wait for the guide to finish downloading.
-4	guideDone	0	Tap Open to go straight to Guide.	675,506
-5	reading	0	You can now read this page offline.
+3	manual	0		438,116
+4	suggest	0	The first suggestion leads straight to this game’s walkthrough.	363,218
+4	browser0.png	0		816,77
+5	downloads0.png	0	Save guide keeps this page. Save guide set includes linked chapters.	155,295
+2	saving	0
+3	guideDone	0		675,506
+4	reading	0	The saved page works offline.	640,666
 3	title	0	Save and mark a map
-4	reading	0	Return to the original page in Browser.	640,666
-3	browser0.png	0	Scroll down to the map.
-4	scroll	0	Here’s the map of the Flooded Line.
-5	map	0	Touch and hold the map to open Image Options.	520,390
-4	options	0	Tap Save Image.	194,450
-2	imageSaving	0	The image is downloading.
-4	imageDone	0	Tap Open to see the saved map in Image.	675,506
-5	opened	0	Found a missile upgrade? Hold the M to mark its location.	653,403
-4	picker	0	Choose the checkmark.	689,346
-5	marked	0	The checkmark shows which upgrade you’ve collected.
+2	browser0.png	0
+3	scroll	0	Back in Browser, find the map on the same page.
+4	map	0	Hold the map to see image options.	520,390
+3	options	0		194,450
+2	imageSaving	0
+3	imageDone	0		675,506
+5	opened	0	Hold a spot on the saved map to add a marker.	653,403
+3	picker	0		689,346
+4	marked	0	A checkmark helps you remember which upgrades you’ve collected.
 3	title	0	Find another map on VGMaps
-4	marked	0	Tap the back arrow to see your saved images.	65,78
-4	album	0	Tap Browse Image.	448,118
-4	browseMaps	0	Choose VGMaps to see maps for Metro-Droid.	428,216
-5	vg	0	Select the Reactor Loop map.	298,221
-4	selected	0	Tap Download to save the selected map.	826,42
-4	vgDone	0	One new map is saved. Tap OK.	811,509
-4	twoMaps	0	Open Reactor Loop beside your first map.	529,354
-5	reactor	0	You can now use both maps offline.
+3	marked	0		65,78
+3	album	0		448,118
+4	browseMaps	0	VGMaps lists maps for the game you’re playing.	428,216
+3	vg	0		298,221
+3	selected	0	You can download several maps at once.	826,42
+2	vgDone	0		811,509
+3	twoMaps	0		529,354
+4	reactor	0	Both maps are now available offline.
 3	title	0	Choose your tools
-4	reactor	0	Tap Tools to see more features.	801,665
-5	off	0	Turn on Achievements to add it to the bottom bar.	714,559
-4	on	0	Close Tools to see the new tab.	480,36
-4	enabled	0	Achieve is now beside Image. Open Tools again.	844,665
-5	on	0	Turn off Achievements to hide the tab.	714,559
-4	off	0	Your choices apply to every game. Close Tools.	480,36
-4	reactor	0	The Achieve tab is gone. Your saved map stays open.
-3	title	0	Overlay on two screens
-5	reactor	0	Tap the overlay icon in the top right.	912,26
-6	permission	0	Tap Continue and allow Game Twin to appear over other apps.	732,524
-5	dualClosed	0	This game uses both screens. Tap the Adventure handle on the lower screen.	665,515
-6	dualOpen	0	Check Reactor Loop below while the game stays visible above.
-4	dualMap	0	Tap the handle again to return to the game.	665,515
-4	dualClose	0	Both screens are back in play.
-3	title	0	Overlay on one screen
-3	folded	0	Tap the handle to check RetroAchievements.	787,360
-5	unfold	0	See which achievements you’ve unlocked without leaving the game.
-3	panel	0	Tap the handle to fold the panel away.	787,360
-2	fold	0	Back to the game.
+3	reactor	0		801,665
+6	off	0	Tools lets you show or hide tabs like Achievements for all games.	714,559
+2	on	0		480,36
+4	enabled	0	Achieve now sits beside Image.
+3	title	0	Overlay Mode
+4	enabled	0	Overlay keeps Game Twin within reach while you play.	912,26
+5	permission	0	Android needs permission to show Game Twin over other apps.	732,524
+4	dualClosed	0	On two screens, open the handle on the lower display.	645,525
+5	dualOpen	0	The camera in Image captures the top screen.	636,612
+5	dualShot	0	Allow capture if asked. The screenshot is saved with the game.
+3	dualMap	0		645,525
+2	dualClose	0
+3	folded	0	On one screen, the same handle opens your guide.	741,351
+5	unfold	0	Check the hint without switching apps.	741,351
+3	fold	0	Fold the guide away to keep playing.

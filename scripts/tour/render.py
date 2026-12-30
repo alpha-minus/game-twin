@@ -79,14 +79,17 @@ def preview_segment(media, start, stop, count):
 
 def viewport(media, offset, count):
     for i in range(count):
-        if i == 0 or media in ('scroll', 'saving', 'unfold', 'fold', 'dualOpen', 'dualClose'):
-            t = min(1, max(0, (i / FPS - .1) / (.45 if media in ('fold', 'unfold', 'dualOpen', 'dualClose') else 2.4)))
+        if i == 0 or media in ('scroll', 'saving', 'unfold', 'fold', 'dualOpen', 'dualClose', 'dualShot'):
+            t = min(1, max(0, (i / FPS - .1) / (.45 if media in ('fold', 'unfold', 'dualOpen', 'dualClose', 'dualShot') else 2.4)))
             shot = story(media, CAPTURES, CACHE, preview, t*t*(3-2*t))
         yield shot
 
 
 def render(name, steps):
     rows = [row.split('\t') for row in steps.splitlines()]
+    for row in rows:
+        if len(row) == 3:
+            row.append('')
     total = sum(round(float(row[0]) * FPS) for row in rows)
     assert 120 * FPS < total <= 600 * FPS
     chapters = []
@@ -112,6 +115,9 @@ def render(name, steps):
                 pen.text((70, 342), fields[0], 'white', font(48))
                 pen.rectangle((74, 434, 166, 440), fill=CRIMSON)
                 shots = [card] * count
+            elif media in ('display','accent','ledOff','ledOn','lights'):
+                from lighting import lighting
+                shots = (lighting(media, float(offset) + i / FPS, preview) for i in range(count))
             elif name == 'full_features':
                 following = rows[index+1] if index+1 < len(rows) else None
                 stop = float(following[2]) if following and following[1] == media else lengths[media]
@@ -122,7 +128,7 @@ def render(name, steps):
                 shots = viewport(media, float(offset), count)
             for i, shot in enumerate(shots):
                 frame.paste(shot)
-                frame.paste(subtitle(fields[0]) if media not in ('title', 'end') else 'black',
+                frame.paste(subtitle(fields[0]) if fields[0] and media not in ('title', 'end') else 'black',
                             (0, VIEW, WIDTH, HEIGHT))
                 draw.rectangle((0, VIEW, WIDTH, VIEW+3), fill='#272727')
                 draw.rectangle((0, VIEW, WIDTH*(elapsed+1)//total, VIEW+3), fill=CRIMSON)
@@ -148,5 +154,6 @@ if name == 'essentials':
 script = {'essentials': 'steps.tsv', 'full_features': 'full_features.tsv'}[name]
 steps = (HERE / script).read_text().strip()
 for row in steps.splitlines():
-    subtitle(row.split('\t')[3])
+    if len(row.split('\t')) > 3:
+        subtitle(row.split('\t')[3])
 render(name, steps)

@@ -177,6 +177,7 @@ def story(media, captures, cache, preview, t):
     if media=='reactor':
         return viewer
     if media=='permission':
+        viewer = story('enabled',captures,cache,preview,0)
         frame = ImageEnhance.Brightness(viewer).enhance(.3)
         ImageDraw.Draw(frame).rounded_rectangle((88,135,872,575), 36, '#17151e')
         label(frame, (134,196), 'Overlay Mode', 35)
@@ -211,17 +212,27 @@ def story(media, captures, cache, preview, t):
     dual = media.startswith('dual')
     game = asset(HERE / 'metro-droid.png', (960,720)).copy()
     fraction = {'panel':1,'folded':0,'fold':1-t,'unfold':t,
-                'dualOpen':t,'dualMap':1,'dualClosed':0,'dualClose':1-t}[media]
+                'dualOpen':t,'dualShot':1,'dualMap':1,'dualClosed':0,'dualClose':1-t}[media]
     panel = shot('overlay0')
     panel.paste('black', (0,0,166,76))
     label(panel, (23,39), 'Metro-Droid', 20)
     if dual:
-        panel.paste(reactor(),(30,77))
-    else:
-        awards=preview('achievements',1.7)
         panel.paste('black',(0,77,960,637))
-        panel.paste(awards.crop((30,48,930,606)),(30,77))
-        panel.paste('black',(334,640,507,718))
-        panel.paste(guide.crop((442,623,518,715)).resize((70,74)),(341,641))
-        panel.paste(awards.crop((341,622,421,716)).resize((77,77)),(435,640))
+        if media in ('dualShot','dualMap','dualClose'):
+            panel.paste(game.resize((744,558)),(108,78))
+            if media=='dualShot' and t < 1:
+                panel=Image.blend(panel,Image.new('RGB',panel.size,'white'),.68*(1-t))
+        else:
+            panel.paste(reactor(),(30,77))
+        pen=ImageDraw.Draw(panel)
+        pen.ellipse((842,537,936,631),'#110f17')
+        pen.rounded_rectangle((855,563,923,607),7,ACCENT)
+        pen.rectangle((872,555,906,567),ACCENT)
+        pen.ellipse((876,572,902,598),'#110f17')
+    else:
+        panel.paste('#161719',(0,77,960,637))
+        panel.paste(doc,(30,99))
+        panel.paste('black',(232,640,420,718))
+        for x,dest in [(327,281),(480,376)]:
+            panel.paste(guide.crop((x-42,623,x+42,716)).resize((80,76)),(dest-40,640))
     return handheld(game,panel,fraction,dual)
