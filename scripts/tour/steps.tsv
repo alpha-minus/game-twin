@@ -36,11 +36,11 @@
 9	ai	0
 5	settings7.png	0	In Settings > Look & Feel, turn on Adaptive Accent Color.	841,50
 5	settings5.png	0	On supported handhelds, turn on LED follows accent color.	841,343
-4	52	0	Launch another game. Watch the rings around both sticks.
-4	52	4	When the new cover appears, the LEDs shift from blue to red.
-6	55	2	Switch games again. Game Twin picks a new color from the cover art.
+4	thor	0	Launch another game. Watch the rings around both sticks.
+4	thor	4	When the new cover appears, the LEDs shift from blue to red.
+6	thor	8	Switch games again. Game Twin picks a new color from the cover art.
 5	settings6.png	0	In Look & Feel, set Library view to Apps.	831,39
-5	24	0	Return to Library, expand All apps and tap an app to launch it.
+5	launcher	0	Return to Library, expand All apps and tap an app to launch it.
 6	catalog0.png	0	Open Browse emulators. Tap the download arrow to install an emulator.	663,450
 6	catalog0.png	0	Tap Add to Obtainium, then confirm the app in Obtainium.	736,450
 8	catalog1.png	0	Select apps and export the file. In Obtainium, use Import/Export > Obtainium import.	61,424	61,528	871,45
@@ -49,5 +49,5 @@
 7	settings3.png	0	In Settings > Library Data & Sync, tap Choose library folder to move your files.	199,508	231,663
 7	settings4.png	0	Mirror the whole GameTwin folder with Syncthing. Wait for the first copy to finish.
 7	settings3.png	0	On device two, choose the mirrored folder and confirm loading the library.	237,662
-7	16	0	After the folder syncs, review the changes on your other device and tap Sync.	720,611
+7	sync	0	After the folder syncs, review the changes on your other device and tap Sync.	720,610
 10	sleep	0
