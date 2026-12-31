@@ -184,7 +184,7 @@ fun CreateVaultDialog(
                     trailingLoading = isLoadingSuggestions
                 )
                 Text(
-                    "Any name works — no worries if your game is not in the autocomplete list.",
+                    "You can enter any game name, even if it isn’t listed.",
                     style = MaterialTheme.typography.bodySmall,
                     color = menuTextColor.copy(alpha = 0.4f),
                     modifier = Modifier.padding(top = 4.dp)

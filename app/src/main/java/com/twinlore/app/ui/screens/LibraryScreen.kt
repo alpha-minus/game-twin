@@ -239,7 +239,6 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.ui.semantics.Role
@@ -2233,12 +2232,6 @@ fun LibraryScreen(
                             }
                         },
                         onDetectLastPlayed = triggerLibraryRefresh,
-                        onBrowseEmulators = {
-                            // Land in launcher view when the user returns from the catalog —
-                            // browse-emulators is the entry point into the apps surface.
-                            settingsViewModel.setLibraryViewMode(LibraryViewMode.LAUNCHER)
-                            mainViewModel.navigateToAppCatalog()
-                        },
                         modifier = Modifier.align(Alignment.Center),
                         focusColor = displayFocusColor.color
                     )
@@ -5961,7 +5954,6 @@ private fun LauncherModeContent(
                                 }
                             },
                             onDetectLastPlayed = triggerLibraryRefresh,
-                            onBrowseEmulators = { mainViewModel.navigateToAppCatalog() },
                             focusColor = displayAccentColorRaw,
                         )
                     }
@@ -6346,45 +6338,38 @@ private fun LauncherModeContent(
                 }
             }
 
-            // --- Accent divider with gradient fade (full-span) ---
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 32.dp, vertical = 4.dp)
-                        .height(1.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    displayAccentColorRaw.copy(alpha = 0.6f),
-                                    displayAccentColorRaw,
-                                    displayAccentColorRaw.copy(alpha = 0.6f),
-                                    Color.Transparent
+            // --- Emulators section ---
+            if (launcherVaults.isNotEmpty() || emulatorApps.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 32.dp, vertical = 4.dp)
+                            .height(1.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        displayAccentColorRaw.copy(alpha = 0.6f),
+                                        displayAccentColorRaw,
+                                        displayAccentColorRaw.copy(alpha = 0.6f),
+                                        Color.Transparent
+                                    )
                                 )
                             )
-                        )
-                )
-            }
-
-            // --- Emulators section ---
-            //
-            // Always rendered in launcher mode. When at least one installed package matches
-            // a Category.Emulator entry in the recommended-apps catalog for the user's
-            // device type, the section shows those apps (Pinned and Regular sections still
-            // exist independently; dedup happens in the ViewModel). When no emulators are
-            // installed, the section shows a single full-span "Browse recommended emulators"
-            // placeholder tile that opens the App Catalog.
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    text = "Emulators",
-                    color = palette.foreground,
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 4.dp)
-                )
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = "Emulators",
+                        color = palette.foreground,
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 4.dp)
+                    )
+                }
             }
 
             if (emulatorApps.isNotEmpty()) {
@@ -6478,14 +6463,14 @@ private fun LauncherModeContent(
                 }
             }
 
-            // Catalog entry point — always rendered as the last item in the section
-            // so users can browse recommended emulators even when some are already installed.
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                EmulatorPlaceholderTile(
-                    foregroundColor = palette.foreground,
-                    focusColor = displayAccentColorRaw,
-                    onClick = { mainViewModel.navigateToAppCatalog() }
-                )
+            if (launcherVaults.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    EmulatorPlaceholderTile(
+                        foregroundColor = palette.foreground,
+                        focusColor = displayAccentColorRaw,
+                        onClick = { mainViewModel.navigateToAppCatalog() }
+                    )
+                }
             }
 
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -6956,12 +6941,9 @@ internal const val WALLPAPER_MAX_BLUR_RADIUS = 24
 internal fun LibraryEmptyState(
     onAddVault: () -> Unit,
     onDetectLastPlayed: () -> Unit,
-    onBrowseEmulators: () -> Unit,
     modifier: Modifier = Modifier,
     focusColor: Color = Color.Unspecified
 ) {
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     // Land focus on the first action. With no vaults there is nothing else on screen to focus,
     // and the library's startup focus effects all key on a vault that does not exist — so
     // without this the controller starts with focus nowhere and the first D-pad press goes to
@@ -6999,15 +6981,6 @@ internal fun LibraryEmptyState(
             focusColor = focusColor,
             modifier = Modifier.fillMaxWidth()
         )
-        if (isLandscape) {
-            EmptyStateActionButton(
-                icon = Icons.Default.RocketLaunch,
-                label = "Browse emulators",
-                onClick = onBrowseEmulators,
-                focusColor = focusColor,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
     }
 }
 

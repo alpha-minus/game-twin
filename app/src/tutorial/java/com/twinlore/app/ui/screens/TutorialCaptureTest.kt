@@ -265,7 +265,7 @@ class TutorialCaptureTest {
         capture("history", 3) {
             val detect = rememberAutoDetectAction(settings)
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LibraryEmptyState({}, detect, {}, focusColor = accent)
+                LibraryEmptyState({}, detect, focusColor = accent)
             }
         }
     }
