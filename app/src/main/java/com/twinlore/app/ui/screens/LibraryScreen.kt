@@ -7,7 +7,6 @@ import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import com.twinlore.app.ui.theme.launchSecondary
 import com.twinlore.app.ui.theme.launchColor
-import com.twinlore.app.ui.theme.launchButtonInk
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -66,8 +64,8 @@ import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -248,7 +246,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 
 /**
@@ -2558,29 +2555,17 @@ fun LibraryScreen(
                     }
                 }
             }
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = proceed,
-                title = {
-                    Text("Storage folder selected", color = MaterialTheme.colorScheme.onSurface)
-                },
-                text = {
-                    val message = if (set.needsRestart) {
-                        "Your files will be saved here. The app will restart to load your library from the new folder."
-                    } else {
-                        "Your files will be saved here."
-                    }
-                    Text(message, color = MaterialTheme.colorScheme.onSurface)
-                },
-                containerColor = LocalThemePalette.current.background,
-                confirmButton = {
-                    TextButton(
-                        onClick = proceed,
-                        colors = ButtonDefaults.textButtonColors(contentColor = displayFocusColor.color)
-                    ) {
-                        Text(if (set.needsRestart) "Restart" else "Continue")
-                    }
-                },
-            )
+            SetupDialog(
+                title = "Storage folder selected",
+                description = if (set.needsRestart) {
+                    "Game Twin will restart to load your library and save files in this folder."
+                } else "Game Twin will save your files in this folder.",
+                onDismiss = proceed,
+                symbol = { Icon(Icons.Filled.CheckCircle, null, Modifier.size(40.dp)) },
+            ) {
+                SetupAction(if (set.needsRestart) "Restart" else "Continue", proceed, SetupStyle.Primary,
+                    initialFocus = true)
+            }
         }
 
         if (showHomeFolderRequiredDialog) {
@@ -6948,19 +6933,6 @@ internal fun LibraryEmptyState(
     modifier: Modifier = Modifier,
     focusColor: Color = Color.Unspecified
 ) {
-    // Land focus on the first action. With no vaults there is nothing else on screen to focus,
-    // and the library's startup focus effects all key on a vault that does not exist — so
-    // without this the controller starts with focus nowhere and the first D-pad press goes to
-    // the top bar instead of the actions the screen exists to offer.
-    val firstActionFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        // The button attaches its requester a frame or more after this effect starts, and
-        // requestFocus throws until it does, so retry rather than guessing a delay.
-        repeat(10) {
-            delay(50)
-            try { firstActionFocus.requestFocus(); return@LaunchedEffect } catch (_: Exception) {}
-        }
-    }
     val palette = MaterialTheme.colorScheme
     val ink = launchColor(palette.onBackground, palette.background)
     val compact = LocalConfiguration.current.screenHeightDp < 360
@@ -6976,81 +6948,24 @@ internal fun LibraryEmptyState(
             color = launchSecondary(ink, palette.background),
             style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
-        EmptyStateActionButton(
+        SetupAction(
             icon = Icons.Default.Refresh,
             label = "Detect last played game",
             onClick = onDetectLastPlayed,
             focusColor = focusColor,
-            primary = true,
-            focusRequester = firstActionFocus,
+            style = SetupStyle.Primary,
+            initialFocus = true,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(if (compact) 2.dp else 6.dp))
-        EmptyStateActionButton(
+        SetupAction(
             icon = Icons.Default.Add,
             label = "Add a game manually",
             onClick = onAddVault,
             focusColor = focusColor,
-            primary = false,
+            style = SetupStyle.Outline,
             modifier = Modifier.fillMaxWidth()
         )
-    }
-}
-
-/**
- * One action in the empty-library state.
- *
- * Controller-focusable on purpose. A bare Material button is NOT reachable by D-pad on this
- * hardware: Compose gates a clickable's focusability on non-touch mode, and the handheld never
- * leaves touch mode because its D-pad arrives as synthesized key events (see
- * [com.twinlore.app.ui.utils.gamepadFocusable]). Without the override these buttons were the
- * only thing on screen and none of them could be reached or pressed with a controller.
- * activateOnA is needed for the same reason: the face button is Key.ButtonA, which a plain
- * clickable does not treat as activation.
- */
-@Composable
-private fun EmptyStateActionButton(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    focusColor: Color = Color.Unspecified,
-    primary: Boolean,
-    focusRequester: FocusRequester? = null,
-) {
-    val palette = MaterialTheme.colorScheme
-    val ink = launchColor(palette.onBackground, palette.background)
-    val accent = launchColor(focusColor.takeIf { it != Color.Unspecified } ?: ink, palette.background, 3f)
-    val buttonColor = if (primary) launchButtonInk(accent) else ink
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    OutlinedButton(
-        onClick = onClick,
-        interactionSource = interaction,
-        modifier = modifier
-            .then(
-                if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
-            )
-            .gamepadFocusable()
-            .activateOnEmptyStateA(onClick)
-            .then(if (focused) Modifier.border(2.dp, ink, CircleShape) else Modifier)
-            .padding(4.dp).heightIn(min = 48.dp),
-        border = if (primary) null else BorderStroke(
-            1.dp, launchColor(ink.copy(alpha = 0.6f), palette.background, 3f)
-        ),
-        colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = buttonColor,
-            containerColor = if (primary) accent else Color.Transparent,
-        ),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = buttonColor
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = buttonColor, textAlign = TextAlign.Center)
     }
 }
 
@@ -7270,77 +7185,15 @@ private fun HomeFolderRequiredDialog(
     onCancel: () -> Unit,
     focusColor: Color
 ) {
-    val paletteDialog = LocalThemePalette.current
-    val dialogBackgroundColor = paletteDialog.background
-    val textColor = paletteDialog.foreground
-
-    Dialog(
-        onDismissRequest = onCancel,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true
-        )
+    SetupDialog(
+        title = "Where should Game Twin save files?",
+        description = "Uninstalling deletes app storage. For backups or sync, choose a parent folder for GameTwin or open an existing library. No ROMs needed.",
+        onDismiss = onCancel,
+        symbol = { Icon(Icons.Filled.Folder, null, Modifier.size(40.dp)) },
     ) {
-        Card(
-            modifier = Modifier
-                .widthIn(min = 520.dp)
-                .fillMaxWidth(0.92f)
-                .padding(24.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = dialogBackgroundColor
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "Where should Game Twin save files?",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = textColor,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "App storage is removed on uninstall. For backups or sync, choose a parent folder for GameTwin or open an existing library. ROMs are not needed.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = textColor.copy(alpha = 0.87f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    textAlign = TextAlign.Center
-                )
-                Button(
-                    onClick = onDefault,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = focusColor)
-                ) {
-                    Text(
-                        text = "Use app storage",
-                        color = focusColor.getContrastingTextColor()
-                    )
-                }
-                TextButton(onClick = onPickFolder) { Text("Choose custom folder", color = textColor) }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onCancel) {
-                        Text(
-                            text = "Cancel",
-                            color = textColor.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-            }
-        }
+        SetupAction("Use app storage", onDefault, SetupStyle.Primary, focusColor = focusColor, initialFocus = true)
+        SetupAction("Choose custom folder", onPickFolder, SetupStyle.Outline)
+        SetupAction("Cancel", onCancel, SetupStyle.Quiet)
     }
 }
 
