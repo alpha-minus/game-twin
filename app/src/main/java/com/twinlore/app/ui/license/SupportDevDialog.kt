@@ -176,18 +176,7 @@ fun SupportDevDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextButton(onClick = onDismiss) { Text("Later") }
-                    Button(
-                        onClick = onSupport,
-                        modifier = Modifier.semantics { contentDescription = "Get Special Edition" },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFFFD477),
-                            contentColor = Color(0xFF30200A),
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        Text("✦ Get SE", fontWeight = FontWeight.Bold)
-                    }
+                    GetSpecialEditionButton(onSupport)
                 }
             }
         }
@@ -204,4 +193,20 @@ private fun PreviewSupportDevDialog() {
 @Composable
 private fun PreviewSupportDevDialogFinal() {
     SupportDevDialog(onSupport = {}, onDismiss = {}, isFinal = true, onIconTap = {})
+}
+
+@Composable
+internal fun GetSpecialEditionButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.semantics { contentDescription = "Get Special Edition" },
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(0xFFFFD477),
+            contentColor = Color(0xFF30200A),
+        ),
+        shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text("✦ Get SE", fontWeight = FontWeight.Bold)
+    }
 }

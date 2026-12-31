@@ -135,8 +135,8 @@ class FoldTabView(
     @VisibleForTesting
     internal var ringVisible: Boolean = false
         private set
-    var onDragTo: (rawX: Float, rawY: Float) -> Unit = { _, _ -> }
-    var onDragEnd: (rawX: Float, rawY: Float) -> Unit = { _, _ -> }
+    var onDragTo: (centerX: Float, centerY: Float) -> Unit = { _, _ -> }
+    var onDragEnd: (centerX: Float, centerY: Float) -> Unit = { _, _ -> }
 
     /**
      * How solid the handle is drawn. 0f means invisible, which is reachable on
@@ -200,6 +200,8 @@ class FoldTabView(
     }
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var centerXAtDown = 0f
+    private var centerYAtDown = 0f
     private var downX = 0f
     private var downY = 0f
     private var dragging = false
@@ -442,6 +444,11 @@ class FoldTabView(
             MotionEvent.ACTION_DOWN -> {
                 downX = event.rawX
                 downY = event.rawY
+                // Anchor to the window, even when the icon itself is scaled down.
+                // Re-reading its position during a drag would accumulate movement.
+                val window = layoutParams as? android.view.WindowManager.LayoutParams
+                centerXAtDown = window?.let { it.x + it.width / 2f } ?: downX
+                centerYAtDown = window?.let { it.y + it.height / 2f } ?: downY
                 dragging = false
                 held = false
                 postDelayed(longPressRunnable, LONG_PRESS_MS)
@@ -458,7 +465,7 @@ class FoldTabView(
                     // A drag is a move, not a hold, whatever the clock says.
                     removeCallbacks(longPressRunnable)
                 }
-                if (dragging) onDragTo(event.rawX, event.rawY)
+                if (dragging) onDragTo(centerXAtDown + (event.rawX - downX), centerYAtDown + (event.rawY - downY))
                 return true
             }
             MotionEvent.ACTION_UP -> {
@@ -467,7 +474,7 @@ class FoldTabView(
                 // already left; releasing must not also tap.
                 when {
                     held -> Unit
-                    dragging -> onDragEnd(event.rawX, event.rawY)
+                    dragging -> onDragEnd(centerXAtDown + (event.rawX - downX), centerYAtDown + (event.rawY - downY))
                     else -> onTap()
                 }
                 endGesture()

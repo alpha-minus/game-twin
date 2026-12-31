@@ -52,7 +52,7 @@ import kotlinx.coroutines.delay
 const val FOLD_SETTINGS_SIZE = "Handle size"
 const val FOLD_SETTINGS_READING_SIZE = "Handle size while reading"
 const val FOLD_SETTINGS_VISIBILITY = "Handle visibility"
-const val FOLD_SETTINGS_READOUT = "Clock and battery"
+const val FOLD_SETTINGS_READOUT = "Show clock and battery on handle"
 const val FOLD_SETTINGS_HOLD_NOTE = "Hold the handle to leave Overlay Mode or close Game Twin."
 const val FOLD_SETTINGS_TEXT_SIZE = "Text size"
 const val FOLD_SETTINGS_HANDLE_ICON = "Handle icon"
@@ -170,7 +170,7 @@ fun FoldSettingsContent(
     onAppFontPicked: (com.twinlore.app.data.AppFont) -> Unit = {},
     bottomInset: Dp = 0.dp,
     active: Boolean = true,
-    onSupport: (() -> Unit)? = null,
+    onCheckout: ((AppIcon) -> Unit)? = null,
 ) {
     val scroll = rememberScrollState()
     var preview by remember(active) { mutableStateOf<AppIcon?>(null) }
@@ -184,8 +184,8 @@ fun FoldSettingsContent(
             val pixel = icon == AppIcon.PIXEL
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${icon.displayName} theme", Modifier.weight(1f))
-                if (!pixel && onSupport != null) {
-                    TextButton(onClick = { preview = null; onSupport() }) { Text("Get SE") }
+                if (!pixel && onCheckout != null) {
+                    com.twinlore.app.ui.license.GetSpecialEditionButton { onCheckout(icon) }
                 }
                 TextButton(onClick = { preview = null }) { Text("Close") }
             }

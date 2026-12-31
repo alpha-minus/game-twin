@@ -270,6 +270,8 @@ class AndroidFoldPlatform @Inject constructor(
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
+            // Match raw touch coordinates and currentWindowMetrics, including system bars.
+            setFitInsetsTypes(0)
             gravity = Gravity.TOP or Gravity.LEFT
             x = placement.x
             y = placement.y

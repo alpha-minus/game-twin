@@ -74,13 +74,26 @@ class FoldTextZoomSliderTest {
             compose.onNodeWithContentDescription(icon.displayName).assertIsDisplayed().performClick()
             compose.onNodeWithText("${icon.displayName} theme").assertExists()
             compose.onNodeWithContentDescription("${icon.displayName} app icon").assertExists()
+            val checkout = compose.onNodeWithContentDescription("Get Special Edition")
+            if (icon == AppIcon.PIXEL) {
+                checkout.assertDoesNotExist()
+            } else {
+                checkout.assertIsDisplayed().performClick()
+                val intent = requireNotNull(launched)
+                assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
+                assertEquals(com.twinlore.app.data.license.LicenseConfig.checkoutUrlFor(icon.requiredTier), intent.dataString)
+                assertEquals(android.content.Intent.FLAG_ACTIVITY_NEW_TASK, intent.flags)
+            }
             compose.onNodeWithText("Close").performClick()
         }
     }
 
+    private var launched: android.content.Intent? = null
+
     private fun renderAt(zoom: Float, onPicked: (Float) -> Unit = {}) {
         compose.setContent {
             FoldSettingsContent(
+                onCheckout = { launched = editionCheckoutIntent(it) },
                 onAppIconPicked = { error("Unexpected icon change: $it") },
                 handleSizeDp = 56,
                 handleAlpha = 0.35f,

@@ -105,6 +105,7 @@ data class FoldGuideActions(
     val onSwapFromHold: () -> Unit = {},
     val onSwitchDetectedGame: () -> Unit = {},
     val onDismissDetectedGame: () -> Unit = {},
+    val onCheckout: (com.twinlore.app.data.AppIcon) -> Unit = {},
     val onSupportFromPanel: () -> Unit = {},
     val onTextZoomPicked: (Float) -> Unit = {},
     val onThemeInjectPicked: (Boolean) -> Unit = {},
@@ -409,7 +410,7 @@ fun FoldGuidePanelScreen(
                 FoldSettingsContent(
                     bottomInset = bottomBarHeight,
                     active = state.surface == FoldPanelSurface.SETTINGS,
-                    onSupport = actions.onSupportFromPanel.takeIf { state.showGetSe },
+                    onCheckout = actions.onCheckout.takeIf { state.showGetSe },
                     handleSizeDp = state.handleSizeDp,
                     handleAlpha = state.handleAlpha,
                     handleRecess = state.handleRecess,
