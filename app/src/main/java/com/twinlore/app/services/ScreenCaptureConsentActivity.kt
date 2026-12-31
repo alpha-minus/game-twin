@@ -82,15 +82,6 @@ class ScreenCaptureConsentActivity : Activity() {
 
         /** Resolves the other display for release builds. Debug capture always uses MediaProjection. */
         fun capture(context: Context, sourceDisplayId: Int, requestTag: String) {
-            // Some test packages omit the entire capture feature.
-            val component = android.content.ComponentName(context, ScreenCaptureConsentActivity::class.java)
-            try {
-                context.packageManager.getActivityInfo(component, 0)
-            } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-                android.widget.Toast.makeText(context, "Screenshots unavailable in this build", android.widget.Toast.LENGTH_SHORT).show()
-                ScreenCaptureAccessibilityService.notifyCaptureFailed(context, requestTag)
-                return
-            }
             val saveDir = File(context.cacheDir, "screenshots")
             val targetDisplayId = if (BuildConfig.DEBUG) null else {
                 context.getSystemService(DisplayManager::class.java)?.let { displayManager ->
