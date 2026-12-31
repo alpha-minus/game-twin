@@ -26,8 +26,11 @@ fun ThemedContent(
     content: @Composable () -> Unit
 ) {
     val isSystemDark = isSystemInDarkTheme()
-    val resolvedPalette = paletteSelection
-        ?: if (isSystemDark) ThemePalette.OBSIDIAN else ThemePalette.LOBBY
+    val resolvedPalette = paletteSelection ?: when {
+        !isSystemDark -> ThemePalette.LOBBY
+        appIcon == AppIcon.DEFAULT -> ThemePalette.MIDNIGHT_CHARCOAL
+        else -> ThemePalette.OBSIDIAN
+    }
 
     CompositionLocalProvider(
         LocalThemePalette provides resolvedPalette,

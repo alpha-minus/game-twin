@@ -96,7 +96,7 @@ fun LibraryTopMenuBar(
 ) {
     // Get focus color and haptic/LED settings
     val settingsViewModel: SettingsViewModel = hiltViewModel()
-    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
     val focusColor = accentColorOverride ?: focusColorState.color
     val view = LocalView.current
     val context = LocalContext.current

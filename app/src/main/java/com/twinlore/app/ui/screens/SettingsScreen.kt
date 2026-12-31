@@ -253,7 +253,7 @@ private fun SettingsScreenContent(
         .collectAsState(initial = FoldHandleStyle.DEFAULT_RECESS)
     val foldHandleClockBattery by settingsViewModel.foldHandleClockBattery
         .collectAsState(initial = false)
-    val focusColor by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+    val focusColor by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
     val gridDisplayRatio by settingsViewModel.gridDisplayRatio.collectAsState(initial = GridDisplayRatio.RATIO_3_4)
     val steamGridApiKey by settingsViewModel.steamGridApiKey.collectAsState(initial = null)
     val defaultAssetType by settingsViewModel.defaultAssetType.collectAsState(initial = DefaultAssetType.GRID)
@@ -1101,7 +1101,7 @@ private fun SettingsScreenContent(
             }
             // Storage migration progress dialog
             if (storageMigrating) {
-                val migProgressFocus by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+                val migProgressFocus by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
                 val migAccent = migProgressFocus.color
                 AlertDialog(
                     onDismissRequest = { /* non-dismissable */ },
@@ -1215,7 +1215,7 @@ private fun SettingsScreenContent(
                     dismissable = true,
                 )
             } else if (switchPending != null) {
-                val switchFocus by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+                val switchFocus by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
                 val switchAccent = switchFocus.color
                 val moving = !switchPending.newHasLibrary &&
                     switchPending.oldUri?.let { settingsViewModel.isDefaultHome(it) } == true
@@ -1454,7 +1454,7 @@ private fun SettingsScreenContent(
                 val partialsCount = partials.size
                 val partialsFiles = partials.sumOf { it.missing.size }
                 val orphansCount = report.orphans.size
-                val cleanupAccentState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+                val cleanupAccentState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
                 val cleanupAccent = cleanupAccentState.color
                 AlertDialog(
                     onDismissRequest = { showIntegrityCleanupConfirm = false },
@@ -1673,7 +1673,7 @@ private fun SettingsScreenContent(
             }
             val restorePending = pendingRestorePoint
             if (restorePending != null) {
-                val restoreFocus by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+                val restoreFocus by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
                 val restoreAccent = restoreFocus.color
                 AlertDialog(
                     onDismissRequest = { pendingRestorePoint = null },
@@ -2456,7 +2456,7 @@ internal fun SettingsToggleRow(
     enabled: Boolean = true,
 ) {
     val settingsViewModel: SettingsViewModel = hiltViewModel()
-    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
     val accentColor = focusColorState.color
 
     Row(
@@ -3565,7 +3565,7 @@ private fun NavigableSliderRow(
     focusId: String,
 ) {
     val settingsViewModel: SettingsViewModel = hiltViewModel()
-    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
     val accent = focusColorState.color
     val delta = 1f / stepCount
 
@@ -3974,7 +3974,7 @@ internal fun ActivateLicenseDialog(
     onDismiss: () -> Unit,
 ) {
     val palette = LocalThemePalette.current
-    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = com.twinlore.app.data.FocusColor.CRIMSON)
+    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = com.twinlore.app.data.FocusColor.SOFT_LAVENDER)
     val focusColor = focusColorState.color
     val dialogBackgroundColor = palette.background
     val coroutineScope = rememberCoroutineScope()

@@ -165,10 +165,6 @@ class LibraryViewModel @Inject constructor(
     private val _blurArtworkInvalidateTimestamp = MutableStateFlow<Pair<String, Long>?>(null)
     val blurArtworkInvalidateTimestamp: StateFlow<Pair<String, Long>?> = _blurArtworkInvalidateTimestamp
 
-    /** Persisted across Library screen visits so we only delay 500ms on first load, not every time we return from vault. */
-    private val _hasSeenDatabaseLoad = MutableStateFlow(false)
-    val hasSeenDatabaseLoad: StateFlow<Boolean> = _hasSeenDatabaseLoad.asStateFlow()
-
     /** True once the first batch of grid artwork images have been preloaded by Coil.
      *  Persisted in ViewModel so returning from vault view doesn't re-trigger the preload gate. */
     private val _imagesPreloaded = MutableStateFlow(false)
@@ -239,10 +235,6 @@ class LibraryViewModel @Inject constructor(
                 android.util.Log.d("LibraryPreload", "thumbnail warm queued $queued of ${pending.size}")
             }
         }
-    }
-
-    fun setHasSeenDatabaseLoad(value: Boolean) {
-        _hasSeenDatabaseLoad.value = value
     }
 
     /** True once the vaults flow has emitted at least once (initial DB query completed). */

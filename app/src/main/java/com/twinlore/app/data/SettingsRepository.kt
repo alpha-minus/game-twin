@@ -1000,11 +1000,11 @@ class SettingsRepository @Inject constructor(
      * Get focus color setting
      */
     val focusColor: Flow<FocusColor> = dataStore.data.map { preferences ->
-        val colorValue = preferences[FOCUS_COLOR_KEY] ?: FocusColor.CRIMSON.name
+        val colorValue = preferences[FOCUS_COLOR_KEY] ?: FocusColor.SOFT_LAVENDER.name
         try {
             FocusColor.valueOf(colorValue)
         } catch (e: IllegalArgumentException) {
-            FocusColor.CRIMSON // Default fallback
+            FocusColor.SOFT_LAVENDER // Default fallback
         }
     }
     
@@ -1043,11 +1043,11 @@ class SettingsRepository @Inject constructor(
      * pairing at the combine site briefly mixes commits.
      */
     val accentColors: Flow<Pair<FocusColor, Int?>> = dataStore.data.map { preferences ->
-        val colorValue = preferences[FOCUS_COLOR_KEY] ?: FocusColor.CRIMSON.name
+        val colorValue = preferences[FOCUS_COLOR_KEY] ?: FocusColor.SOFT_LAVENDER.name
         val quantized = try {
             FocusColor.valueOf(colorValue)
         } catch (e: IllegalArgumentException) {
-            FocusColor.CRIMSON
+            FocusColor.SOFT_LAVENDER
         }
         quantized to preferences[RAW_ACCENT_COLOR_ARGB_KEY]
     }
@@ -2289,6 +2289,8 @@ enum class ThemePalette(
     LOBBY(Color.White, Color.Black, false, "Lobby"),
     OBSIDIAN(Color.Black, Color.White, true, "Obsidian"),
 
+    MIDNIGHT_CHARCOAL(Color(0xFF0B0B10), Color(0xFFF5F4FA), true, "Midnight Charcoal"),
+
     // --- Dark — darkest to lightest background ---
     CONSOLE(Color(0xFF000000), Color(0xFF00FF41), true, "Console"),
     NEXUS(Color(0xFF0A0020), Color(0xFF7C4DFF), true, "Nexus"),
@@ -2433,7 +2435,8 @@ enum class FocusColor(val color: Color, val displayName: String) {
     
     // Neutral colors
     WHITE(Color(0xFFFFFFFF), "White"),
-    BLACK(Color(0xFF000000), "Black");
+    BLACK(Color(0xFF000000), "Black"),
+    SOFT_LAVENDER(Color(0xFFB8A1FF), "Soft Lavender");
     
     /**
      * Find the closest FocusColor to a given Color using Euclidean distance in RGB space
@@ -2449,7 +2452,7 @@ enum class FocusColor(val color: Color, val displayName: String) {
          * so the row isn't a wall of near-duplicate colors.
          */
         val SELECTABLE: List<FocusColor> = listOf(
-            CRIMSON, SUNSET_ORANGE, GOLD, ELECTRIC_YELLOW,
+            SOFT_LAVENDER, CRIMSON, SUNSET_ORANGE, GOLD, ELECTRIC_YELLOW,
             NEON_GREEN, EMERALD, TURQUOISE, ELECTRIC_BLUE,
             SKY_BLUE, DARK_BLUE, VIBRANT_PURPLE, INDIGO,
             CYBER_PINK, MAGENTA, WHITE, BLACK,

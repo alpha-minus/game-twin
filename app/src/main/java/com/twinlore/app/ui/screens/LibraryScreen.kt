@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.IntrinsicSize
+import com.twinlore.app.ui.theme.launchSecondary
+import com.twinlore.app.ui.theme.launchColor
+import com.twinlore.app.ui.theme.launchButtonInk
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -211,6 +213,7 @@ import com.twinlore.app.ui.theme.getFocusContainer
 import com.twinlore.app.util.PerfLog
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -979,7 +982,7 @@ fun LibraryScreen(
     val ledBrightness by settingsViewModel.ledBrightness.collectAsState(initial = 127)
     val ledSaturationBoost by settingsViewModel.ledSaturationBoost.collectAsState(initial = 0.75f)
     val ledTurnOffTime by settingsViewModel.ledTurnOffTime.collectAsState(initial = com.twinlore.app.data.LedTurnOffTime.SEC_15)
-    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
     val blurArtworkInvalidateTimestamp by libraryViewModel.blurArtworkInvalidateTimestamp.collectAsState(initial = null)
     val libraryViewMode by settingsViewModel.libraryViewMode.collectAsState(initial = LibraryViewMode.GRID_EXTRA_LARGE)
     // Hoisted so the bottom hint bar can offer a way back to the top: the bar is rendered here
@@ -1383,9 +1386,8 @@ fun LibraryScreen(
     // Vault discovery is triggered by LibraryViewModel.init observing the storage
     // folder URI flow — no LaunchedEffect needed here.
     
-    // Track loading state - start as true to prevent empty state flash on app startup
-    var isLoading by remember { mutableStateOf(true) }
-    val hasSeenDatabaseLoadFromVm by libraryViewModel.hasSeenDatabaseLoad.collectAsState(initial = false)
+    val isLoading = !vaultsInitialLoadComplete
+    val welcome = vaults.isEmpty() && searchQuery.isBlank()
     var startupFocusWaitOver by remember { mutableStateOf(false) }
     LaunchedEffect(startupFocusComplete, vaultToFocus) {
         if (startupFocusComplete && vaultToFocus != null && !startupFocusWaitOver) {
@@ -1546,20 +1548,7 @@ fun LibraryScreen(
         }
     }
     
-    // Track when vaults have been loaded from database to prevent empty state flash.
-    // Only delay 500ms on first app load (hasSeenDatabaseLoadFromVm persists in ViewModel across vault ↔ library).
-    LaunchedEffect(Unit) {
-        if (!hasSeenDatabaseLoadFromVm) delay(500)
-        libraryViewModel.setHasSeenDatabaseLoad(true)
-        isLoading = false
-    }
-    
-    // Also stop loading immediately if vaults becomes non-empty (database loaded successfully)
     LaunchedEffect(vaults) {
-        if (vaults.isNotEmpty()) {
-            libraryViewModel.setHasSeenDatabaseLoad(true)
-            isLoading = false
-        }
         // Initialize focus when vaults are loaded (skip if vaultToFocus is set — startup detection will apply it)
         if (vaultToFocus == null) libraryViewModel.initializeFocus(vaults)
     }
@@ -1766,19 +1755,8 @@ fun LibraryScreen(
         }
     }
 
-    // Animate the preload overlay fade-out, but never before the splash has had its minimum
-    // time on screen (see PRELOAD_SPLASH_MIN_SHOW_MS) — once per process: a return from
-    // Settings or a vault starts with the hold already consumed, so no splash replays.
-    var splashHoldElapsed by remember { mutableStateOf(splashHoldConsumed) }
-    LaunchedEffect(Unit) {
-        if (!splashHoldElapsed) {
-            splashHoldConsumed = true
-            kotlinx.coroutines.delay(PRELOAD_SPLASH_MIN_SHOW_MS)
-            splashHoldElapsed = true
-        }
-    }
     val preloadOverlayAlpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (imagesPreloaded && splashHoldElapsed) 0f else 1f,
+        targetValue = if (imagesPreloaded) 0f else 1f,
         animationSpec = androidx.compose.animation.core.tween(durationMillis = 300),
         label = "preloadOverlay"
     )
@@ -2144,7 +2122,7 @@ fun LibraryScreen(
                 // Never over a SOLID background: that style is a deliberately flat backdrop, and
                 // the accent wash re-tinting on every focus change read as a glow animation the
                 // user had opted out of.
-                if (libraryBackgroundStyle != LibraryBackgroundStyle.SOLID) {
+                if (!welcome && libraryBackgroundStyle != LibraryBackgroundStyle.SOLID) {
                     LibraryNeonGlow(
                         vibrantColor = displayVibrantColor,
                         powerSaverMode = powerSaverMode,
@@ -2167,7 +2145,7 @@ fun LibraryScreen(
                 // already paints MaterialTheme.colorScheme.background, which *is* the solid
                 // backdrop -- there is no decode, no blur, and no cross-dissolve to skip
                 // because none of that machinery ever runs for this style.
-                when (libraryBackgroundStyle) {
+                if (!welcome) when (libraryBackgroundStyle) {
                     LibraryBackgroundStyle.BLURRED_ART -> LibraryBlurBackground(
                         displayedBlurReq = displayedBlurReq,
                         outgoingBlurReq = outgoingBlurReq,
@@ -2224,26 +2202,27 @@ fun LibraryScreen(
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
-                filteredVaults.isEmpty() && !vaultsInitialLoadComplete -> {
-                    // Still loading vaults from database — show spinner instead of empty state
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-                filteredVaults.isEmpty() && libraryViewMode != LibraryViewMode.LAUNCHER -> {
-                    LibraryEmptyState(
-                        onAddVault = {
-                            if (homeFolderUri == null) {
-                                pendingActionAfterFolderPick = "add"
-                                showHomeFolderRequiredDialog = true
-                            } else {
-                                showCreateVaultDialog = true
-                            }
-                        },
-                        onDetectLastPlayed = triggerLibraryRefresh,
-                        modifier = Modifier.align(Alignment.Center),
-                        focusColor = displayFocusColor.color
-                    )
+                welcome && libraryViewMode != LibraryViewMode.LAUNCHER -> {
+                    Column(Modifier.fillMaxSize()) {
+                        WelcomeToolbar(displayFocusColor.color) { mainViewModel.navigateToSettings() }
+                        Box(
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LibraryEmptyState(
+                                onAddVault = {
+                                    if (homeFolderUri == null) {
+                                        pendingActionAfterFolderPick = "add"
+                                        showHomeFolderRequiredDialog = true
+                                    } else {
+                                        showCreateVaultDialog = true
+                                    }
+                                },
+                                onDetectLastPlayed = triggerLibraryRefresh,
+                                focusColor = displayFocusColor.color
+                            )
+                        }
+                    }
                 }
                 else -> {
                   androidx.compose.runtime.CompositionLocalProvider(
@@ -2388,14 +2367,13 @@ fun LibraryScreen(
         // Top menu bar (Overlay):
         //  - Grid/list/launcher: hidden here, they carry the bar as their page's first row
         //  - Carousel: shown (overlay on content; it has no vertical scroll to ride)
-        //  - Empty library in grid/list: shown, because those modes take the EmptyState branch
-        //    above and never compose a grid to carry the row
+        //  - Empty libraries have their own compact toolbar. Keep search available for no matches.
         //  - Empty library in LAUNCHER: still hidden. The launcher is the one mode that renders
         //    its content composable while empty, so its own item-0 bar is on screen; showing
         //    this one too would stack two of the same bar, one of which then scrolls out from
         //    under the other. That is the fresh-install state, so it is the first thing anyone sees.
         val vaultsEmpty = filteredVaults.isEmpty() && !isLoading && startupFocusComplete
-        val showOverlayTopBar = libraryViewMode != LibraryViewMode.LAUNCHER &&
+        val showOverlayTopBar = !welcome && libraryViewMode != LibraryViewMode.LAUNCHER &&
             (!libraryViewMode.isGrid || vaultsEmpty)
         // When the library is empty there is no grid to receive focus, so park focus on the top
         // menu's first button (the + button) so the controller has somewhere to land.
@@ -2409,10 +2387,7 @@ fun LibraryScreen(
         // Never in LAUNCHER: this requester belongs to the overlay bar, which that mode no
         // longer composes, so aiming at it would burn the retry on an unattached requester.
         // The launcher's inline EmptyState anchors focus on its own first action.
-        val emptyStateOwnsFocus = vaultsEmpty &&
-            searchQuery.isBlank() &&
-            vaultsInitialLoadComplete &&
-            libraryViewMode != LibraryViewMode.LAUNCHER
+        val emptyStateOwnsFocus = welcome && vaultsEmpty
         LaunchedEffect(vaultsEmpty, emptyStateOwnsFocus, libraryViewMode) {
             if (vaultsEmpty && !emptyStateOwnsFocus && libraryViewMode != LibraryViewMode.LAUNCHER) {
                 kotlinx.coroutines.delay(100)
@@ -2457,7 +2432,7 @@ fun LibraryScreen(
         // Bottom controller hint bar — landscape only, library views only,
         // user-toggleable from Settings → Look & Feel.
         val libraryHintBarVisible by settingsViewModel.libraryHintBarVisible.collectAsState(initial = true)
-        if (libraryHintBarVisible) {
+        if (libraryHintBarVisible && !welcome) {
             LibraryBottomHintBar(
                 // Pinned in every view mode now, as it already was in carousel. It is a
                 // controller legend, so it is most useful when it never moves.
@@ -2564,16 +2539,10 @@ fun LibraryScreen(
         }
 
 
-        // Preload splash: shows the app logo with a loading animation until
-        // initial grid images are in Coil's cache and the minimum splash time has
-        // passed. Keyed on the alpha alone so the hold and the fade both count.
         if (preloadOverlayAlpha > 0f) {
-            val splashIcon by settingsViewModel.appIcon.collectAsState()
             com.twinlore.app.ui.components.LibraryPreloadSplash(
                 preloadOverlayAlpha = preloadOverlayAlpha,
-                logoRes = splashIcon.splashLogoRes,
-                bgColor = splashIcon.splashBgColor,
-                backdropIcon = splashIcon,
+                backdropIcon = effectiveAppIcon,
             )
         }
 
@@ -2668,7 +2637,7 @@ fun LibraryScreen(
                 dismissable = true,
             )
         } else if (libLoad != null) {
-            val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+            val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
             val accent = focusColorState.color
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = {
@@ -3035,21 +3004,6 @@ fun LibraryScreen(
 private const val RA_SHOWCASE_BADGE_CDN = com.twinlore.app.data.retroachievements.RaUrls.BADGE_BASE
 
 private const val PRELOAD_TAG = "LibraryPreload"
-
-/**
- * The themed splash stays up at least this long even when the preload finishes
- * sooner. A warm thumbnail cache finishes preloading in well under a second,
- * which reduced the splash (and its per-theme backdrop animation) to a flash.
- */
-private const val PRELOAD_SPLASH_MIN_SHOW_MS = 2_000L
-
-/**
- * One hold per process: the minimum splash time is a cold-start affordance, and navigating
- * back to the library (from Settings, a vault, the Journey) must not replay it. Deliberately
- * process-global rather than composition state, because LibraryScreen leaves composition on
- * every one of those trips.
- */
-private var splashHoldConsumed = false
 
 /**
  * Floor for the viewport-derived splash gate, so an unexpected geometry (a very
@@ -5832,7 +5786,12 @@ private fun LauncherModeContent(
     } else {
         palette.background.copy(alpha = 0.7f)
     }
-    Box(modifier = modifier.background(launcherScrim)) {
+    val welcome = launcherVaults.isEmpty() && searchQuery.isBlank()
+    BoxWithConstraints(modifier = modifier.background(launcherScrim)) {
+        // Leave the installed app sections in the same grid, one swipe below the welcome.
+        val welcomeHeight = (maxHeight - 76.dp - WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+            .coerceAtLeast(0.dp)
+
 
         // Single scrollable grid, whose first item is the top bar (no space reserved for it).
         LazyVerticalGrid(
@@ -5876,7 +5835,11 @@ private fun LauncherModeContent(
                         }
                     }
                 ) {
-                    LibraryTopMenuBar(
+                    if (welcome) {
+                        WelcomeToolbar(displayAccentColorRaw, topMenuFocusRequester) {
+                            mainViewModel.navigateToSettings()
+                        }
+                    } else LibraryTopMenuBar(
                         searchQuery = searchQuery,
                         onSearchQueryChange = { libraryViewModel.updateSearchQuery(it) },
                         onCreateVault = {
@@ -5952,10 +5915,10 @@ private fun LauncherModeContent(
                 }
             }
             // --- Empty library hint (inline, before apps) ---
-            if (launcherVaults.isEmpty()) {
+            if (welcome) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = welcomeHeight),
                         contentAlignment = Alignment.Center
                     ) {
                         LibraryEmptyState(
@@ -6947,9 +6910,37 @@ private fun LauncherAppIconCell(
  */
 internal const val WALLPAPER_MAX_BLUR_RADIUS = 24
 
-/**
- * Empty state when library has no vaults
- */
+@Composable
+private fun WelcomeToolbar(
+    focusColor: Color,
+    requester: FocusRequester = remember { FocusRequester() },
+    onSettings: () -> Unit,
+) {
+    val palette = MaterialTheme.colorScheme
+    val ink = launchColor(palette.onBackground, palette.background)
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
+            .padding(start = 16.dp, end = 8.dp).heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(com.twinlore.app.data.AppIcon.DEFAULT.emblemRes), null,
+            Modifier.size(32.dp), tint = launchColor(focusColor, palette.background, 3f))
+        Text("Game Twin", Modifier.weight(1f).padding(horizontal = 10.dp),
+            color = ink, style = MaterialTheme.typography.titleMedium)
+        IconButton(
+            onClick = onSettings,
+            interactionSource = interaction,
+            modifier = Modifier.size(48.dp).focusRequester(requester).gamepadFocusable()
+                .activateOnEmptyStateA(onSettings)
+                .then(if (focused) Modifier.border(2.dp, ink, CircleShape) else Modifier),
+        ) {
+            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = ink)
+        }
+    }
+}
+
 @Composable
 internal fun LibraryEmptyState(
     onAddVault: () -> Unit,
@@ -6970,28 +6961,37 @@ internal fun LibraryEmptyState(
             try { firstActionFocus.requestFocus(); return@LaunchedEffect } catch (_: Exception) {}
         }
     }
-    // IntrinsicSize.Max + fillMaxWidth on each button locks them all to the widest
-    // button's intrinsic width so they read as one uniform stack.
+    val palette = MaterialTheme.colorScheme
+    val ink = launchColor(palette.onBackground, palette.background)
+    val compact = LocalConfiguration.current.screenHeightDp < 360
     Column(
-        modifier = modifier
-            .padding(32.dp)
-            .width(IntrinsicSize.Max),
+        modifier = modifier.padding(horizontal = 16.dp, vertical = if (compact) 6.dp else 20.dp)
+            .widthIn(max = 320.dp).fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        EmptyStateActionButton(
-            icon = Icons.Default.Add,
-            label = "Add a game manually",
-            onClick = onAddVault,
-            focusColor = focusColor,
-            focusRequester = firstActionFocus,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Text("Add your first game", color = ink, textAlign = TextAlign.Center,
+            style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(4.dp))
+        Text("Access guides, maps and more.", textAlign = TextAlign.Center,
+            color = launchSecondary(ink, palette.background),
+            style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
         EmptyStateActionButton(
             icon = Icons.Default.Refresh,
             label = "Detect last played game",
             onClick = onDetectLastPlayed,
             focusColor = focusColor,
+            primary = true,
+            focusRequester = firstActionFocus,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(if (compact) 2.dp else 6.dp))
+        EmptyStateActionButton(
+            icon = Icons.Default.Add,
+            label = "Add a game manually",
+            onClick = onAddVault,
+            focusColor = focusColor,
+            primary = false,
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -7015,10 +7015,13 @@ private fun EmptyStateActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     focusColor: Color = Color.Unspecified,
+    primary: Boolean,
     focusRequester: FocusRequester? = null,
 ) {
-    val buttonColor = MaterialTheme.colorScheme.onSurface
-    val accent = focusColor.takeIf { it != Color.Unspecified } ?: MaterialTheme.colorScheme.primary
+    val palette = MaterialTheme.colorScheme
+    val ink = launchColor(palette.onBackground, palette.background)
+    val accent = launchColor(focusColor.takeIf { it != Color.Unspecified } ?: ink, palette.background, 3f)
+    val buttonColor = if (primary) launchButtonInk(accent) else ink
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     OutlinedButton(
@@ -7029,23 +7032,25 @@ private fun EmptyStateActionButton(
                 if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
             )
             .gamepadFocusable()
-            .activateOnEmptyStateA(onClick),
-        border = BorderStroke(
-            width = if (focused) 2.dp else 1.dp,
-            color = if (focused) accent else buttonColor.copy(alpha = 0.6f),
+            .activateOnEmptyStateA(onClick)
+            .then(if (focused) Modifier.border(2.dp, ink, CircleShape) else Modifier)
+            .padding(4.dp).heightIn(min = 48.dp),
+        border = if (primary) null else BorderStroke(
+            1.dp, launchColor(ink.copy(alpha = 0.6f), palette.background, 3f)
         ),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (focused) accent.copy(alpha = 0.18f) else Color.Transparent,
+            contentColor = buttonColor,
+            containerColor = if (primary) accent else Color.Transparent,
         ),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
-            tint = if (focused) accent else buttonColor
+            tint = buttonColor
         )
         Spacer(Modifier.width(8.dp))
-        Text(label, color = if (focused) accent else buttonColor)
+        Text(label, color = buttonColor, textAlign = TextAlign.Center)
     }
 }
 
