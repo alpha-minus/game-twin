@@ -49,6 +49,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.indication
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onKeyEvent
@@ -142,7 +143,7 @@ fun LibraryTopMenuBar(
         // Reserve room for all five actions before measuring the landscape status cluster.
         val showGetSe = license is com.twinlore.app.data.license.LicenseUiState.Free
         val compact = showGetSe && maxWidth < 424.dp
-        val actionWidth = if (compact) ((maxWidth - 144.dp) / 5).coerceIn(30.dp, 48.dp) else 48.dp
+        val actionWidth = if (compact) ((maxWidth - 156.dp) / 5).coerceIn(30.dp, 48.dp) else 48.dp
         val gap = if (compact) 0.dp else 8.dp
         // No backdrop of its own: the bar is the first row of the library's scrolling page, so
         // nothing is ever behind it to occlude, and painting the wallpaper here meant painting
@@ -192,7 +193,7 @@ fun LibraryTopMenuBar(
         // the Support Game Twin page.
         val emblemInteraction = remember { MutableInteractionSource() }
         val emblemFocused by emblemInteraction.collectIsFocusedAsState()
-        // Tap shows the support dialog first — only its "Support the App" button leaves for
+        // Tap shows the support dialog first — only its "Get Special Edition" button leaves for
         // the store; a stray tap on the emblem must never yank the user out of the app.
         var showSupportDialog by remember { mutableStateOf(false) }
         var emblemPreviewIcon by remember { mutableStateOf<com.twinlore.app.data.AppIcon?>(null) }
@@ -252,13 +253,31 @@ fun LibraryTopMenuBar(
                 showGlow = selectedIcon != com.twinlore.app.data.AppIcon.NOIR,
                 modifier = Modifier.height(38.dp),
             )
-            if (showGetSe) {
-                com.twinlore.app.ui.license.GetSeBadge()
-            }
         }
 
+        // Measure the badge first, then let the status cluster take only the
+        // width it needs. In portrait or status-off mode it contributes no gap.
         Row(Modifier.weight(1f), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            leadingContent?.invoke(this)
+            Row(Modifier.weight(1f, fill = false)) {
+                leadingContent?.invoke(this)
+            }
+            if (showGetSe) {
+                // Both the compass and the status cluster end in 8 dp of padding.
+                // Keep one controller stop at the compass and a separate touch target.
+                Box(
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .focusProperties { canFocus = false }
+                        .clickable {
+                            view.performHapticFeedback(hapticFeedbackIntensity)
+                            showSupportDialog = true
+                        }
+                        .height(48.dp),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    com.twinlore.app.ui.license.GetSeBadge()
+                }
+            }
         }
 
         // Search button (opens modal, not in focus chain)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -88,6 +89,7 @@ fun ShowcaseEmblemButtonContent(
             .activateOnConfirmKey(onClick)
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
             .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
@@ -144,7 +146,7 @@ fun ShowcaseEmblemButton(
     LaunchedEffect(anyDialogVisible) { onDialogVisibilityChange(anyDialogVisible) }
 
     if (showSupportDialog) {
-        // Tap shows the dialog first. Only its own "Support the App" button
+        // Tap shows the dialog first. Only its own "Get Special Edition" button
         // leaves for the store: a stray tap must never yank the user out.
         SupportDevDialog(
             onSupport = {

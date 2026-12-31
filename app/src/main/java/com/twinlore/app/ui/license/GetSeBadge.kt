@@ -14,7 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The surrounding emblem owns the click and controller focus for both. */
+/** The parent supplies the touch and controller behavior for each screen. */
 @Composable
 internal fun GetSeBadge() {
     val shape = RoundedCornerShape(7.dp)
@@ -25,6 +25,7 @@ internal fun GetSeBadge() {
         lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
+        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
         modifier = Modifier
             .semantics { contentDescription = "Get Special Edition" }
             .background(Color(0xFF302317), shape)

@@ -1,5 +1,7 @@
 package com.twinlore.app.ui.license
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,7 +57,7 @@ fun SupportDevDialog(
         onDismissRequest = onDismiss,
         title = { Text("Enjoying Game Twin?") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 // The perk is visual, so show it: one tile per supporter icon,
                 // tap to see everything the theme changes. Each tile carries the
                 // same tier-coloured boundary the Settings picker uses, so an
@@ -125,9 +127,14 @@ fun SupportDevDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
                 Text(
-                    "If Game Twin has earned a place on your handheld, consider supporting it.\n\n" +
-                        "Your support is the only thing funding it. No ads, no trackers, " +
-                        "no subscriptions. You'll unlock these special app themes as a thank-you.",
+                    "A one-time Special Edition purchase gives Game Twin a fresh look " +
+                        "and helps me keep developing it.",
+                )
+                Text(
+                    "Thank you for your support! — Mert",
+                    modifier = Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontStyle = FontStyle.Italic,
                 )
                 if (isFinal) {
                     Text(
@@ -142,7 +149,7 @@ fun SupportDevDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onSupport) { Text("Support the App") }
+            TextButton(onClick = onSupport) { Text("Get Special Edition") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Maybe Later") }
