@@ -126,9 +126,10 @@
     <string name="feature_checklist_external_ai">Copy a prompt for an AI tool</string>
     <string name="tour_title">Take a tour</string>
     <string name="tour_welcome">Welcome to Game Twin!</string>
-    <string name="tour_intro">Full Features plays after Essentials. Start with either video and tap the time to jump to a topic.</string>
-    <string name="tour_essentials">Essentials · 3:05</string>
-    <string name="tour_full_features">Full Features · 3:32</string>
+    <string name="tour_intro">Would you like to take a quick tour of Game Twin’s features?</string>
+    <string name="tour_essentials">Essentials · 2:03</string>
+    <string name="tour_full_features">Full Features · 2:21</string>
+    <string name="tour_tap_to_play">Tap to play</string>
     <string name="tour_skip">Skip tour</string>
 </resources>
 

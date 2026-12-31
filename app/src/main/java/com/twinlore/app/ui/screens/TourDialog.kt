@@ -1,7 +1,7 @@
 package com.twinlore.app.ui.screens
 
-import android.widget.VideoView
-import androidx.compose.ui.platform.LocalContext
+import android.net.Uri
+import android.view.SurfaceView
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -21,6 +22,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import com.twinlore.app.R
 import com.twinlore.app.ui.LocalThemePalette
 import com.twinlore.app.ui.navigation.NavigableButton
@@ -35,7 +40,11 @@ private enum class Tour(val video: String, val title: Int) {
 internal fun TourDialog(onDismiss: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf<Tour?>(null) }
     val tour = selected
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val onBack = { selected = null }
+    Dialog(
+        onDismissRequest = if (tour == null) onDismiss else onBack,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
         Surface(
             modifier = Modifier.widthIn(max = if (tour == null) 440.dp else 1100.dp).fillMaxWidth(0.96f),
             shape = MaterialTheme.shapes.large,
@@ -67,9 +76,9 @@ internal fun TourDialog(onDismiss: () -> Unit) {
                     }
                 }
             } else {
-                // Each clip owns its VideoView, playback position and download state.
+                // Each clip owns its player, playback position and download state.
                 key(tour) {
-                    TourPlayer(tour, onDismiss) {
+                    TourPlayer(tour, onBack, onDismiss) {
                         if (tour == Tour.ESSENTIALS) selected = Tour.FULL_FEATURES else onDismiss()
                     }
                 }
@@ -81,8 +90,9 @@ internal fun TourDialog(onDismiss: () -> Unit) {
 private fun timestamp(ms: Int) = "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
 
 @Composable
-private fun TourPlayer(tour: Tour, onDismiss: () -> Unit, onComplete: () -> Unit) {
-    val assets = LocalContext.current.assets
+private fun TourPlayer(tour: Tour, onBack: () -> Unit, onDismiss: () -> Unit, onComplete: () -> Unit) {
+    val context = LocalContext.current
+    val assets = context.assets
     val chapters = remember(assets, tour) {
         assets.open("${tour.video}.tsv").bufferedReader().useLines { lines ->
             lines.map { line ->
@@ -93,11 +103,12 @@ private fun TourPlayer(tour: Tour, onDismiss: () -> Unit, onComplete: () -> Unit
     }
     var expanded by remember { mutableStateOf(false) }
     var position by rememberSaveable { mutableIntStateOf(0) }
-    var playing by rememberSaveable { mutableStateOf(true) }
-    var player by remember { mutableStateOf<VideoView?>(null) }
+    var playing by rememberSaveable { mutableStateOf(tour == Tour.ESSENTIALS) }
+    var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var lengthMs by remember { mutableIntStateOf(0) }
     var seeking by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    val complete by rememberUpdatedState(onComplete)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -107,15 +118,12 @@ private fun TourPlayer(tour: Tour, onDismiss: () -> Unit, onComplete: () -> Unit
         onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(player, playing, seeking) {
-        val view = player ?: return@LaunchedEffect
-        if (!playing || seeking) {
-            view.pause()
-            return@LaunchedEffect
-        }
-        view.start()
+        val activePlayer = player ?: return@LaunchedEffect
+        activePlayer.playWhenReady = playing && !seeking
+        if (!activePlayer.playWhenReady) return@LaunchedEffect
         while (true) {
             delay(250)
-            if (view.isPlaying) position = view.currentPosition
+            if (activePlayer.isPlaying) position = activePlayer.currentPosition.toInt()
         }
     }
 
@@ -126,30 +134,48 @@ private fun TourPlayer(tour: Tour, onDismiss: () -> Unit, onComplete: () -> Unit
                     Text(stringResource(R.string.feature_preview_error))
                 } else {
                     TutorialVideo(tour.video) { file ->
+                        val videoPlayer = remember(context, file) { ExoPlayer.Builder(context).build() }
+                        DisposableEffect(videoPlayer) {
+                            val listener = object : Player.Listener {
+                                override fun onEvents(player: Player, events: Player.Events) {
+                                    if (player.playbackState == Player.STATE_READY && player.duration > 0) {
+                                        lengthMs = player.duration.toInt()
+                                    }
+                                    if (player.playbackState == Player.STATE_ENDED && player.playWhenReady) {
+                                        complete()
+                                    }
+                                }
+
+                                override fun onPlayerError(error: PlaybackException) {
+                                    failed = true
+                                }
+                            }
+                            videoPlayer.addListener(listener)
+                            videoPlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)), position.toLong())
+                            videoPlayer.setPlaybackSpeed(1.5f)
+                            videoPlayer.prepare()
+                            player = videoPlayer
+                            onDispose {
+                                player = null
+                                videoPlayer.removeListener(listener)
+                                videoPlayer.release()
+                            }
+                        }
                         AndroidView(
                             modifier = Modifier.aspectRatio(10f / 9f),
-                            factory = { context ->
-                                VideoView(context).apply {
-                                    setOnPreparedListener {
-                                        lengthMs = it.duration
-                                        // Starting a fresh clip with a pending seek can stall VideoView.
-                                        if (position > 0) seekTo(position)
-                                        player = this
-                                    }
-                                    setOnCompletionListener {
-                                        onComplete()
-                                    }
-                                    setOnErrorListener { _, _, _ -> failed = true; true }
-                                    setVideoPath(file.absolutePath)
-                                }
-                            },
-                            onRelease = {
-                                if (player === it) player = null
-                                it.setOnCompletionListener(null)
-                                it.setOnPreparedListener(null)
-                                it.stopPlayback()
+                            factory = { viewContext ->
+                                SurfaceView(viewContext).also(videoPlayer::setVideoSurfaceView)
                             },
                         )
+                        if (lengthMs == 0) {
+                            CircularProgressIndicator()
+                        } else if (!playing) {
+                            NavigableButton(
+                                text = stringResource(R.string.tour_tap_to_play),
+                                onClick = { playing = true },
+                                icon = Icons.Filled.PlayArrow,
+                            )
+                        }
                     }
                 }
             }
@@ -169,7 +195,7 @@ private fun TourPlayer(tour: Tour, onDismiss: () -> Unit, onComplete: () -> Unit
                                 onClick = {
                                     expanded = false
                                     position = start
-                                    player?.seekTo(start)
+                                    player?.seekTo(start.toLong())
                                 },
                             )
                         }
@@ -180,20 +206,20 @@ private fun TourPlayer(tour: Tour, onDismiss: () -> Unit, onComplete: () -> Unit
                     valueRange = 0f..lengthMs.coerceAtLeast(1).toFloat(),
                     enabled = lengthMs > 0,
                     onValueChange = { seeking = true; position = it.toInt() },
-                    onValueChangeFinished = { player?.seekTo(position); seeking = false },
+                    onValueChangeFinished = { player?.seekTo(position.toLong()); seeking = false },
+                )
+            }
+            if (!failed && playing && lengthMs > 0) {
+                NavigableButton(
+                    text = stringResource(R.string.feature_preview_pause),
+                    onClick = { playing = false },
+                    compact = true,
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!failed) {
-                    NavigableButton(
-                        text = stringResource(if (playing) R.string.feature_preview_pause else R.string.feature_preview_play),
-                        onClick = { playing = !playing },
-                        compact = true,
-                    )
-                }
+                TextButton(onClick = onBack) { Text(stringResource(R.string.feature_back)) }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.tour_skip)) }
             }
-
         }
         if (maxWidth > maxHeight) {
             Row(verticalAlignment = Alignment.CenterVertically) {
