@@ -107,9 +107,14 @@ object LibraryFocusRules {
      * while the app list is empty, and this is only used once there is a first app to scroll to.
      */
     fun firstAllAppsItemIndex(hasVaults: Boolean, pinnedCount: Int, emulatorCount: Int): Int {
+        if (!hasVaults && emulatorCount == 0) {
+            // No Emulators section. Only the divider and All apps header follow pinned apps.
+            return firstPinnedItemIndex(hasVaults) + pinnedCount + 2
+        }
         var n = firstEmulatorItemIndex(hasVaults, pinnedCount)
         n += emulatorCount                          // emulator cells
-        n += 3                                      // browse tile, divider, "All apps" header
+        if (hasVaults) n++                          // browse tile
+        n += 2                                      // divider, "All apps" header
         return n
     }
 
