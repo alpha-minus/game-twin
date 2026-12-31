@@ -157,9 +157,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Without app/keystore.properties (any checkout but the author's) the
-            // release build is left unsigned; sign it with your own key.
-            signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") else null
+            if (project.providers.gradleProperty("temporaryRelease").orNull == "true") {
+                applicationIdSuffix = ".releasetest"
+                versionNameSuffix = "-release-test"
+                signingConfig = signingConfigs.getByName("debug")
+            } else {
+                // Source builds without the owner's keystore remain unsigned.
+                signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") else null
+            }
         }
     }
     
