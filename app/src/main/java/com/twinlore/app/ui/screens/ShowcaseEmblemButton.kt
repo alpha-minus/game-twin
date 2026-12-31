@@ -146,7 +146,7 @@ fun ShowcaseEmblemButton(
     LaunchedEffect(anyDialogVisible) { onDialogVisibilityChange(anyDialogVisible) }
 
     if (showSupportDialog) {
-        // Tap shows the dialog first. Only its own "Get Special Edition" button
+        // Tap shows the dialog first. Only its own primary button
         // leaves for the store: a stray tap must never yank the user out.
         SupportDevDialog(
             onSupport = {

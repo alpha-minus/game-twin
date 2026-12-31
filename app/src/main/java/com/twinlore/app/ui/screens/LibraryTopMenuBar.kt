@@ -193,7 +193,7 @@ fun LibraryTopMenuBar(
         // the Support Game Twin page.
         val emblemInteraction = remember { MutableInteractionSource() }
         val emblemFocused by emblemInteraction.collectIsFocusedAsState()
-        // Tap shows the support dialog first — only its "Get Special Edition" button leaves for
+        // Tap shows the support dialog first — only its primary button leaves for
         // the store; a stray tap on the emblem must never yank the user out of the app.
         var showSupportDialog by remember { mutableStateOf(false) }
         var emblemPreviewIcon by remember { mutableStateOf<com.twinlore.app.data.AppIcon?>(null) }

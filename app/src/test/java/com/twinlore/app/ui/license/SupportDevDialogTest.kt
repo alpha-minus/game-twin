@@ -1,5 +1,8 @@
 package com.twinlore.app.ui.license
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,9 +31,26 @@ class SupportDevDialogTest {
             SupportDevDialog(onSupport = { purchases++ }, onDismiss = {})
         }
         compose.onNodeWithText("one-time Special Edition purchase", substring = true).assertExists()
-        compose.onNodeWithText("Thank you for your support! — Mert").assertExists()
-        compose.onNodeWithText("Get Special Edition").performClick()
+        compose.onNodeWithText("Thank you for your support! - Mert").assertExists()
+        compose.onNodeWithText("✦ Get SE").performClick()
         assertEquals(1, purchases)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h320dp-land-xhdpi")
+    fun `short landscape with large text keeps the message reachable and actions visible`() {
+        var dismissed = false
+        compose.setContent {
+            val density = Density(LocalDensity.current.density, fontScale = 1.5f)
+            CompositionLocalProvider(LocalDensity provides density) {
+                SupportDevDialog(onSupport = {}, onDismiss = { dismissed = true }, isFinal = true, onIconTap = {})
+            }
+        }
+        compose.onNodeWithText("✦ Get SE").assertIsDisplayed()
+        compose.onNodeWithText("Thank you for your support! - Mert").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("support_dialog_final_line").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Later").assertIsDisplayed().performClick()
+        assertEquals(true, dismissed)
     }
 
     @Test
