@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -85,20 +84,6 @@ import kotlinx.coroutines.launch
 /** Tags this tab's screen-capture requests so the package-wide result broadcast is
  *  consumed here and not by the Map/Image tab's receiver (which would save it). */
 private const val SCREENSHOT_TAG_AI = "ai"
-
-/**
- * Common Gemini models offered in the AI view's model picker (mirrors Settings).
- * Refreshed 2026-08-24 against Google's model list: gemini-2.0-flash is shut down;
- * the 3.x flash family is current and the 2.5 stable line still serves. The
- * -latest alias stays first as the recommended default.
- */
-private val AI_MODELS = listOf(
-    "gemini-flash-latest",
-    "gemini-3.7-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-2.5-pro",
-)
 
 @OptIn(
     androidx.compose.ui.ExperimentalComposeUiApi::class,
@@ -508,16 +493,12 @@ fun AiAssistantScreen(
                         Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
                 )
-                DropdownMenu(expanded = modelOpen, onDismissRequest = { modelOpen = false }) {
-                    AI_MODELS.forEach { m ->
-                        DropdownMenuItem(
-                            text = { Text(m) },
-                            trailingIcon = if (m == state.model) {
-                                { Icon(Icons.Filled.Check, contentDescription = "Selected", modifier = Modifier.size(18.dp)) }
-                            } else null,
-                            onClick = { viewModel.setModel(m); modelOpen = false },
-                        )
-                    }
+                if (modelOpen) {
+                    GeminiModelMenu(
+                        selected = state.model,
+                        onSelect = viewModel::setModel,
+                        onDismiss = { modelOpen = false },
+                    )
                 }
             }
             // Clear the conversation context. Clears immediately; an UNDO banner
