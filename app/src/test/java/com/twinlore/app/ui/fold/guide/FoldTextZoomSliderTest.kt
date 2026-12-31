@@ -1,7 +1,12 @@
 package com.twinlore.app.ui.fold.guide
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.twinlore.app.data.AppIcon
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Assert.assertEquals
@@ -61,9 +66,35 @@ class FoldTextZoomSliderTest {
         assertEquals(1.45f, reported!!, 1e-4f)
     }
 
+    @Test
+    fun `locked handle icons open previews without applying them`() {
+        renderAt(1f)
+        for (icon in listOf(AppIcon.PIXEL, AppIcon.GOLD)) {
+            compose.onNodeWithText(FOLD_SETTINGS_HANDLE_ICON_NOTE).performScrollTo()
+            compose.onNodeWithContentDescription(icon.displayName).assertIsDisplayed().performClick()
+            compose.onNodeWithText("${icon.displayName} theme").assertExists()
+            compose.onNodeWithContentDescription("${icon.displayName} app icon").assertExists()
+            val checkout = compose.onNodeWithContentDescription("Get Special Edition")
+            if (icon == AppIcon.PIXEL) {
+                checkout.assertDoesNotExist()
+            } else {
+                checkout.assertIsDisplayed().performClick()
+                val intent = requireNotNull(launched)
+                assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
+                assertEquals(com.twinlore.app.data.license.LicenseConfig.checkoutUrlFor(icon.requiredTier), intent.dataString)
+                assertEquals(android.content.Intent.FLAG_ACTIVITY_NEW_TASK, intent.flags)
+            }
+            compose.onNodeWithText("Close").performClick()
+        }
+    }
+
+    private var launched: android.content.Intent? = null
+
     private fun renderAt(zoom: Float, onPicked: (Float) -> Unit = {}) {
         compose.setContent {
             FoldSettingsContent(
+                onCheckout = { launched = editionCheckoutIntent(it) },
+                onAppIconPicked = { error("Unexpected icon change: $it") },
                 handleSizeDp = 56,
                 handleAlpha = 0.35f,
                 handleRecess = 1f,

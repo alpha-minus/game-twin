@@ -21,7 +21,6 @@ import com.twinlore.app.ui.fold.guide.FOLD_GUIDE_SETTINGS_LABEL
 import com.twinlore.app.ui.fold.guide.FOLD_GUIDE_STATUS_TAP
 import com.twinlore.app.ui.fold.guide.FOLD_DETECTED_PROMPT
 import com.twinlore.app.ui.fold.guide.FOLD_DETECTED_STAY
-import com.twinlore.app.ui.fold.guide.FOLD_DETECTED_SUPPORT
 import com.twinlore.app.ui.fold.guide.FOLD_DETECTED_SWITCH
 import com.twinlore.app.ui.fold.guide.FOLD_INTRO_DISMISS
 import com.twinlore.app.ui.fold.guide.FOLD_INTRO_TITLE
@@ -147,7 +146,6 @@ class FoldSettingsCopyTest {
             FOLD_DETECTED_PROMPT,
             FOLD_DETECTED_SWITCH,
             FOLD_DETECTED_STAY,
-            FOLD_DETECTED_SUPPORT,
             FOLD_INTRO_TITLE,
             FOLD_INTRO_USE,
             FOLD_INTRO_HANDLE,

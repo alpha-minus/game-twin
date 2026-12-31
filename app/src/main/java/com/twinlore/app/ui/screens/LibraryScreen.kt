@@ -891,6 +891,17 @@ private fun LibraryFuzzyMatchDialogs(
     }
 }
 
+// Keep this boundary non-inline. Inlining Box into LibraryScreen puts the
+// screen's state and layout in one DEX method. Android 16 rejected the debug
+// build at a move of the BoxScope reference from v272 (VerifyError).
+@Composable
+private fun LibraryRoot(
+    modifier: Modifier,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    Box(modifier = modifier.fillMaxSize(), content = content)
+}
+
 /**
  * Library screen - root screen showing all vaults in Steam-style grid
  */
@@ -1782,9 +1793,7 @@ fun LibraryScreen(
         }
     }
 
-    Box(
-        modifier = modifier.fillMaxSize()
-    ) {
+    LibraryRoot(modifier) {
         // FocusRequester for first menu button (for D-pad UP from vault)
         val topMenuFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
 
@@ -3127,10 +3136,10 @@ private fun com.twinlore.app.data.steam.SteamGameProgress.toShowcaseData(): Show
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun VaultShowcaseOverlay(
+internal fun VaultShowcaseOverlay(
     vault: Vault?,
     accentColor: Color,
-    hapticFeedbackIntensity: HapticFeedbackIntensity,
+    emblem: @Composable (onDialogVisibilityChange: (Boolean) -> Unit) -> Unit,
     resourceResolver: com.twinlore.app.data.library.ResourceResolver,
     raGameCacheRepository: com.twinlore.app.data.retroachievements.RaGameCacheRepository,
     steamGameCacheRepository: com.twinlore.app.data.steam.SteamGameCacheRepository,
@@ -3138,6 +3147,8 @@ private fun VaultShowcaseOverlay(
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
     onContentReady: () -> Unit = {},
+    // The service window requires an explicit Switch or Stay choice.
+    panelActions: (@Composable () -> Unit)? = null,
 ) {
     if (vault == null) {
         LaunchedEffect(Unit) { onDismiss() }
@@ -3149,6 +3160,7 @@ private fun VaultShowcaseOverlay(
     val showcaseFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
+        if (panelActions != null) return@LaunchedEffect
         try { showcaseFocusRequester.requestFocus() } catch (_: Exception) {}
     }
 
@@ -3316,6 +3328,8 @@ private fun VaultShowcaseOverlay(
             .focusRequester(showcaseFocusRequester)
             .focusable()
             .onPreviewKeyEvent { keyEvent ->
+                // Let the panel buttons handle directional focus and confirmation.
+                if (panelActions != null) return@onPreviewKeyEvent false
                 if (supportDialogOpen) return@onPreviewKeyEvent false  // the dialog owns its keys
                 if (isOpening) return@onPreviewKeyEvent true
                 val isDown = keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
@@ -3335,7 +3349,7 @@ private fun VaultShowcaseOverlay(
                 }
             }
             .pointerInput(Unit) {
-                detectTapGestures(onTap = { startOpenTransition() })
+                detectTapGestures(onTap = { if (panelActions == null) startOpenTransition() })
             }
     ) {
         val isLandscape = maxWidth > maxHeight
@@ -3386,15 +3400,7 @@ private fun VaultShowcaseOverlay(
                             delayMillis = 1500
                         )
                 )
-                // Both orientations. The pin this replaced was landscape only,
-                // to keep the portrait showcase minimal; the emblem is the only
-                // place that asks for support while the showcase covers the
-                // library, so it is worth one mark beside the back arrow.
-                ShowcaseEmblemButton(
-                    accentColor = accentColor,
-                    hapticFeedbackIntensity = hapticFeedbackIntensity,
-                    onDialogVisibilityChange = { supportDialogOpen = it },
-                )
+                emblem { supportDialogOpen = it }
             }
 
             // --- Body: art + optional achievement panel ---
@@ -3437,7 +3443,7 @@ private fun VaultShowcaseOverlay(
             val isWideArt = (artworkAspect ?: 0f) >= 1.5f
             if (isLandscape && !isWideArt) {
                 // Side-by-side: art left, achievements right
-                Row(Modifier.fillMaxSize()) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
                     // Art section
                     BoxWithConstraints(
                         modifier = Modifier
@@ -3475,7 +3481,7 @@ private fun VaultShowcaseOverlay(
                         // leaving the full-art slot blank.
                         if (!vault.hasArtwork && !isOpening) {
                             Text(
-                                text = "Tap to Open",
+                                text = if (panelActions == null) "Tap to Open" else vault.displayName,
                                 color = accentColor,
                                 fontSize = 22.sp,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
@@ -3503,7 +3509,7 @@ private fun VaultShowcaseOverlay(
                 }
             } else {
                 // Stacked: art top, achievements bottom
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).fillMaxWidth()) {
                     // Art section
                     BoxWithConstraints(
                         modifier = Modifier
@@ -3538,7 +3544,7 @@ private fun VaultShowcaseOverlay(
                         // leaving the full-art slot blank.
                         if (!vault.hasArtwork && !isOpening) {
                             Text(
-                                text = "Tap to Open",
+                                text = if (panelActions == null) "Tap to Open" else vault.displayName,
                                 color = accentColor,
                                 fontSize = 22.sp,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
@@ -3565,6 +3571,7 @@ private fun VaultShowcaseOverlay(
                     }
                 }
             }
+            panelActions?.invoke()
         }
     }
 }
@@ -4513,7 +4520,13 @@ private fun LibraryShowcaseOverlay(
     VaultShowcaseOverlay(
         vault = vault,
         accentColor = accentColor,
-        hapticFeedbackIntensity = hapticFeedbackIntensity,
+        emblem = { onVisibilityChange ->
+            ShowcaseEmblemButton(
+                accentColor = accentColor,
+                hapticFeedbackIntensity = hapticFeedbackIntensity,
+                onDialogVisibilityChange = onVisibilityChange,
+            )
+        },
         resourceResolver = resolver,
         raGameCacheRepository = libraryViewModel.raGameCacheRepository,
         steamGameCacheRepository = libraryViewModel.steamGameCacheRepository,

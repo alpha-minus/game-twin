@@ -116,6 +116,7 @@ class AndroidFoldGuidePanelContentFactory @Inject constructor(
                 // The app's own theme, from the app's own settings. The panel drew
                 // its own approximation once and it never quite matched.
                 ThemedContent(paletteSelection = palette, appFont = font, appIcon = state.appIcon) {
+                    val context = LocalContext.current
                     OverlayLedSync(vaultId = state.vaultId)
                     FoldGuidePanelScreen(
                         state = state,
@@ -178,6 +179,16 @@ class AndroidFoldGuidePanelContentFactory @Inject constructor(
                                     swap = { controller.get().swapGuidePanelDisplay() },
                                     fold = { controller.get().foldGuidePanel() },
                                 )
+                            },
+                            onCheckout = { icon ->
+                                try {
+                                    context.startActivity(editionCheckoutIntent(icon))
+                                    controller.get().foldGuidePanel()
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    android.widget.Toast.makeText(
+                                        context, "No browser available", android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
                             },
                             onSwitchDetectedGame = presenter::switchToDetectedGame,
                             onDismissDetectedGame = presenter::dismissDetectedGame,
@@ -336,4 +347,10 @@ class AndroidFoldGuidePanelContentFactory @Inject constructor(
     override fun onCloseRequested(openedPanel: Boolean) {
         presenter.askCloseApp(openedPanel)
     }
+}
+
+internal fun editionCheckoutIntent(icon: com.twinlore.app.data.AppIcon): android.content.Intent {
+    val url = com.twinlore.app.data.license.LicenseConfig.checkoutUrlFor(icon.requiredTier)
+    return android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
 }

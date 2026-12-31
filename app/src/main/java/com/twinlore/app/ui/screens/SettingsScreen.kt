@@ -82,6 +82,7 @@ import com.twinlore.app.ui.navigation.NavigableButton
 import com.twinlore.app.ui.navigation.NavigableMenuItem
 import kotlinx.coroutines.launch
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.twinlore.app.ui.screens.ai.GeminiModelMenu
 import com.twinlore.app.data.ThemePalette
 import com.twinlore.app.data.AppFont
 import com.twinlore.app.ui.LocalThemePalette
@@ -2318,18 +2319,6 @@ internal fun AiSettings(settingsViewModel: SettingsViewModel) {
         keySourceLabel = "Google AI Studio",
         allowDefault = false,
     )
-    // Model picker — a list of common Gemini models (not a masked key field).
-    // The current selection is shown as the subtitle so the default
-    // (gemini-flash-latest) is always visible.
-    // Mirrors AiAssistantScreen's AI_MODELS (refreshed 2026-08-24;
-    // gemini-2.0-flash is shut down, the 3.x flash family is current).
-    val aiModels = listOf(
-        "gemini-flash-latest",
-        "gemini-3.7-flash",
-        "gemini-3.5-flash",
-        "gemini-3.5-flash-lite",
-        "gemini-2.5-pro",
-    )
     var modelMenuOpen by remember { mutableStateOf(false) }
     NavigableMenuItem(
         content = {
@@ -2351,22 +2340,12 @@ internal fun AiSettings(settingsViewModel: SettingsViewModel) {
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
-                DropdownMenu(
-                    expanded = modelMenuOpen,
-                    onDismissRequest = { modelMenuOpen = false },
-                ) {
-                    aiModels.forEach { m ->
-                        DropdownMenuItem(
-                            text = { Text(m) },
-                            onClick = {
-                                settingsViewModel.setGeminiModel(m)
-                                modelMenuOpen = false
-                            },
-                            trailingIcon = if (m == geminiModel) {
-                                { Icon(Icons.Filled.Check, contentDescription = "Selected") }
-                            } else null,
-                        )
-                    }
+                if (modelMenuOpen) {
+                    GeminiModelMenu(
+                        selected = geminiModel,
+                        onSelect = settingsViewModel::setGeminiModel,
+                        onDismiss = { modelMenuOpen = false },
+                    )
                 }
             }
         },
@@ -2833,78 +2812,84 @@ private fun AppIconSetting(
                 .clip(RoundedCornerShape(16.dp))
                 .background(panelColor),
         ) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+            AppIconPickerRow(currentIcon, ::selectable, onIconTap)
+        }
+    }
+}
+
+@Composable
+internal fun AppIconPickerRow(
+    currentIcon: com.twinlore.app.data.AppIcon,
+    selectable: (com.twinlore.app.data.AppIcon) -> Boolean,
+    onIconTap: (com.twinlore.app.data.AppIcon) -> Unit,
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+    ) {
+        items(com.twinlore.app.data.AppIcon.entries.toList()) { icon ->
+            val locked = !selectable(icon)
+            val premiumLocked = locked && icon != com.twinlore.app.data.AppIcon.PIXEL
+            val selected = icon == currentIcon
+            Box(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .size(56.dp)
+                    .clickable { onIconTap(icon) },
+                contentAlignment = Alignment.Center,
             ) {
-                items(com.twinlore.app.data.AppIcon.entries.toList()) { icon ->
-                    val premiumLocked = !icon.isUnlockedBy(tier)
-                    val pixLocked = pixelLocked(icon)
-                    val locked = premiumLocked || pixLocked
-                    val selected = icon == currentIcon
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(icon.previewRes),
+                    contentDescription = icon.displayName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .then(if (locked) Modifier.alpha(0.4f) else Modifier),
+                )
+                // Boundary rectangle: accent ring when selected, else the tier
+                // colour when premium-locked. Unlocked, unselected tiles have no
+                // border so the set reads as one grouped strip.
+                val ringColor = when {
+                    selected -> MaterialTheme.colorScheme.onSurface
+                    premiumLocked -> com.twinlore.app.ui.license.tierLockColor(icon.requiredTier)
+                    else -> Color.Transparent
+                }
+                if (ringColor != Color.Transparent) {
                     Box(
                         modifier = Modifier
-                            .padding(top = 6.dp)
-                            .size(56.dp)
-                            .clickable { onIconTap(icon) },
-                        contentAlignment = Alignment.Center,
+                            .matchParentSize()
+                            .border(
+                                width = if (selected) 2.5.dp else 1.5.dp,
+                                color = ringColor,
+                                shape = RoundedCornerShape(12.dp),
+                            ),
+                    )
+                }
+                if (locked) {
+                    // Premium → tier-coloured helping hand (support). Pixel → padlock.
+                    val badgeIcon = if (premiumLocked) Icons.Filled.VolunteerActivism else Icons.Filled.Lock
+                    val badgeTint = if (premiumLocked) com.twinlore.app.ui.license.tierLockColor(icon.requiredTier)
+                        else MaterialTheme.colorScheme.onSurface
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(y = (-6).dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .padding(3.dp),
                     ) {
-                        Image(
-                            painter = androidx.compose.ui.res.painterResource(icon.previewRes),
-                            contentDescription = icon.displayName,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .clip(RoundedCornerShape(12.dp))
-                                .then(if (locked) Modifier.alpha(0.4f) else Modifier),
+                        Icon(
+                            imageVector = badgeIcon,
+                            contentDescription = if (premiumLocked) "Supporter theme" else "Locked",
+                            tint = badgeTint,
+                            modifier = Modifier.size(13.dp),
                         )
-                        // Boundary rectangle: accent ring when selected, else the tier
-                        // colour when premium-locked. Unlocked, unselected tiles have no
-                        // border so the set reads as one grouped strip.
-                        val ringColor = when {
-                            selected -> MaterialTheme.colorScheme.onSurface
-                            premiumLocked -> com.twinlore.app.ui.license.tierLockColor(icon.requiredTier)
-                            else -> Color.Transparent
-                        }
-                        if (ringColor != Color.Transparent) {
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .border(
-                                        width = if (selected) 2.5.dp else 1.5.dp,
-                                        color = ringColor,
-                                        shape = RoundedCornerShape(12.dp),
-                                    ),
-                            )
-                        }
-                        if (locked) {
-                            // Premium → tier-coloured helping hand (support). Pixel → padlock.
-                            val badgeIcon = if (premiumLocked) Icons.Filled.VolunteerActivism else Icons.Filled.Lock
-                            val badgeTint = if (premiumLocked) com.twinlore.app.ui.license.tierLockColor(icon.requiredTier)
-                                else MaterialTheme.colorScheme.onSurface
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .offset(y = (-6).dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color.Black.copy(alpha = 0.6f))
-                                    .padding(3.dp),
-                            ) {
-                                Icon(
-                                    imageVector = badgeIcon,
-                                    contentDescription = if (premiumLocked) "Supporter theme" else "Locked",
-                                    tint = badgeTint,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                            }
-                        }
                     }
                 }
             }
         }
-        // No store/sales copy here — just the icons. Tapping a locked one opens a
-        // theme preview (handled by the caller via onIconTap -> ThemePreviewHost).
     }
 }
 
