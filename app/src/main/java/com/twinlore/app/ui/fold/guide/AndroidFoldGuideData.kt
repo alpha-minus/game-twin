@@ -199,13 +199,11 @@ class AndroidFoldGuideData @Inject constructor(
         // window cannot host. Saying nothing beats naming the wrong game.
         if (syncLatestPlayedGameUseCase.pendingFuzzyMatch.value != null) return null
         if (candidate == currentVaultId) return null
-        val title = vaultRepository.getVaultById(candidate)?.name?.takeIf { it.isNotBlank() }
+        val vault = vaultRepository.getVaultById(candidate)?.takeIf { it.name.isNotBlank() }
             ?: return null
         return FoldDetectedGame(
-            vaultId = candidate,
-            title = title,
             launchMarker = marker,
-            artworkUri = artworkUriFor(candidate),
+            vault = vault,
         )
     }
 
@@ -224,11 +222,6 @@ class AndroidFoldGuideData @Inject constructor(
     override suspend fun markOpened(vaultId: String) {
         vaultRepository.updateLastOpened(vaultId)
     }
-
-    /** The vault's artwork as something Coil can load, or null when it has none. */
-    private suspend fun artworkUriFor(vaultId: String): String? =
-        vaultRepository.getVaultById(vaultId)?.artworkResourceId
-            ?.let { resourceResolver.resolve(it)?.toString() }
 
     override suspend fun refreshAwards(vaultId: String): FoldAwards? {
         // An unlinked vault has nothing to fetch, and that is not a failure to

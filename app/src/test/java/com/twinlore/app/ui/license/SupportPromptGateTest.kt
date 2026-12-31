@@ -79,14 +79,14 @@ class SupportPromptGateTest {
     }
 
     @Test
-    fun `second prompt inside the week is deferred not lost`() = runTest {
+    fun `second prompt inside the cooldown is deferred not lost`() = runTest {
         val now = 100L * day
-        val repo = freshRepo(promptCount = 1, consumed = setOf("vaults3"), lastShownAt = now - day, exportCount = 2)
-        // 3rd export, one day after the first prompt: blocked by spacing.
+        val repo = freshRepo(promptCount = 1, consumed = setOf("vaults3"), lastShownAt = now - day, exportCount = 9)
+        // 10th export, one day after the first prompt: blocked by spacing.
         assertNull(gate(repo, vaults = 3, now = now).onExportCompleted())
         assertEquals(1, repo.supportPromptCount.first())
-        // 4th export, a week later: the pending exports3 credit fires as the final prompt.
-        val later = gate(repo, vaults = 3, now = now + 7 * day).onExportCompleted()
+        // 11th export, once the cooldown has elapsed.
+        val later = gate(repo, vaults = 3, now = now + 30 * day).onExportCompleted()
         assertEquals(SupportPromptGate.Prompt(isFinal = true), later)
         assertEquals(2, repo.supportPromptCount.first())
     }
@@ -103,12 +103,12 @@ class SupportPromptGateTest {
         val now = 100L * day
         // Legacy install: prompt was shown once by the old monthly logic, count never existed.
         val repo = freshRepo(promptCount = 0, consumed = emptySet(), lastShownAt = now - 2 * day)
-        // Inside the 7-day window nothing fires (it would have, were this treated as a first prompt).
+        // Inside the 30-day window nothing fires (it would have, were this treated as a first prompt).
         assertNull(gate(repo, vaults = 5, now = now).onVaultCreated())
         assertEquals(1, repo.supportPromptCount.first())
         assertEquals(setOf("vaults3"), repo.supportMilestonesConsumed.first())
         // After the window the next credit (vaults10 here) fires as the final prompt.
-        val later = gate(repo, vaults = 10, now = now + 7 * day).onVaultCreated()
+        val later = gate(repo, vaults = 10, now = now + 30 * day).onVaultCreated()
         assertEquals(SupportPromptGate.Prompt(isFinal = true), later)
     }
 }

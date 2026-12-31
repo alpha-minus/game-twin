@@ -29,5 +29,8 @@ interface PanelViewerDependenciesEntryPoint {
     fun pageGroupEntryDao(): PageGroupEntryDao
     fun pageGroupRepository(): PageGroupRepository
     fun savedTabRepository(): SavedTabRepository
+    fun raGameCacheRepository(): com.twinlore.app.data.retroachievements.RaGameCacheRepository
+    fun steamGameCacheRepository(): com.twinlore.app.data.steam.SteamGameCacheRepository
+    fun raProfileRepository(): com.twinlore.app.data.retroachievements.RaProfileRepository
     fun resourceResolver(): ResourceResolver
 }
