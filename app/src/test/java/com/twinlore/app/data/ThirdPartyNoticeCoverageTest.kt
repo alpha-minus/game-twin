@@ -19,6 +19,7 @@ class ThirdPartyNoticeCoverageTest {
     /** Maven coordinate prefix to the notice name that covers it. */
     private val coverage = mapOf(
         "androidx.core:core-ktx" to "AndroidX Core KTX",
+        "androidx.media3:media3-exoplayer" to "AndroidX Media3",
         "androidx.multidex:multidex" to "AndroidX Multidex",
         "androidx.compose:compose-bom" to "Jetpack Compose BOM",
         "androidx.compose.ui:ui" to "Jetpack Compose UI",
