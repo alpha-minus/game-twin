@@ -60,7 +60,7 @@ class FileRelocatorTest {
         )
 
     @Test
-    fun relocate_copies_file_updates_row_deletes_source() = runTest {
+    fun relocate_copies_file_updates_row_preserves_source() = runTest {
         val legacy = tempFolder.newFolder("legacy")
         val src = File(legacy, "artwork.png").apply { writeBytes(ByteArray(42) { 0x77 }) }
         val row = rowFor(src.absolutePath)
@@ -72,7 +72,7 @@ class FileRelocatorTest {
         assertTrue("destination exists", dest.isFile)
         assertEquals(42L, dest.length())
         assertArrayEquals(ByteArray(42) { 0x77 }, dest.readBytes())
-        assertFalse("source deleted", src.exists())
+        assertTrue("original retained", src.exists())
 
         val captor = argumentCaptor<ResourceFileEntity>()
         verify(resourceDao).update(captor.capture())

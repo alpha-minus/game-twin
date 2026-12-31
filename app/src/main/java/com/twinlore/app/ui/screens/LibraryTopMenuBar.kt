@@ -7,9 +7,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,7 +24,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import com.twinlore.app.R
-import com.twinlore.app.data.AppFont
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -49,6 +49,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.indication
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onKeyEvent
@@ -105,9 +106,6 @@ fun LibraryTopMenuBar(
     val ledSaturationBoost by settingsViewModel.ledSaturationBoost.collectAsState(initial = 0.75f)
     val ledTurnOffTime by settingsViewModel.ledTurnOffTime.collectAsState(initial = LedTurnOffTime.SEC_15)
 
-    // The Journey button is always on the bar: without an account or with the
-    // achievements feature off, the journey screen's own Locked card explains what is missing and
-    // links to Settings, which is a better doorway than an absent button nobody knows exists.
 
     val palette = LocalThemePalette.current
     val isDarkTheme = palette.isDark
@@ -116,14 +114,13 @@ fun LibraryTopMenuBar(
     val iconButtonContainerColor = Color.Transparent
 
     // App emblem (compass mark), tinted to the theme foreground (the assets are
-    // monochrome alpha masks). The Pixel font gets the blocky pixel-art compass; every
-    // other font uses the standard compass. Placement follows the status row, which only
+    // monochrome alpha masks). Placement follows the status row, which only
     // renders in landscape: portrait shows the emblem at the top-left where nothing else
     // sits; landscape centres it, since the clock/wifi/battery indicators take the left.
-    val appFont by settingsViewModel.appFont.collectAsState(initial = AppFont.DEFAULT)
     // The library emblem follows the selected app icon (not the font). Free icons
     // (Default/Pixel) render a monochrome mask tinted to the theme; premium icons
     // render their full-color compass medallion clipped to a circle.
+    val license by settingsViewModel.licenseUiState.collectAsState()
     val selectedIcon by settingsViewModel.appIcon.collectAsState()
     val emblemRes = selectedIcon.emblemRes
     // The Noir emblem is a light monochrome mark drawn full-colour for its dark splash;
@@ -142,7 +139,12 @@ fun LibraryTopMenuBar(
     // every icon keep working exactly as before. No screen reader runs on this hardware
     // (touch_exploration is off); the two enabled accessibility services never read node
     // contents. See VaultGridItem's tile-level clearAndSetSemantics for the same pattern.
-    Box(modifier = modifier.fillMaxWidth().clearAndSetSemantics {}) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth().clearAndSetSemantics {}) {
+        // Reserve room for all five actions before measuring the landscape status cluster.
+        val showGetSe = license is com.twinlore.app.data.license.LicenseUiState.Free
+        val compact = showGetSe && maxWidth < 424.dp
+        val actionWidth = if (compact) ((maxWidth - 156.dp) / 5).coerceIn(30.dp, 48.dp) else 48.dp
+        val gap = if (compact) 0.dp else 8.dp
         // No backdrop of its own: the bar is the first row of the library's scrolling page, so
         // nothing is ever behind it to occlude, and painting the wallpaper here meant painting
         // it in styles where the library itself paints none. Its vertical gradient below is the
@@ -191,7 +193,7 @@ fun LibraryTopMenuBar(
         // the Support Game Twin page.
         val emblemInteraction = remember { MutableInteractionSource() }
         val emblemFocused by emblemInteraction.collectIsFocusedAsState()
-        // Tap shows the support dialog first — only its "Support the App" button leaves for
+        // Tap shows the support dialog first — only its primary button leaves for
         // the store; a stray tap on the emblem must never yank the user out of the app.
         var showSupportDialog by remember { mutableStateOf(false) }
         var emblemPreviewIcon by remember { mutableStateOf<com.twinlore.app.data.AppIcon?>(null) }
@@ -210,7 +212,7 @@ fun LibraryTopMenuBar(
             settingsViewModel = settingsViewModel,
             onDismiss = { emblemPreviewIcon = null },
         )
-        Box(
+        Row(
             modifier = Modifier
                 .padding(start = 4.dp, end = 4.dp)
                 .clip(RoundedCornerShape(10.dp))
@@ -239,7 +241,7 @@ fun LibraryTopMenuBar(
                     showSupportDialog = true
                 }
                 .padding(4.dp),
-            contentAlignment = androidx.compose.ui.Alignment.Center,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
             GlowingEmblem(
                 res = emblemRes,
@@ -253,11 +255,30 @@ fun LibraryTopMenuBar(
             )
         }
 
-        if (leadingContent != null) {
-            leadingContent()
+        // Measure the badge first, then let the status cluster take only the
+        // width it needs. In portrait or status-off mode it contributes no gap.
+        Row(Modifier.weight(1f), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Row(Modifier.weight(1f, fill = false)) {
+                leadingContent?.invoke(this)
+            }
+            if (showGetSe) {
+                // Both the compass and the status cluster end in 8 dp of padding.
+                // Keep one controller stop at the compass and a separate touch target.
+                Box(
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .focusProperties { canFocus = false }
+                        .clickable {
+                            view.performHapticFeedback(hapticFeedbackIntensity)
+                            showSupportDialog = true
+                        }
+                        .height(48.dp),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    com.twinlore.app.ui.license.GetSeBadge()
+                }
+            }
         }
-
-        Spacer(Modifier.weight(1f))
 
         // Search button (opens modal, not in focus chain)
         // Supports long-press to also open search
@@ -292,7 +313,8 @@ fun LibraryTopMenuBar(
                 disabledContentColor = disabledIconColor
             ),
             modifier = Modifier
-                .padding(end = 8.dp)
+                .padding(end = gap)
+                .width(actionWidth)
                 .reportSubtreeFocus { onTopBarFocusChanged?.invoke(it) }
                 .onFocusChanged { focusState ->
                     if (focusState.isFocused) onInputReceived()
@@ -331,7 +353,7 @@ fun LibraryTopMenuBar(
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 TopBarGlyph(
-                    pixelated = appFont == AppFont.PIXEL,
+                    pixelated = selectedIcon == com.twinlore.app.data.AppIcon.PIXEL,
                     materialIcon = Icons.Default.Search,
                     pixelRes = R.drawable.ic_pixel_search,
                     contentDescription = "Search",
@@ -373,7 +395,8 @@ fun LibraryTopMenuBar(
                 disabledContentColor = disabledIconColor
             ),
             modifier = Modifier
-                .padding(end = 8.dp)
+                .padding(end = gap)
+                .width(actionWidth)
                 // NOTE: `firstButtonFocusRequester` used to live here so D-pad UP /
                 // initial focus landed on Refresh. Moved to the Add (+) button below
                 // so the empty-library entry point is the primary CTA.
@@ -404,7 +427,7 @@ fun LibraryTopMenuBar(
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 TopBarGlyph(
-                    pixelated = appFont == AppFont.PIXEL,
+                    pixelated = selectedIcon == com.twinlore.app.data.AppIcon.PIXEL,
                     materialIcon = Icons.Default.Refresh,
                     pixelRes = R.drawable.ic_pixel_refresh,
                     contentDescription = "Refresh Box Art",
@@ -449,7 +472,8 @@ fun LibraryTopMenuBar(
                 disabledContentColor = disabledIconColor
             ),
             modifier = Modifier
-                .padding(end = 8.dp)
+                .padding(end = gap)
+                .width(actionWidth)
                 // Both requesters target the Add (+) button: `firstButtonFocusRequester`
                 // is the D-pad UP / initial-focus entry point (moved here from Refresh
                 // so the empty library focuses its primary CTA), `addButtonFocusRequester`
@@ -480,7 +504,7 @@ fun LibraryTopMenuBar(
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 TopBarGlyph(
-                    pixelated = appFont == AppFont.PIXEL,
+                    pixelated = selectedIcon == com.twinlore.app.data.AppIcon.PIXEL,
                     materialIcon = Icons.Default.Add,
                     pixelRes = R.drawable.ic_pixel_add,
                     contentDescription = "Add Game",
@@ -489,10 +513,6 @@ fun LibraryTopMenuBar(
             }
         }
         
-        // Journey button (not in focus chain). Placed before Settings so Settings stays
-        // last in the bar's tab order. Always present; the journey's Locked card handles the
-        // no-account and feature-off cases itself.
-        run {
         val journeyInteractionSource = remember { MutableInteractionSource() }
         val isJourneyFocused by journeyInteractionSource.collectIsFocusedAsState()
         LaunchedEffect(isJourneyFocused) {
@@ -527,7 +547,8 @@ fun LibraryTopMenuBar(
                 // Journey now sits before Settings (previously the last item, which
                 // carried no trailing gap); match the Search/Refresh/Add spacing so the
                 // Journey-Settings pair keeps the bar's 8dp gap between icons.
-                .padding(end = 8.dp)
+                .padding(end = gap)
+                .width(actionWidth)
                 .reportSubtreeFocus { onTopBarFocusChanged?.invoke(it) }
                 .onFocusChanged { focusState ->
                     if (focusState.isFocused) onInputReceived()
@@ -552,7 +573,7 @@ fun LibraryTopMenuBar(
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 TopBarGlyph(
-                    pixelated = appFont == AppFont.PIXEL,
+                    pixelated = selectedIcon == com.twinlore.app.data.AppIcon.PIXEL,
                     materialIcon = Icons.Default.Timeline,
                     // Its own glyph: three milestone nodes climbing left to right, which is
                     // what the Material timeline says in the other fonts. It used to borrow
@@ -564,7 +585,6 @@ fun LibraryTopMenuBar(
                     tint = if (isJourneyFocused) focusColor else unfocusedIconColor
                 )
             }
-        }
         }
 
         // Settings button (not in focus chain)
@@ -599,6 +619,7 @@ fun LibraryTopMenuBar(
                 disabledContentColor = disabledIconColor
             ),
             modifier = Modifier
+                .width(actionWidth)
                 .reportSubtreeFocus { onTopBarFocusChanged?.invoke(it) }
                 .onFocusChanged { focusState ->
                     if (focusState.isFocused) onInputReceived()
@@ -623,7 +644,7 @@ fun LibraryTopMenuBar(
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 TopBarGlyph(
-                    pixelated = appFont == AppFont.PIXEL,
+                    pixelated = selectedIcon == com.twinlore.app.data.AppIcon.PIXEL,
                     materialIcon = Icons.Default.Settings,
                     pixelRes = R.drawable.ic_pixel_settings,
                     contentDescription = "Settings",
@@ -639,7 +660,7 @@ fun LibraryTopMenuBar(
 
 /**
  * Top-bar glyph that swaps the Material vector for a tintable pixel-art PNG when the Pixel
- * font is active, so the chrome matches the blocky aesthetic. Both render at 22dp; the pixel
+ * app icon is active, so the chrome matches the blocky aesthetic. Both render at 22dp; the pixel
  * variant tints the alpha mask to the same colour the Material icon would use.
  */
 @Composable

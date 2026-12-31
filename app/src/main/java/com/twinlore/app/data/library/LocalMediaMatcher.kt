@@ -105,7 +105,7 @@ class LocalMediaMatcher @Inject constructor(
     }
 
     companion object {
-        private val GUIDE_EXTS = setOf("pdf", "txt", "mht", "mhtml", "html")
+        private val GUIDE_EXTS = setOf("pdf", "cbz", "txt", "mht", "mhtml", "html")
 
         // Tag classification: maps folder/filename tokens to a stable tag string.
         private val TAG_RULES: List<Pair<Set<String>, String>> = listOf(

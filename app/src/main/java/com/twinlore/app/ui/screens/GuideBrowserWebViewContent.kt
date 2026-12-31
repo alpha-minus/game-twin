@@ -19,6 +19,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.twinlore.app.data.ignSearchFallback
+import com.twinlore.app.data.ignMissingPageJs
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
@@ -95,8 +97,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.indication
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.twinlore.app.ui.MainViewModel
 import com.twinlore.app.ui.navigation.NavigableIconButton
@@ -286,6 +286,7 @@ internal fun WebViewContent(
     assetManifestState: State<Map<String, String>> = remember { mutableStateOf(emptyMap()) }, // originalUrl → local asset path
     assetBaseDirState: State<String?> = remember { mutableStateOf(null) }, // Absolute path to guide dir
     isDataUrlLoadedState: State<Boolean> = remember { mutableStateOf(false) }, // Whether loadDataWithBaseURL is active (view.url is unreliable when true)
+    onBrowserRendererGone: ((WebView) -> Unit)? = null,
     guideThemeInject: Boolean = true,
     zoomControlsFocusRequester: FocusRequester? = null, // Focus routing: top bar DOWN → zoom controls
     topBarFocusRequester: FocusRequester? = null, // Focus routing: zoom controls UP → top bar
@@ -392,6 +393,8 @@ internal fun WebViewContent(
     val scrollMarkerHighlightTapRef = remember { mutableStateOf<((Int) -> Unit)?>(null) }
     scrollMarkerHighlightTapRef.value = onScrollMarkerHighlightTap
 
+    val currentGameName by rememberUpdatedState(gameName)
+
     // Ref so WebViewClient can call latest onOpenLinkInBrowser (factory captures once, ref stays current)
     val openLinkInBrowserRef = remember { mutableStateOf(onOpenLinkInBrowser) }
     openLinkInBrowserRef.value = onOpenLinkInBrowser
@@ -410,6 +413,9 @@ internal fun WebViewContent(
     val assetManifestRef = assetManifestState
     val assetBaseDirRef = assetBaseDirState
     val isDataUrlLoadedRef = isDataUrlLoadedState
+
+    // Overlay windows can have a service context with no Activity for a Dialog.
+    var inlineVideo by remember { mutableStateOf<View?>(null) }
 
     // WebView fills full area; top bar is drawn as overlay on top (no padding/shift)
     // requestDisallowInterceptTouchEvent is set in the WebView touch listener (DOWN + first MOVE past slop) so we don't add a full-screen pointerInput here (it was breaking TOC visibility/hit-testing).
@@ -1002,34 +1008,42 @@ internal fun WebViewContent(
                     }
                     
                     override fun onShowCustomView(view: View?, callback: WebChromeClient.CustomViewCallback?) {
-                        if (customView != null) {
-                            onHideCustomView()
+                        if (view == null || callback == null || customView != null) {
+                            callback?.onCustomViewHidden()
                             return
                         }
-                        if (view == null || callback == null) return
-                        val activity = contextAsActivity(ctx) ?: return
                         customView = view
                         customViewCallback = callback
-                        customViewDialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen).apply {
-                            setCancelable(true)
-                            setCanceledOnTouchOutside(true)
-                            setContentView(view, ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            ))
-                            setOnDismissListener {
-                                customViewCallback?.onCustomViewHidden()
-                                customViewCallback = null
-                                customView = null
-                                customViewDialog = null
-                            }
+                        val activity = contextAsActivity(ctx)
+                        if (activity == null || activity.isFinishing || activity.isDestroyed) {
+                            inlineVideo = view
+                            return
                         }
-                        customViewDialog?.show()
+                        val dialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                        customViewDialog = dialog
+                        dialog.setContentView(view, ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        ))
+                        dialog.setOnDismissListener {
+                            if (customViewDialog === dialog) onHideCustomView()
+                        }
+                        try {
+                            dialog.show()
+                        } catch (_: android.view.WindowManager.BadTokenException) {
+                            onHideCustomView()
+                        }
                     }
-                    
+
                     override fun onHideCustomView() {
-                        customViewDialog?.dismiss()
+                        val callback = customViewCallback ?: return
+                        customViewCallback = null
+                        customView = null
+                        inlineVideo = null
+                        val dialog = customViewDialog
                         customViewDialog = null
+                        dialog?.dismiss()
+                        callback.onCustomViewHidden()
                     }
 
                     override fun onReceivedTitle(view: WebView?, title: String?) {
@@ -1064,6 +1078,16 @@ internal fun WebViewContent(
                 }
                 
                 webViewClient = object : WebViewClient() {
+                    override fun onRenderProcessGone(
+                        view: WebView,
+                        detail: android.webkit.RenderProcessGoneDetail
+                    ): Boolean {
+                        val recover = onBrowserRendererGone ?: return false
+                        android.util.Log.w("GuideBrowser", "Renderer lost, crashed=${detail.didCrash()}")
+                        recover(view)
+                        return true
+                    }
+
                     // Track the last base URL (without fragment) that completed a full
                     // onPageFinished cycle. Fragment-only changes (e.g. Reddit #lightbox,
                     // Neoseeker #&gid=1&pid=2) fire onPageFinished but should not re-run
@@ -1236,8 +1260,25 @@ internal fun WebViewContent(
                         return overridden
                     }
                     
+                    override fun onReceivedHttpError(
+                        view: WebView,
+                        request: android.webkit.WebResourceRequest,
+                        errorResponse: android.webkit.WebResourceResponse
+                    ) {
+                        if (!request.isForMainFrame || errorResponse.statusCode != 404) return
+                        val url = request.url.toString()
+                        val search = ignSearchFallback(currentGameName, url) ?: return
+                        if (view.url == url) view.loadUrl(search)
+                    }
+
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
+                        val search = ignSearchFallback(currentGameName, url)
+                        if (search != null && view != null && view.url == url) {
+                            view.evaluateJavascript(ignMissingPageJs) { missing ->
+                                if (missing == "true" && view.url == url) view.loadUrl(search)
+                            }
+                        }
                         // Fragment-only change detection: if the base URL (without #fragment) is
                         // the same as the last page we fully processed, this is an in-page hash
                         // change (e.g. Reddit #lightbox, Neoseeker image gallery). Skip all heavy
@@ -2194,11 +2235,22 @@ internal fun WebViewContent(
             // Algorithmic darkening is disabled globally — CSS injection (LaunchedEffect) handles theming
         },
         onRelease = { view ->
-            (view as? android.webkit.WebView)?.destroy()
+            view.webChromeClient?.onHideCustomView()
+            view.destroy()
         },
         modifier = Modifier.fillMaxSize()
     )
     
+    inlineVideo?.let { video ->
+        BackHandler { webViewInstance?.webChromeClient?.onHideCustomView() }
+        androidx.compose.runtime.key(video) {
+            AndroidView(
+                factory = { video },
+                modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)
+            )
+        }
+    }
+
     // Apply zoom changes immediately when zoomLevel changes, preserving scroll position.
     // textZoom alters document height which shifts scroll; we capture the scroll ratio
     // beforehand, apply the new textZoom, and restore after layout settles via rAF.

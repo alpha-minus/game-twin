@@ -34,7 +34,8 @@ import com.twinlore.app.ui.screens.RAProfileScreen
 @Composable
 fun NavigationHost(
     viewModel: MainViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLibraryReady: (Boolean) -> Unit = {},
 ) {
     // CRITICAL FIX: Use collectAsState() to observe StateFlow changes
     // This ensures the composable recomposes when state changes
@@ -119,7 +120,7 @@ fun NavigationHost(
                 key.startsWith("vault_") && branchState is AppState.VaultSession -> {
                     VaultSessionScreen(
                         vaultId = branchState.vaultId,
-                        activeTab = branchState.activeTab,
+                        requestedTab = branchState.activeTab,
                         mainViewModel = viewModel,
                         modifier = Modifier.fillMaxSize(),
                         preResolvedArtworkUri = branchState.artworkUri,
@@ -129,7 +130,7 @@ fun NavigationHost(
                 key.startsWith("vault_") && branchState is AppState.MapViewer -> {
                     VaultSessionScreen(
                         vaultId = branchState.vaultId,
-                        activeTab = VaultTab.Map,
+                        requestedTab = VaultTab.Map,
                         mainViewModel = viewModel,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -143,12 +144,14 @@ fun NavigationHost(
                 }
                 key == "library" -> {
                     LibraryScreen(
+                        onLibraryReady = onLibraryReady,
                         mainViewModel = viewModel,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
                 key == "settings" -> {
                     SettingsScreen(
+                        page = viewModel.settingsPage.collectAsState().value,
                         expandAchievements = viewModel.expandAchievementsOnce.collectAsState().value,
                         onAchievementsExpanded = { viewModel.consumeExpandAchievements() },
                         onBackClick = { viewModel.exitSettings() },
@@ -185,7 +188,7 @@ fun NavigationHost(
                         lockedGameId = js?.lockedGameId,
                         lockedGameTitle = js?.lockedGameTitle,
                         onBack = { viewModel.handleBackNavigation() },
-                        onOpenSettings = { viewModel.navigateToSettings(expandAchievements = true) },
+                        onOpenSettings = { viewModel.navigateToSettings(page = com.twinlore.app.domain.SettingsPage.RETRO_ACHIEVEMENTS) },
                         onOpenStats = { viewModel.navigateToGameStats() },
                         modifier = Modifier.fillMaxSize()
                     )

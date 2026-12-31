@@ -1,7 +1,6 @@
 package com.twinlore.app.data.local
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -14,6 +13,13 @@ import java.util.Date
  */
 @Dao
 interface VaultDao {
+    @Query("SELECT * FROM vault_notes WHERE vaultId = :id")
+    fun observeNote(id: String): Flow<VaultNote?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveNote(note: VaultNote)
+
+
     /**
      * Get all vaults sorted by creation date (descending) for stable grid/carousel ordering.
      * Last-opened timestamp is tracked separately for focus positioning.
@@ -84,14 +90,35 @@ interface VaultDao {
     /**
      * Delete vault
      */
-    @Delete
-    suspend fun deleteVault(vault: VaultEntity)
+    suspend fun deleteVault(vault: VaultEntity) = deleteVaultById(vault.id)
     
     /**
      * Delete vault by ID
      */
+    @androidx.room.Transaction
+    suspend fun deleteVaultById(id: String) {
+        // CASCADE removes resource rows and SET NULL severs page links. Transfer first.
+        transferSharedResources(id)
+        deleteVaultRow(id)
+    }
+
+    @Query("""
+        UPDATE resource_files SET vault_id = COALESCE(
+            (SELECT t.vaultId FROM saved_tabs t
+             WHERE t.resource_id = resource_files.id AND t.vaultId != :id LIMIT 1),
+            (SELECT m.vaultId FROM saved_maps m
+             WHERE m.resource_id = resource_files.id AND m.vaultId != :id LIMIT 1),
+            (SELECT t.vaultId FROM page_group_entries p JOIN saved_tabs t ON t.id = p.group_tab_id
+             WHERE p.mht_resource_id = resource_files.id AND t.vaultId != :id LIMIT 1),
+            (SELECT v.id FROM vaults v WHERE v.id != :id AND
+                resource_files.id IN (v.artwork_resource_id, v.guide_resource_id, v.map_resource_id) LIMIT 1),
+            vault_id
+        ) WHERE vault_id = :id
+    """)
+    suspend fun transferSharedResources(id: String)
+
     @Query("DELETE FROM vaults WHERE id = :id")
-    suspend fun deleteVaultById(id: String)
+    suspend fun deleteVaultRow(id: String)
     
     /**
      * Update last opened timestamp

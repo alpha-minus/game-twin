@@ -11,6 +11,15 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ResourceFileDao {
 
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM saved_tabs WHERE resource_id = :id)
+            OR EXISTS(SELECT 1 FROM saved_maps WHERE resource_id = :id)
+            OR EXISTS(SELECT 1 FROM page_group_entries WHERE mht_resource_id = :id)
+            OR EXISTS(SELECT 1 FROM vaults WHERE artwork_resource_id = :id
+                OR guide_resource_id = :id OR map_resource_id = :id)
+    """)
+    suspend fun isReferenced(id: String): Boolean
+
     @Query("SELECT * FROM resource_files WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): ResourceFileEntity?
 

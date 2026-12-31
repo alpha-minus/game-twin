@@ -74,7 +74,7 @@ class MediaIndexer(
     ) : this(context, pathDao, indexDao, dirDao, sanitizer, appScope, clock = { System.currentTimeMillis() })
 
     companion object {
-        val SUPPORTED_EXTS: Set<String> = setOf("png", "jpg", "jpeg", "webp", "pdf", "txt", "mht", "mhtml", "html")
+        val SUPPORTED_EXTS: Set<String> = setOf("png", "jpg", "jpeg", "webp", "pdf", "cbz", "txt", "mht", "mhtml", "html")
 
         /**
          * True for names the walkers must never enter (directories) or index

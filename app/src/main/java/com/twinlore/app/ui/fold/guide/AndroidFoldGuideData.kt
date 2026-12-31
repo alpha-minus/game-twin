@@ -44,7 +44,15 @@ class AndroidFoldGuideData @Inject constructor(
     private val markerManager: com.twinlore.app.data.MapMarkerManager,
     private val mapThumbnailCache: com.twinlore.app.data.library.MapThumbnailCache,
     private val imageCleaner: com.twinlore.app.data.library.VaultImageCleaner,
+    raCredentials: com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository,
+    steamCredentials: com.twinlore.app.data.steam.SteamCredentialsRepository,
 ) : FoldGuideData {
+
+    override val achievementAccountsConnected = kotlinx.coroutines.flow.combine(
+        raCredentials.credentials,
+        steamCredentials.credentials,
+    ) { ra, steam -> ra != null || steam != null }
+
 
     /**
      * The guide the app has open, by the app's own definition of that.
@@ -159,6 +167,8 @@ class AndroidFoldGuideData @Inject constructor(
      */
     override suspend fun detectNewlyPlayedGame(currentVaultId: String?): FoldDetectedGame? {
         if (!settingsRepository.openLastPlayedOnLaunch.first()) return null
+        // Automatic history is settled by the main activity once it returns to the foreground.
+        if (syncLatestPlayedGameUseCase.isAutomatic()) return null
         val source = settingsRepository.lastPlayedSource.first()
         if (source == LastPlayedSource.NOT_CONFIGURED) return null
 
@@ -189,13 +199,11 @@ class AndroidFoldGuideData @Inject constructor(
         // window cannot host. Saying nothing beats naming the wrong game.
         if (syncLatestPlayedGameUseCase.pendingFuzzyMatch.value != null) return null
         if (candidate == currentVaultId) return null
-        val title = vaultRepository.getVaultById(candidate)?.name?.takeIf { it.isNotBlank() }
+        val vault = vaultRepository.getVaultById(candidate)?.takeIf { it.name.isNotBlank() }
             ?: return null
         return FoldDetectedGame(
-            vaultId = candidate,
-            title = title,
             launchMarker = marker,
-            artworkUri = artworkUriFor(candidate),
+            vault = vault,
         )
     }
 
@@ -214,11 +222,6 @@ class AndroidFoldGuideData @Inject constructor(
     override suspend fun markOpened(vaultId: String) {
         vaultRepository.updateLastOpened(vaultId)
     }
-
-    /** The vault's artwork as something Coil can load, or null when it has none. */
-    private suspend fun artworkUriFor(vaultId: String): String? =
-        vaultRepository.getVaultById(vaultId)?.artworkResourceId
-            ?.let { resourceResolver.resolve(it)?.toString() }
 
     override suspend fun refreshAwards(vaultId: String): FoldAwards? {
         // An unlinked vault has nothing to fetch, and that is not a failure to

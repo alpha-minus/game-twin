@@ -43,8 +43,8 @@ import com.twinlore.app.data.ContentSources
 import com.twinlore.app.data.FocusColor
 import com.twinlore.app.data.GuideSeries
 import com.twinlore.app.data.SeriesMatchResult
+import com.twinlore.app.data.curatedIgnGuideUrl
 import com.twinlore.app.data.ignGuideUrl
-import com.twinlore.app.data.matchSeries
 import com.twinlore.app.data.neoseekerSearchUrl
 import com.twinlore.app.data.sanitiseSiteSearchName
 import com.twinlore.app.ui.LocalCachedFocusColor
@@ -61,8 +61,9 @@ import kotlinx.coroutines.delay
  * the subtitle) to signal the curated recommendation: a [GuideSeries] match
  * (Direct → "Go to <title> walkthrough"; Hub → "Browse <series> walkthroughs"),
  * a StrategyWiki match, a GameFAQs featured-FAQ match, then a Steam Community
- * curated guide match. The GameFAQs and Steam auto rows open their specific
- * curated entry; the generic search rows below stay as fallbacks.
+ * curated guide match. Direct IGN and Neoseeker matches open the game wiki
+ * from a highlighted row. The menu uses the default source row when no direct
+ * IGN or Neoseeker match is available.
  *
  * On open, focus shifts to the first row so D-pad UP/DOWN works immediately.
  *
@@ -85,15 +86,19 @@ fun GuideFindMenu(
     onOpenSupportUrl: (String) -> Unit = {},
     onDownloadCodeWheel: (com.twinlore.app.data.codewheel.CodeWheelEntry) -> Unit = {},
 ) {
-    val seriesMatch = remember(gameName) { matchSeries(gameName) }
+    val seriesVm: GuideSeriesMatchViewModel = hiltViewModel()
+    val catalogRevision by seriesVm.catalogRevision.collectAsState()
+    val seriesMatch = remember(gameName, catalogRevision) { seriesVm.match(gameName) }
     val strategyWikiVm: StrategyWikiMatchViewModel = hiltViewModel()
-    val strategyWikiMatch = remember(gameName) { strategyWikiVm.match(gameName) }
+    val strategyWikiMatch = remember(gameName, catalogRevision) { strategyWikiVm.match(gameName) }
     val codeWheelVm: CodeWheelMatchViewModel = hiltViewModel()
-    val codeWheelMatch = remember(gameName) { codeWheelVm.match(gameName) }
+    val codeWheelMatch = remember(gameName, catalogRevision) { codeWheelVm.match(gameName) }
     val gameFaqsVm: GameFaqsMatchViewModel = hiltViewModel()
-    val gameFaqsMatch = remember(gameName) { gameFaqsVm.match(gameName) }
+    val gameFaqsMatch = remember(gameName, catalogRevision) { gameFaqsVm.match(gameName) }
     val steamGuideVm: SteamGuideMatchViewModel = hiltViewModel()
-    val steamGuideMatch = remember(gameName) { steamGuideVm.match(gameName) }
+    val steamGuideMatch = remember(gameName, catalogRevision) { steamGuideVm.match(gameName) }
+    val neoseekerVm: NeoseekerMatchViewModel = hiltViewModel()
+    val neoseekerMatch = remember(gameName) { neoseekerVm.match(gameName) }
 
     // Not a ViewModel: this is composed inside the fold panel's overlay
     // window too, where there is no activity for hiltViewModel() to scope
@@ -119,6 +124,7 @@ fun GuideFindMenu(
         modifier = Modifier.widthIn(min = 280.dp, max = 380.dp),
     ) {
         val safeName = gameName.trim()
+        val directIgnUrl = remember(safeName) { curatedIgnGuideUrl(safeName) }
         var firstRowConsumed = false
 
         // Series row (optional, top) — highlighted with focus color to mark the curated match.
@@ -260,6 +266,36 @@ fun GuideFindMenu(
             firstRowConsumed = true
         }
 
+        if (directIgnUrl != null) {
+            FindMenuRow(
+                label = AnnotatedString("IGN"),
+                subtitle = AnnotatedString("Go to walkthrough"),
+                onClick = { onPickUrl(directIgnUrl) },
+                focusColor = focusColor,
+                externalFocusRequester = if (!firstRowConsumed) firstRowFocusRequester else null,
+                highlighted = true,
+                faviconHost = "ign.com",
+                supportUrl = ContentSources.byFaviconHost("ign.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+            firstRowConsumed = true
+        }
+
+        if (neoseekerMatch != null) {
+            FindMenuRow(
+                label = AnnotatedString("Neoseeker"),
+                subtitle = AnnotatedString("Go to ${neoseekerMatch.title} walkthrough"),
+                onClick = { onPickUrl(neoseekerMatch.url) },
+                focusColor = focusColor,
+                externalFocusRequester = if (!firstRowConsumed) firstRowFocusRequester else null,
+                highlighted = true,
+                faviconHost = "neoseeker.com",
+                supportUrl = ContentSources.byFaviconHost("neoseeker.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+            firstRowConsumed = true
+        }
+
         FindMenuRow(
             label = AnnotatedString("GameFAQs"),
             subtitle = AnnotatedString("Recommended for retro games"),
@@ -270,24 +306,28 @@ fun GuideFindMenu(
             supportUrl = ContentSources.byFaviconHost("gamefaqs.gamespot.com")?.supportUrl,
             onOpenSupport = onOpenSupportUrl,
         )
-        FindMenuRow(
-            label = AnnotatedString("Neoseeker"),
-            subtitle = AnnotatedString("Recommended for retro games"),
-            onClick = { onPickUrl(neoseekerSearchUrl(safeName)) },
-            focusColor = focusColor,
-            faviconHost = "neoseeker.com",
-            supportUrl = ContentSources.byFaviconHost("neoseeker.com")?.supportUrl,
-            onOpenSupport = onOpenSupportUrl,
-        )
-        FindMenuRow(
-            label = AnnotatedString("IGN"),
-            subtitle = AnnotatedString("Game wiki & walkthrough"),
-            onClick = { onPickUrl(ignGuideUrl(safeName)) },
-            focusColor = focusColor,
-            faviconHost = "ign.com",
-            supportUrl = ContentSources.byFaviconHost("ign.com")?.supportUrl,
-            onOpenSupport = onOpenSupportUrl,
-        )
+        if (neoseekerMatch == null) {
+            FindMenuRow(
+                label = AnnotatedString("Neoseeker"),
+                subtitle = AnnotatedString("Recommended for retro games"),
+                onClick = { onPickUrl(neoseekerSearchUrl(safeName)) },
+                focusColor = focusColor,
+                faviconHost = "neoseeker.com",
+                supportUrl = ContentSources.byFaviconHost("neoseeker.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+        }
+        if (directIgnUrl == null) {
+            FindMenuRow(
+                label = AnnotatedString("IGN"),
+                subtitle = AnnotatedString("Game wiki & walkthrough"),
+                onClick = { onPickUrl(ignGuideUrl(safeName)) },
+                focusColor = focusColor,
+                faviconHost = "ign.com",
+                supportUrl = ContentSources.byFaviconHost("ign.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+        }
         FindMenuRow(
             label = AnnotatedString("Steam Community Guides"),
             subtitle = AnnotatedString("Recommended for modern games"),

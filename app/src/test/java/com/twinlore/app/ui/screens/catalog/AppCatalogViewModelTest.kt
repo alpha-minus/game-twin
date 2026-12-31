@@ -79,6 +79,7 @@ class AppCatalogViewModelTest {
         Dispatchers.setMain(testDispatcher)
         whenever(settingsRepository.catalogSelectedTab).thenReturn(tabFlow)
         whenever(settingsRepository.catalogDeviceType).thenReturn(deviceTypeFlow)
+        whenever(catalog.isCombinedPack).thenReturn(MutableStateFlow(false))
         whenever(apkDownloadManager.states).thenReturn(MutableStateFlow(emptyMap()))
         // toggleSelectAllFiltered → isAppInstalled → resolveRealPackageName
         // reads apkDownloadManager.downloadDir.listFiles(). Mock returns null

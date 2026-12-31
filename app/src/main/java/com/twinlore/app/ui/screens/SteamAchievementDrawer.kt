@@ -979,12 +979,10 @@ fun SteamAchievementContent(
                                 selectedContainerColor = accentColor,
                                 selectedLabelColor = sheetBg
                             )
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            AchievementFilterRow(
+                                shownCount = filteredAchievements.size,
+                                textColor = sheetText,
+                                modifier = Modifier.padding(vertical = 4.dp),
                             ) {
                                 var sortExpanded by remember { mutableStateOf(false) }
                                 val sortChipInteraction = remember { MutableInteractionSource() }

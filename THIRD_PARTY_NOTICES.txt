@@ -26,6 +26,7 @@ The following libraries and bundled assets are licensed under the Apache License
 Version 2.0:
 
 - AndroidX Core KTX (1.12.0) - Copyright The Android Open Source Project
+- AndroidX Media3 (1.5.1) - Copyright The Android Open Source Project
 - AndroidX Multidex (2.0.1) - Copyright The Android Open Source Project
 - Jetpack Compose BOM (2023.10.01) - Copyright The Android Open Source Project
 - Jetpack Compose UI (1.5.4) - Copyright The Android Open Source Project

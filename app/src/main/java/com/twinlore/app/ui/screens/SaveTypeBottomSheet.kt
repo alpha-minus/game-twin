@@ -1,6 +1,13 @@
 package com.twinlore.app.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.twinlore.app.data.library.TocEntry
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,11 +53,10 @@ import com.twinlore.app.ui.utils.runWithHapticAndLed
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SaveTypeBottomSheet(
-    saveAllAvailable: Boolean,
+    entries: List<TocEntry>,
     saveAllChapterCount: Int,
-    saveAllPageCount: Int = 0,
     onSaveOffline: () -> Unit,
-    onSaveAllPages: () -> Unit,
+    onSavePages: (List<TocEntry>) -> Unit,
     onSaveAsLink: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -72,14 +78,35 @@ internal fun SaveTypeBottomSheet(
     val secondaryTextColor = textColor.copy(alpha = 0.7f)
     val cardBg = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
 
+    val pages = remember(entries) { entries.groupBy { it.savedHref } }
+    val saveAllPageCount = pages.size
+    val saveAllAvailable = saveAllPageCount >= 2
+    var choosing by remember(entries) { mutableStateOf(false) }
+    fun savePages(selection: List<TocEntry>) {
+        runWithHapticAndLed(view, hapticFeedbackIntensity, ledEnabled, focusColor, ledBrightness, ledSaturationBoost, ledTurnOffTime.inactivityMs) {
+            onSavePages(selection)
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = surfaceColor,
         scrimColor = Color.Black.copy(alpha = 0.5f)
     ) {
+        if (choosing) {
+            GuidePagePicker(
+                pages = pages,
+                textColor = textColor,
+                focusColor = focusColor,
+                onBack = { choosing = false },
+                onSave = { urls -> savePages(entries.forGuidePages(urls)) }
+            )
+            return@ModalBottomSheet
+        }
         Column(
             modifier = Modifier
+                .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
@@ -137,12 +164,13 @@ internal fun SaveTypeBottomSheet(
                 textColor = textColor,
                 secondaryTextColor = secondaryTextColor,
                 enabled = saveAllAvailable,
-                onClick = {
-                    runWithHapticAndLed(view, hapticFeedbackIntensity, ledEnabled, focusColor, ledBrightness, ledSaturationBoost, ledTurnOffTime.inactivityMs) {
-                        onSaveAllPages()
-                    }
-                }
+                onClick = { savePages(entries) }
             )
+            if (saveAllAvailable) {
+                TextButton(onClick = { choosing = true }, modifier = Modifier.align(Alignment.End)) {
+                    Text("Choose chapters", color = focusColor)
+                }
+            }
             Spacer(modifier = Modifier.height(10.dp))
             SaveTypeOption(
                 icon = Icons.Default.BookmarkBorder,

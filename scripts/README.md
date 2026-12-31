@@ -228,3 +228,72 @@ device sleeps. Re-pair via Developer options. The harness's cleanup trap
 (`dumpsys battery reset` on exit) won't run if the connection is fully
 dead; reset manually with `adb shell dumpsys battery reset` after
 reconnect.
+
+## Game Twin tutorial videos
+
+The nine local previews use Android Compose components rendered under Robolectric.
+The capture test supplies sample view-model states and assembles the vault bar around
+each screen. It uses local page images for document and web content. It does not need
+player data, API keys, a running emulator or a live game.
+
+Run these commands from the repository root with the usual Android build environment,
+Python 3, Pillow, Noto Sans Regular and Bold (SIL Open Font License), and FFmpeg with libx264.
+
+```sh
+python3 scripts/render-previews.py app/build/tutorials
+./gradlew -PcaptureTutorials=true -PciTestGroup=remaining :app:testDebugUnitTest
+python3 scripts/render-previews.py app/build/tutorials --sheet
+python3 scripts/render-previews.py app/build/tutorials --encode
+```
+
+Check `app/build/tutorials/review.jpg` and play the MP4s after a UI change.
+Tap positions in `scripts/render-previews.py` refer to the 1200 × 960 capture before
+the caption band is added. The script loads the illustrated covers from
+`scripts/tour/covers` and the gameplay scene from `scripts/tour/metro-droid.png`.
+The silent videos live in `tutorials/v1/` outside the APK.
+
+### First-start tour
+
+Essentials combines Compose captures, controls from the guide, image and sleep
+previews, and original Metro-Droid artwork. The overlay and intermediate
+states are composed in `scripts/tour/story.py`. Use Python 3.10+, Pillow,
+FFmpeg and Noto Sans Mono Regular.
+
+```sh
+python3 scripts/render-previews.py app/build/tutorials
+./gradlew -PcaptureTutorials=true -PciTestGroup=remaining :app:testDebugUnitTest --tests '*TutorialCaptureTest.*'
+python3 scripts/tour/render.py app/build/tour-media
+```
+
+To rebuild Full Features from the encoded previews, run
+`python3 scripts/tour/render.py app/build/tour-media full_features`.
+In `scripts/tour/full_features.tsv`, each preview offset starts a segment
+that ends at the next offset for that clip or its end. The screenshot
+segment stops before the map demonstration. The last chapter uses
+`scripts/tour/lighting.py` for the guide settings and stick lights.
+The generated handheld illustrations in `scripts/tour/dual.png` and
+`scripts/tour/single.png` are shared by the tours. Check screen bounds,
+handle positions and LED centers if replacing them.
+
+For Essentials, the renderer reads `scripts/tour/steps.tsv`. Each row starts with a duration
+in seconds, a scene name and a reserved offset of zero. Use a title row to
+start a chapter. The renderer writes the chapter times and titles to
+`app/src/main/assets/tour_essentials.tsv`.
+Leave the caption field blank for a silent step. Append optional tap
+coordinates as tab-separated fields. Coordinates are x,y on the final 960 × 864
+frame. Check tap positions after UI changes and keep durations in sync with
+the tour labels in `strings.xml`.
+
+
+### Updating tutorial videos without an APK release
+
+Commit the replacement MP4s in `tutorials/v1/` using the existing names. Run
+`python3 scripts/tutorial-manifest.py` from the repository root in a full checkout.
+Commit the generated `app/src/main/assets/tutorials-v1.json` separately. Publish both
+commits to the public Game Twin repository, preserving the media commit SHA
+(no squash or rebase after generating the index). Verify the pinned URLs before
+merging the index into `main`. Clients check that index on playback and fall back
+to their verified local copy or the index packaged in the app. Keep v1 compatible
+with older clients. Tours refresh only when the chapter file matches the one
+shipped with the app. Ship updated chapter files and durations with the next
+APK when changing the timeline. Use a new index version for incompatible changes.

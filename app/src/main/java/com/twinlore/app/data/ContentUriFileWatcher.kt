@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.buffer
@@ -42,7 +43,6 @@ class ContentUriFileWatcher @Inject constructor(
         private const val TAG = "ContentUriFileWatcher"
         private const val FALLBACK_POLL_INTERVAL_MS = 5000L
         private const val ESDE_LOG_FILE_NAME = "es_log.txt"
-        private const val COCOON_LOG_FILE_NAME = "launch_debug.log"
         private const val RETROARCH_HISTORY_FILE_NAME = "content_history.lpl"
         private const val RETROARCH_PLAYLISTS_DIR = "playlists"
         private const val RETROARCH_BUILTIN_DIR = "builtin"
@@ -137,6 +137,22 @@ class ContentUriFileWatcher @Inject constructor(
             .map { Unit }
     }
 
+    internal fun automaticChanges(
+        enabled: Flow<Boolean>,
+        automatic: AutomaticPlayHistory,
+    ): Flow<Unit> = combine(enabled, automatic.watchRoots) { active, roots ->
+        if (active) roots else emptyList()
+    }.distinctUntilChanged().flatMapLatest { roots ->
+        if (roots.isEmpty()) return@flatMapLatest emptyFlow()
+        val observers = roots.filter { it.scheme == "content" }.map { contentObserverSignals(it) }
+        merge(fallbackPollSignals(), *observers.toTypedArray())
+            .onStart { emit(Unit) }
+            .map { automatic.watchSignature() }
+            .distinctUntilChanged()
+            .drop(1)
+            .map { Unit }
+    }
+
     private fun fallbackPollSignals(): Flow<Unit> = flow {
         while (true) {
             delay(FALLBACK_POLL_INTERVAL_MS)
@@ -206,12 +222,10 @@ class ContentUriFileWatcher @Inject constructor(
     }
 
     /**
-     * Cocoon: stat launch_debug.log directly in the selected folder.
+     * Cocoon: stat the same launch log the manual parser reads.
      */
     private fun readCocoonSignature(folderUri: Uri): FileSignature {
-        val tree = DocumentFile.fromTreeUri(context, folderUri)
-            ?: return FileSignature(SIGNATURE_IGNORED)
-        val logFile = tree.findFile(COCOON_LOG_FILE_NAME)
+        val logFile = CocoonLogParser.findLogFile(context, folderUri)
             ?: return FileSignature(SIGNATURE_IGNORED)
         if (!logFile.exists() || !logFile.canRead()) return FileSignature(SIGNATURE_IGNORED)
         return FileSignature("cocoon_log:${logFile.lastModified()}:${logFile.length()}")

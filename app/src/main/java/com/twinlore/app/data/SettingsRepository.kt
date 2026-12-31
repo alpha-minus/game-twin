@@ -1,6 +1,7 @@
 package com.twinlore.app.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -16,6 +17,7 @@ import androidx.annotation.VisibleForTesting
 import com.twinlore.app.data.fold.FoldHandleStyle
 import com.twinlore.app.data.security.AppSecret
 import com.twinlore.app.data.security.AppSecretsStore
+import com.twinlore.app.domain.AppFeature
 import com.twinlore.app.domain.Category
 import com.twinlore.app.domain.DeviceType
 import com.twinlore.app.domain.FilePickerViewMode
@@ -24,6 +26,8 @@ import com.twinlore.app.domain.SortDirection
 import com.twinlore.app.domain.LibrarySortField
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +39,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -65,6 +71,7 @@ class SettingsRepository @Inject constructor(
         
         // Settings keys
         private val THEME_KEY = stringPreferencesKey("theme")
+        private val NOTES_TEXT_ZOOM_KEY = floatPreferencesKey("notes_text_zoom")
         private val FONT_KEY = stringPreferencesKey("font")
         private val SELECTED_APP_ICON_KEY = stringPreferencesKey("selected_app_icon")
         private val ART_DISPLAY_MODE_KEY = stringPreferencesKey("art_display_mode")
@@ -104,6 +111,10 @@ class SettingsRepository @Inject constructor(
         private val FOCUS_SOUND_ENABLED_KEY = booleanPreferencesKey("focus_sound_enabled")
         private val VAULT_STORAGE_FOLDER_URI_KEY = stringPreferencesKey("vault_storage_folder_uri")
         private val HOME_FOLDER_URI_KEY = stringPreferencesKey("home_folder_uri")
+        private val INTERNAL_LIBRARY_KEY = booleanPreferencesKey("internal_library")
+        private val TOUR_PENDING_KEY = booleanPreferencesKey("tour_pending")
+        private val VISIBLE_FEATURES_KEY = stringSetPreferencesKey("visible_features")
+        internal const val INTERNAL_LIBRARY_DIRECTORY = "game-twin-library"
         // The Achievement Journey's presentation choices. They describe how a replay looks rather
         // than what it charts, so they outlive a visit the way the app's other look-and-feel
         // settings do (user request) - and none of them can invalidate a cached journey.
@@ -312,8 +323,14 @@ class SettingsRepository @Inject constructor(
     }
 
     /**
-     * Get font setting
+     * Shared by Notes in the vault and overlay, independent of guide bookmarks.
      */
+    val notesTextZoom = dataStore.data.map { it[NOTES_TEXT_ZOOM_KEY] ?: 1f }.distinctUntilChanged()
+
+    suspend fun setNotesTextZoom(zoom: Float) {
+        dataStore.edit { it[NOTES_TEXT_ZOOM_KEY] = zoom.coerceIn(0.5f, 3f) }
+    }
+
     val appFont: Flow<AppFont> = dataStore.data.map { preferences ->
         val fontValue = preferences[FONT_KEY] ?: AppFont.DEFAULT.name
         try {
@@ -797,6 +814,29 @@ class SettingsRepository @Inject constructor(
         }
     }
 
+    private val automaticPlayHistoryKey = booleanPreferencesKey("automatic_play_history")
+    private val automaticPlayHistoryWatchKey = booleanPreferencesKey("automatic_play_history_watch")
+    val automaticPlayHistoryWatch = dataStore.data.map { it[automaticPlayHistoryWatchKey] ?: true }
+
+    suspend fun setAutomaticPlayHistoryWatch(enabled: Boolean) {
+        dataStore.edit { it[automaticPlayHistoryWatchKey] = enabled }
+    }
+
+    private val automaticPlayHistoryStateKey = stringPreferencesKey("automatic_play_history_state")
+    val automaticPlayHistory = dataStore.data.map { it[automaticPlayHistoryKey] ?: false }
+    internal val automaticPlayHistoryState = dataStore.data.map { it[automaticPlayHistoryStateKey] }
+
+    internal suspend fun saveAutomaticPlayHistory(state: String, enable: Boolean = false) {
+        dataStore.edit {
+            it[automaticPlayHistoryStateKey] = state
+            if (enable) it[automaticPlayHistoryKey] = true
+        }
+    }
+
+    suspend fun useManualPlayHistory() {
+        dataStore.edit { it[automaticPlayHistoryKey] = false }
+    }
+
     /**
      * Get last played source.
      */
@@ -820,6 +860,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setLastPlayedSource(source: LastPlayedSource) {
         dataStore.edit { preferences ->
             preferences[LAST_PLAYED_SOURCE_KEY] = source.name
+            preferences[automaticPlayHistoryKey] = false
         }
     }
 
@@ -1365,16 +1406,94 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[JOURNEY_IDLE_SIGNS_KEY] = on }
     }
 
-    /**
-     * Home folder URI for the library. Replaces vaultStorageFolderUri
-     * once that refactor lands. Null until the user picks a folder at first launch.
-     */
-    val homeFolderUri: Flow<String?> = dataStore.data.map { it[HOME_FOLDER_URI_KEY] }.distinctUntilChanged()
+    val internalLibraryDirectory: File get() = File(context.filesDir, INTERNAL_LIBRARY_DIRECTORY)
+    val internalLibraryUri: Uri get() = Uri.fromFile(internalLibraryDirectory)
+
+    val homeFolderUri: Flow<String?> = dataStore.data.map { preferences ->
+        if (preferences[INTERNAL_LIBRARY_KEY] == true) internalLibraryUri.toString()
+        else preferences[HOME_FOLDER_URI_KEY]
+    }.distinctUntilChanged()
 
     suspend fun setHomeFolderUri(uri: String?) {
         dataStore.edit { preferences ->
-            if (uri != null) preferences[HOME_FOLDER_URI_KEY] = uri
-            else preferences.remove(HOME_FOLDER_URI_KEY)
+            if (uri != null && uri == internalLibraryUri.toString()) {
+                preferences[INTERNAL_LIBRARY_KEY] = true
+                preferences.remove(HOME_FOLDER_URI_KEY)
+            } else {
+                preferences.remove(INTERNAL_LIBRARY_KEY)
+                if (uri == null) preferences.remove(HOME_FOLDER_URI_KEY)
+                else preferences[HOME_FOLDER_URI_KEY] = uri
+            }
+        }
+    }
+
+    // A device ID, theme or APK update can predate first launch. Only real library
+    // data needs recovery when there is no folder. Tool choices are independent.
+    suspend fun initializeOnboarding(hasExistingLibrary: suspend () -> Boolean) = withContext(Dispatchers.IO) {
+        val current = dataStore.data.first()
+        if (hasHome(current) && current.contains(VISIBLE_FEATURES_KEY)) return@withContext
+        val useInternal = !hasHome(current) && !hasExistingLibrary()
+        dataStore.edit { preferences ->
+            if (useInternal && !hasHome(preferences)) {
+                ensureInternalLibraryDirectory()
+                preferences[INTERNAL_LIBRARY_KEY] = true
+            }
+            if (!preferences.contains(VISIBLE_FEATURES_KEY)) {
+                preferences[notesConfigured] = true
+                preferences[VISIBLE_FEATURES_KEY] = initialFeatures(preferences).map { it.name }.toSet()
+            }
+        }
+        Unit
+    }
+
+    // A missing preference includes upgrades with an already configured library.
+    // Only an explicit dismissal should suppress the offer across launches.
+    val tourPending = dataStore.data.map { it[TOUR_PENDING_KEY] != false }.distinctUntilChanged()
+
+    suspend fun dismissTour() {
+        dataStore.edit { it[TOUR_PENDING_KEY] = false }
+    }
+
+    private fun hasHome(preferences: Preferences) =
+        preferences[INTERNAL_LIBRARY_KEY] == true || !preferences[HOME_FOLDER_URI_KEY].isNullOrBlank()
+
+    fun ensureInternalLibraryDirectory() {
+        val directory = internalLibraryDirectory
+        if ((!directory.isDirectory && !directory.mkdirs()) || !directory.canWrite()) {
+            throw IOException("Could not open internal library storage.")
+        }
+    }
+
+    private fun initialFeatures(preferences: Preferences) = buildSet {
+        addAll(AppFeature.essentials)
+        if (preferences[ACHIEVEMENTS_TAB_KEY] == true) add(AppFeature.ACHIEVEMENTS)
+        if (preferences[AI_BOTTOM_TAB_KEY] == true) add(AppFeature.AI_ASSISTANT)
+    }
+
+    private val notesConfigured = booleanPreferencesKey("notes_configured")
+
+    private fun readFeatures(preferences: Preferences): Set<AppFeature> {
+        val names = preferences[VISIBLE_FEATURES_KEY] ?: return initialFeatures(preferences)
+        return AppFeature.entries.filterTo(mutableSetOf()) { it.name in names }
+            .apply { if (preferences[notesConfigured] != true) add(AppFeature.NOTES) }
+            .let(AppFeature::withDependencies)
+    }
+
+    val visibleFeatures: Flow<Set<AppFeature>> = dataStore.data.map(::readFeatures).distinctUntilChanged()
+
+    suspend fun setVisibleFeatures(features: Set<AppFeature>) {
+        dataStore.edit { preferences ->
+            preferences[notesConfigured] = true
+            preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(features).map { it.name }.toSet()
+        }
+    }
+
+    suspend fun setFeatureVisible(feature: AppFeature, visible: Boolean) {
+        dataStore.edit { preferences ->
+            val current = readFeatures(preferences)
+            val updated = if (visible) current + feature else current - feature
+            preferences[notesConfigured] = true
+            preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(updated).map { it.name }.toSet()
         }
     }
 
@@ -2110,19 +2229,6 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[AI_AUTO_SCREENSHOT_KEY] = enabled }
     }
 
-    // Show the AI assistant as a bottom-bar tab (default on).
-    val aiBottomTabVisible: Flow<Boolean> = dataStore.data.map { it[AI_BOTTOM_TAB_KEY] ?: true }
-
-    suspend fun setAiBottomTabVisible(visible: Boolean) {
-        dataStore.edit { it[AI_BOTTOM_TAB_KEY] = visible }
-    }
-
-    val achievementsTabVisible: Flow<Boolean> = dataStore.data.map { it[ACHIEVEMENTS_TAB_KEY] ?: true }
-
-    suspend fun setAchievementsTabVisible(visible: Boolean) {
-        dataStore.edit { it[ACHIEVEMENTS_TAB_KEY] = visible }
-    }
-
     /**
      * The app wallpaper: a picture or animation the user picked in Settings, drawn behind the
      * library (and the Journey stage). Null when none set.
@@ -2157,7 +2263,8 @@ enum class LastPlayedSource {
     RETROARCH,
     ES_DE,
     COCOON,
-    ACHIEVEMENTS
+    ACHIEVEMENTS,
+    NEOSTATION, // Auto Detect only
 }
 
 /**

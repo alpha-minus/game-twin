@@ -70,7 +70,7 @@ fun StatusReadouts(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ConnectionMark(network, color, pixelFont)
+        ConnectionMark(network, color, com.twinlore.app.ui.LocalPixelIcons.current)
         Text(
             text = time,
             color = color,

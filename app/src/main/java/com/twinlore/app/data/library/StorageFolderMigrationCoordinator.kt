@@ -5,26 +5,14 @@ import com.twinlore.app.data.SettingsRepository
 import com.twinlore.app.data.local.ResourceFileDao
 import com.twinlore.app.data.local.VaultDao
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.nio.file.Files
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Coordinates the "user changes their storage folder" flow. Walks every
- * `resource_files` row whose backing file lives under the old tree (i.e.
- * [com.twinlore.app.data.local.ResourceFileEntity.homeRelativePath] is
- * non-null), copies it into the same relative position under the new tree,
- * and rewrites the row.
- *
- * Rows with only [com.twinlore.app.data.local.ResourceFileEntity.absolutePath]
- * (LINK_IN_PLACE'd files outside any storage folder) are left alone — their
- * source files don't move when the storage folder URI changes.
- *
- * The new URI is persisted to [SettingsRepository.setHomeFolderUri] only
- * after the loop completes; mid-failure leaves the old URI active and the
- * partially copied files orphaned in the new tree (the user can clean up
- * via the system files app if needed).
- */
+/** Copy path-preserving resources, leaving the old library usable on failure. */
 @Singleton
 class StorageFolderMigrationCoordinator @Inject constructor(
     private val resourceDao: ResourceFileDao,
@@ -45,67 +33,140 @@ class StorageFolderMigrationCoordinator @Inject constructor(
         resourceDao.getAllOnce().count { it.homeRelativePath != null }
     }
 
-    /**
-     * Copy every storage-rooted file from [oldTreeUri] to [newTreeUri], updating
-     * the matching `resource_files` row to point at its new location. Per-row
-     * failures are reported via [progress] but do not abort the loop.
-     *
-     * Persists [newTreeUri] to settings on completion regardless of how many
-     * rows succeeded — the caller has already taken persistable permission for
-     * it and the user has explicitly asked to switch.
-     */
+    /** Publish a verified snapshot before switching. Only retire verified app storage originals. */
     suspend fun migrate(
         oldTreeUri: Uri,
         newTreeUri: Uri,
+        persist: (suspend () -> LibraryFileSaveOutcome?)? = null,
         progress: (Progress) -> Unit
     ): Int = withContext(Dispatchers.IO) {
+        if (oldTreeUri == newTreeUri) return@withContext 0
         val rows = resourceDao.getAllOnce().filter { it.homeRelativePath != null }
-        val total = rows.size
+        val moving = folder.isDefaultHome(oldTreeUri)
+        if (moving) requireNotNull(persist)
+        val manifests = mutableSetOf<String>()
+        val indexedPaths = rows.mapTo(mutableSetOf()) { requireNotNull(it.homeRelativePath) }
+        rows.filter { it.kind == "group_page" }.mapTo(indexedPaths) {
+            requireNotNull(it.homeRelativePath).substringBeforeLast('/') + "/manifest.json"
+        }
+        val extraFiles = if (oldTreeUri == settings.internalLibraryUri) {
+            val root = settings.internalLibraryDirectory
+            if (newTreeUri.scheme == "file") {
+                val destination = File(requireNotNull(newTreeUri.path)).canonicalFile.toPath()
+                val source = root.canonicalFile.toPath()
+                require(!destination.startsWith(source) && !source.startsWith(destination)) {
+                    "Choose a separate folder for the library."
+                }
+            }
+            // The private library can contain files a user has yet to attach to a vault.
+            root.walkTopDown()
+                .onEnter { !Files.isSymbolicLink(it.toPath()) && it.name !in setOf(".stfolder", ".stversions") }
+                .onFail { _, error -> throw error }
+                .filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }
+                .map { it.relativeTo(root).invariantSeparatorsPath to Uri.fromFile(it) }
+                .filterNot { (path, _) ->
+                    path in indexedPaths || path.endsWith(".partial") || path.endsWith(".gametwin", ignoreCase = true)
+                }
+                .toList()
+        } else emptyList()
+        val total = rows.size + extraFiles.size
         var migrated = 0
-        var failed = 0
+
         rows.forEachIndexed { idx, row ->
             progress(Progress.Working(idx + 1, total, row.filename))
             try {
                 val sourceUri = folder.resolveInTree(oldTreeUri, row.homeRelativePath!!)
                     ?: throw java.io.FileNotFoundException("Source not found: ${row.homeRelativePath}")
-                val vault = row.vaultId?.let { vaultDao.getVaultById(it) }
-                // resolveFolderName falls back to sanitizeForPath(name) for legacy
-                // vaults whose folder_name column is null (migrations against
-                // pre-29 rows always hit the fallback path).
-                val vaultDirName = vault
-                    ?.let { LibraryFolderManager.resolveFolderName(it) }
-                    ?: LibraryFolderManager.sanitizeForPath("Unnamed")
-                val outcome = folder.copyUriIntoTree(
-                    sourceUri = sourceUri,
-                    destTreeUri = newTreeUri,
-                    vaultDirName = vaultDirName,
-                    suggestedFilename = row.filename,
-                    mimeType = row.mimeType
-                ) ?: throw java.io.IOException("Copy failed for ${row.filename}")
-
-                resourceDao.update(
-                    row.copy(
-                        homeRelativePath = outcome.homeRelativePath,
-                        absolutePath = outcome.absolutePath,
-                        lastSeenAt = System.currentTimeMillis()
-                    )
-                )
-                // True move: drop the source after the copy + DB update succeeded.
-                // Best-effort — a stale source file in the old tree is harmless
-                // (the row no longer references it) and the user can clean up
-                // via the system files app if needed.
-                folder.deleteAt(sourceUri)
+                folder.copyVerified(sourceUri, newTreeUri, requireNotNull(row.homeRelativePath), row.id)
+                if (row.kind == "group_page") {
+                    val manifest = row.homeRelativePath.substringBeforeLast('/') + "/manifest.json"
+                    if (manifests.add(manifest)) folder.resolveInTree(oldTreeUri, manifest)?.let {
+                        folder.copyVerified(it, newTreeUri, manifest, "manifest")
+                    }
+                }
                 migrated++
-            } catch (e: Throwable) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 progress(Progress.Failed(row.id, e))
-                failed++
+                throw java.io.IOException("Could not copy ${row.filename}. Original library kept.", e)
             }
         }
-        settings.setHomeFolderUri(newTreeUri.toString())
-        // Every row just moved to a new tree Uri (or was left behind under the
-        // old one); any Uri cached from before this run is no longer trustworthy.
-        resourceResolver.invalidateAll()
-        progress(Progress.Done(migrated, failed))
+        extraFiles.forEachIndexed { index, (path, uri) ->
+            ensureActive()
+            progress(Progress.Working(rows.size + index + 1, total, path.substringAfterLast('/')))
+            try {
+                folder.copyVerified(uri, newTreeUri, path, null)
+                migrated++
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                progress(Progress.Failed(path, e))
+                throw java.io.IOException("Could not copy ${path.substringAfterLast('/')}. Original library kept.", e)
+            }
+        }
+        val paths = rows.associate { it.id to it.homeRelativePath }
+        suspend fun checkInventory() {
+            check(resourceDao.getAllOnce().filter { it.homeRelativePath != null }
+                .associate { it.id to it.homeRelativePath } == paths) {
+                "Library changed during copy. Retry after downloads finish."
+            }
+        }
+        checkInventory()
+        val device = if (persist != null) {
+            check(folder.homeFolderUri() == oldTreeUri)
+            val id = settings.getOrCreateDeviceId()
+            val snapshot = checkNotNull(persist()) { "Could not save library. Originals kept." }
+            check(snapshot.sizeBytes > 0 &&
+                folder.resolveInTree(newTreeUri, LibraryFileStore.fileName(id)) == snapshot.fileUri)
+            id
+        } else null
+        try {
+            settings.setHomeFolderUri(newTreeUri.toString())
+            resourceResolver.invalidateAll()
+            if (persist != null) {
+                check(folder.homeFolderUri() == newTreeUri)
+                for (row in rows) {
+                    val path = requireNotNull(row.homeRelativePath)
+                    val target = checkNotNull(folder.resolveInTree(newTreeUri, path))
+                    val resolved = checkNotNull(resourceResolver.resolve(row.id))
+                    check(resolved == target || (target.scheme == "content" &&
+                        folder.homeFolderFsRoot()?.let { Uri.fromFile(java.io.File(it, path)) } == resolved))
+                    check(folder.digest(resolved) == folder.digest(checkNotNull(folder.resolveInTree(oldTreeUri, path))))
+                }
+                checkInventory()
+            }
+        } catch (failure: Exception) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                settings.setHomeFolderUri(oldTreeUri.toString())
+                resourceResolver.invalidateAll()
+            }
+            throw failure
+        }
+        // Cleanup is optional after commit. Never roll back to a partially retired home.
+        if (moving && device != null) try {
+            val current = resourceDao.getAllOnce()
+            val linked = current.mapNotNull { it.absolutePath }.map { raw ->
+                val uri = Uri.parse(raw)
+                java.io.File(if (uri.scheme == "file") requireNotNull(uri.path) else raw).canonicalPath.lowercase()
+            }.toSet()
+            val linkedPaths = current.filter { it.source == "local_link" }
+                .mapNotNull { it.homeRelativePath?.lowercase() }.toSet()
+            fun isLinked(path: String) = path.lowercase() in linkedPaths ||
+                java.io.File(oldTreeUri.path, path).canonicalPath.lowercase() in linked
+            for (row in rows) {
+                val path = requireNotNull(row.homeRelativePath)
+                if (row.source != "local_link" && !isLinked(path))
+                    folder.retireAppFile(oldTreeUri, newTreeUri, path, row.id)
+            }
+            for (path in manifests) if (!isLinked(path))
+                folder.retireAppFile(oldTreeUri, newTreeUri, path, "manifest")
+            if (!isLinked(LibraryFileStore.fileName(device)))
+                folder.retireAppSnapshot(oldTreeUri, newTreeUri, device)
+        } catch (e: Exception) {
+            android.util.Log.w("Storage", "Keeping remaining originals after migration", e)
+        }
+        progress(Progress.Done(migrated, 0))
         migrated
     }
 

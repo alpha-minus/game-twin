@@ -30,7 +30,7 @@ import com.twinlore.app.ui.navigation.NavigableTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.FindInPage
-import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.AutoStories
@@ -482,7 +482,7 @@ fun PdfGuideViewer(
                         // reached through mainViewModel.
                         if (mainViewModel != null) {
                             com.twinlore.app.ui.navigation.NavigableIconButton(
-                                imageVector = Icons.Default.FolderOpen,
+                                imageVector = Icons.Default.ArrowBack,
                                 contentDescription = "Guide picker",
                                 onClick = { onShowGuidePicker(); updateInteraction() },
                                 focusId = "pdf_guide_picker",

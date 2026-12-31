@@ -1,7 +1,7 @@
 package com.twinlore.app.ui.fold.guide
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -44,6 +44,8 @@ class FoldGuideBottomBarTest {
                 FoldPanelSurface.GUIDE,
                 FoldPanelSurface.IMAGE,
                 FoldPanelSurface.AWARDS,
+                FoldPanelSurface.CHECKLIST,
+                FoldPanelSurface.NOTES,
                 FoldPanelSurface.SETTINGS,
             ),
             FoldPanelSurface.entries,
@@ -66,15 +68,9 @@ class FoldGuideBottomBarTest {
         assertEquals("Library", FOLD_GUIDE_LIBRARY_LABEL)
     }
 
-    /**
-     * The same mark the app's own vault bottom bar puts on Library
-     * (`VaultSessionScreen.kt:1043`). Both bars sit under the same game and do
-     * the same job, and a back arrow says "out of here" where a grid says
-     * "another view of this".
-     */
     @Test
-    fun `the library entry wears the app's own back arrow`() {
-        assertEquals(Icons.Default.ArrowBack, foldLibraryIcon())
+    fun `Library uses the home icon in the overlay`() {
+        assertEquals(Icons.Default.Home, foldLibraryIcon())
     }
 
     /**

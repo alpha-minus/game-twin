@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FitScreen
-import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.RotateLeft
@@ -540,7 +540,7 @@ fun CodeWheelViewerScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     IconButton(onClick = { onShowGuidePicker(); touchInteraction() }) {
-                        Icon(Icons.Filled.FolderOpen, contentDescription = "Guide picker")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "Guide picker")
                     }
                     Text(
                         text = guide.displayTitle,

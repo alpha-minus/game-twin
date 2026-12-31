@@ -1,5 +1,7 @@
 package com.twinlore.app.di
 
+import com.twinlore.app.data.AutomaticPlayHistory
+import com.twinlore.app.data.ContentUriFileWatcher
 import com.twinlore.app.data.LastPlayedSource
 import com.twinlore.app.data.SettingsRepository
 import com.twinlore.app.data.TrackedFileSource
@@ -54,7 +56,11 @@ object AppModule {
      */
     @Provides
     @Singleton
-    fun provideTrackedFileSource(settingsRepository: SettingsRepository): TrackedFileSource {
+    fun provideTrackedFileSource(
+        settingsRepository: SettingsRepository,
+        watcher: ContentUriFileWatcher,
+        automatic: AutomaticPlayHistory,
+    ): TrackedFileSource {
         val uriFlow = combine(
             settingsRepository.lastPlayedSource,
             settingsRepository.retroArchHistoryFolder,
@@ -66,7 +72,7 @@ object AppModule {
                 LastPlayedSource.ES_DE -> esdeUri
                 LastPlayedSource.COCOON -> cocoonUri
                 LastPlayedSource.ACHIEVEMENTS -> null
-                LastPlayedSource.NOT_CONFIGURED -> null
+                LastPlayedSource.NEOSTATION, LastPlayedSource.NOT_CONFIGURED -> null
             }
         }
         // Auto-refresh applies to file-based detection sources only: ES-DE
@@ -77,14 +83,21 @@ object AppModule {
         // the gating logic changed.
         val enabledFlow = combine(
             settingsRepository.lastPlayedSource,
-            settingsRepository.retroArchAutoRefresh
-        ) { source, auto ->
-            auto && (source == LastPlayedSource.ES_DE || source == LastPlayedSource.COCOON)
+            settingsRepository.retroArchAutoRefresh,
+            settingsRepository.automaticPlayHistory,
+        ) { source, auto, automaticMode ->
+            !automaticMode && auto && (source == LastPlayedSource.ES_DE || source == LastPlayedSource.COCOON)
         }
         return TrackedFileSource(
             uriFlow = uriFlow,
             enabledFlow = enabledFlow,
-            sourceFlow = settingsRepository.lastPlayedSource
+            sourceFlow = settingsRepository.lastPlayedSource,
+            automaticChanges = watcher.automaticChanges(
+                combine(settingsRepository.automaticPlayHistory, settingsRepository.automaticPlayHistoryWatch) { active, watch ->
+                    active && watch
+                },
+                automatic,
+            ),
         )
     }
 
@@ -166,7 +179,8 @@ object AppModule {
         @ApplicationContext context: android.content.Context,
         folder: com.twinlore.app.data.library.LibraryFolderManager,
         savedTabDao: com.twinlore.app.data.local.SavedTabDao,
-        vaultDao: com.twinlore.app.data.local.VaultDao
+        vaultDao: com.twinlore.app.data.local.VaultDao,
+        resourceDao: com.twinlore.app.data.local.ResourceFileDao
     ): com.twinlore.app.data.GroupsFolderResolver =
         object : com.twinlore.app.data.GroupsFolderResolver {
             override suspend fun resolve(groupTabId: String): java.io.File {
@@ -207,19 +221,8 @@ object AppModule {
                 }
             }
 
-            override suspend fun deleteOnDisk(groupTabId: String) {
-                val tab = savedTabDao.getTabById(groupTabId) ?: return
-                val vault = tab.vaultId.let { vaultDao.getVaultById(it) } ?: return
-                val vaultName = com.twinlore.app.data.library.LibraryFolderManager.resolveFolderName(vault)
-                if (tab.groupFolderName != null) {
-                    com.twinlore.app.data.library.PageGroupSaveTargets.deleteGroupFolder(
-                        context, folder, vaultName, tab.groupFolderName
-                    )
-                } else {
-                    com.twinlore.app.data.library.PageGroupSaveTargets.legacyDeleteGroupFolder(
-                        context, folder, vaultName, groupTabId
-                    )
-                }
+            override suspend fun removePages(rows: List<com.twinlore.app.data.local.ResourceFileEntity>) {
+                folder.removeOwned(rows, resourceDao)
             }
         }
 }

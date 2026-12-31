@@ -189,11 +189,12 @@ open class VaultRepository @Inject constructor(
         source: String? = null,
         raGameId: String? = null,
         steamAppId: String? = null,
-        launchIntentJson: String? = null
+        launchIntentJson: String? = null,
+        matchRomFilename: Boolean = true
     ): Result<Vault> {
         return try {
             // Try to resolve existing vault (skip when creating from RA last-played with no path/filename)
-            val existing = resolveVaultIdentity(romPath, romFilename, name)
+            val existing = resolveVaultIdentity(romPath, romFilename.takeIf { matchRomFilename }, name)
             if (existing != null) {
                 return Result.success(existing)
             }
@@ -338,7 +339,7 @@ open class VaultRepository @Inject constructor(
         return try {
             val entity = vaultDao.getVaultById(vaultId)
             val name = entity?.name
-            val folderName = entity?.let { LibraryFolderManager.resolveFolderName(it) }
+            val ownedCandidates = resourceFileDao.getForVaultOnce(vaultId)
             val mapIds = resourceFileDao.getForVaultAndKindOnce(vaultId, com.twinlore.app.domain.ResourceKind.MAP.raw).map { it.id }
             // Fetch deviceId before the transaction — it's a DataStore suspend call, not DB work.
             val deviceId = settingsRepository.getOrCreateDeviceId()
@@ -355,14 +356,7 @@ open class VaultRepository @Inject constructor(
             withContext(Dispatchers.IO) {
                 artworkThumbnailCache.invalidate(vaultId)
                 mapThumbnailCache.invalidateAll(mapIds)
-                // Remove the on-disk vault folder. Best-effort: a failure here must
-                // not fail the delete (the DB row is already gone).
-                if (!folderName.isNullOrBlank()) {
-                    runCatching { libraryFolderManager.deleteChildDir(folderName) }
-                        .onFailure {
-                            android.util.Log.w("VaultRepository", "deleteChildDir failed for '$folderName'", it)
-                        }
-                }
+                libraryFolderManager.removeOwned(ownedCandidates, resourceFileDao)
             }
             Result.success(name)
         } catch (e: Exception) {
@@ -374,6 +368,11 @@ open class VaultRepository @Inject constructor(
      * Delete all vaults from the database. Used when storage folder changes
      * (non-migration path) to wipe stale entries before re-discovering.
      */
+    suspend fun storageResources() = resourceFileDao.getAllOnce()
+
+    suspend fun removeResetFiles(rows: List<com.twinlore.app.data.local.ResourceFileEntity>): Int =
+        libraryFolderManager.removeOwned(rows, resourceFileDao)
+
     suspend fun deleteAllVaults() {
         vaultDao.deleteAllVaults()
     }
@@ -641,6 +640,7 @@ open class VaultRepository @Inject constructor(
                 throw t
             }
 
+            libraryFolderManager.recordCreated(outcome.uri, id)
             if (kind == com.twinlore.app.domain.ResourceKind.MAP) {
                 mapThumbnailCache.warmGenerateAsync(id) { resourceResolver.resolve(id) }
             }

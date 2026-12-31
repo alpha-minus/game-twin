@@ -1,12 +1,8 @@
 package com.twinlore.app.data
 
-import android.content.Context
-import android.util.Log
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.twinlore.app.data.catalog.GameTwinCatalogs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,141 +11,103 @@ import javax.inject.Singleton
  */
 @Singleton
 class GameNameSuggestionProvider @Inject constructor(
-    @ApplicationContext private val context: Context
+    private val catalogs: GameTwinCatalogs,
 ) {
+    val catalogRevision = catalogs.revision
+
     companion object {
-        private const val TAG = "GameNameSuggestionProvider"
-        private const val CSV_ASSET_PATH = "retro_and_indie_games_unique.csv"
+        internal const val CSV_ASSET_PATH = "retro_and_indie_games_unique.csv"
         private const val MAX_SUGGESTIONS = 10
-    }
-    
-    private var cachedGameNames: List<String>? = null
-    
-    /**
-     * Load game names from CSV asset file.
-     *
-     * Dedup strategy: each row's title is reduced to a canonical form by
-     * lowercasing and collapsing non-alphanumeric runs to a single space.
-     * The full title (including subtitles) is preserved — e.g. "Hollow Knight"
-     * and "Hollow Knight: Silksong" are distinct entries. Only true casing/
-     * punctuation variants collapse: "ELDEN RING" and "Elden Ring" → same key.
-     * For each canonical group we keep the "nicest" display form (prefer mixed
-     * case over ALL-CAPS).
-     */
-    private suspend fun loadGameNames(): List<String> = withContext(Dispatchers.IO) {
-        try {
-            val inputStream = context.assets.open(CSV_ASSET_PATH)
-            val reader = BufferedReader(InputStreamReader(inputStream))
+        private val nonAlphanumeric = Regex("[^a-z0-9]+")
 
+        /** Keep one display title per canonical spelling, including subtitles. */
+        internal fun parse(csv: String): List<String> {
+            val lines = csv.lineSequence().iterator()
+            require(lines.hasNext() && lines.next().removePrefix("\uFEFF") == "Console,Title,Genre") {
+                "Unexpected game list header"
+            }
             val canonicalToDisplay = linkedMapOf<String, String>()
+            lines.forEach { line ->
+                val gameName = parseCsvTitle(line)
+                val key = canonicalTitle(gameName)
+                if (key.isNotBlank()) {
+                    val current = canonicalToDisplay[key]
+                    if (current == null || isNicerDisplay(gameName, current)) {
+                        canonicalToDisplay[key] = gameName
+                    }
+                }
+            }
+            return canonicalToDisplay.values.toList()
+        }
 
-            // Skip header line
-            reader.readLine()
+        /**
+         * Parse the Title field (column 2) from a CSV line, handling quoted fields
+         * that may contain commas (e.g. `Steam,"Warhammer 40,000: Boltgun",Various`).
+         */
+        private fun parseCsvTitle(line: String): String {
+            // Find start of second field
+            val firstComma = line.indexOf(',')
+            if (firstComma < 0) return ""
+            val afterFirst = firstComma + 1
+            if (afterFirst >= line.length) return ""
 
-            reader.useLines { lines ->
-                lines.forEach { line ->
-                    try {
-                        val gameName = parseCsvTitle(line)
-                        if (gameName.isNotBlank()) {
-                            val key = canonicalTitle(gameName)
-                            if (key.isNotBlank()) {
-                                val current = canonicalToDisplay[key]
-                                if (current == null || isNicerDisplay(gameName, current)) {
-                                    canonicalToDisplay[key] = gameName
-                                }
-                            }
+            return if (line[afterFirst] == '"') {
+                // Quoted field — find closing quote (handle escaped "" as literal ")
+                val start = afterFirst + 1
+                val sb = StringBuilder()
+                var i = start
+                while (i < line.length) {
+                    if (line[i] == '"') {
+                        if (i + 1 < line.length && line[i + 1] == '"') {
+                            sb.append('"')
+                            i += 2
+                        } else {
+                            break
                         }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Error parsing CSV line: $line", e)
-                    }
-                }
-            }
-
-            Log.d(TAG, "Loaded ${canonicalToDisplay.size} unique game names from CSV (deduped by canonical title)")
-            canonicalToDisplay.values.toList()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error loading CSV file", e)
-            emptyList()
-        }
-    }
-
-    /**
-     * Parse the Title field (column 2) from a CSV line, handling quoted fields
-     * that may contain commas (e.g. `Steam,"Warhammer 40,000: Boltgun",Various`).
-     */
-    private fun parseCsvTitle(line: String): String {
-        // Find start of second field
-        val firstComma = line.indexOf(',')
-        if (firstComma < 0) return ""
-        val afterFirst = firstComma + 1
-        if (afterFirst >= line.length) return ""
-
-        return if (line[afterFirst] == '"') {
-            // Quoted field — find closing quote (handle escaped "" as literal ")
-            val start = afterFirst + 1
-            val sb = StringBuilder()
-            var i = start
-            while (i < line.length) {
-                if (line[i] == '"') {
-                    if (i + 1 < line.length && line[i + 1] == '"') {
-                        sb.append('"')
-                        i += 2
                     } else {
-                        break
+                        sb.append(line[i])
+                        i++
                     }
-                } else {
-                    sb.append(line[i])
-                    i++
                 }
+                sb.toString().trim()
+            } else {
+                // Unquoted field — take until next comma
+                val nextComma = line.indexOf(',', afterFirst)
+                if (nextComma < 0) line.substring(afterFirst).trim()
+                else line.substring(afterFirst, nextComma).trim()
             }
-            sb.toString().trim()
-        } else {
-            // Unquoted field — take until next comma
-            val nextComma = line.indexOf(',', afterFirst)
-            if (nextComma < 0) line.substring(afterFirst).trim()
-            else line.substring(afterFirst, nextComma).trim()
+        }
+
+        /**
+         * Reduce a game title to a dedup key. Lowercases and normalizes every
+         * non-alphanumeric run to a single space. The full title including
+         * subtitles is preserved so distinct games sharing a franchise name
+         * (e.g. "Hollow Knight" vs "Hollow Knight: Silksong") remain separate.
+         *
+         * Examples:
+         *  - "Elden Ring", "ELDEN RING", "Elden_Ring" → "elden ring"
+         *  - "Hollow Knight: Silksong" → "hollow knight silksong"
+         *  - "Hollow Knight" → "hollow knight"
+         */
+        private fun canonicalTitle(name: String): String {
+            return name
+                .lowercase()
+                .replace(nonAlphanumeric, " ")
+                .trim()
+                .replace(Regex("\\s+"), " ")
+        }
+
+        /** True if [candidate] should replace [current] as the display form for a
+         *  canonical group. Shorter wins; on ties prefer the less-shouty casing. */
+        private fun isNicerDisplay(candidate: String, current: String): Boolean {
+            if (candidate.length < current.length) return true
+            if (candidate.length > current.length) return false
+            val candidateLowerCount = candidate.count { it.isLowerCase() }
+            val currentLowerCount = current.count { it.isLowerCase() }
+            return candidateLowerCount > currentLowerCount
         }
     }
 
-    /**
-     * Reduce a game title to a dedup key. Lowercases and normalizes every
-     * non-alphanumeric run to a single space. The full title including
-     * subtitles is preserved so distinct games sharing a franchise name
-     * (e.g. "Hollow Knight" vs "Hollow Knight: Silksong") remain separate.
-     *
-     * Examples:
-     *  - "Elden Ring", "ELDEN RING", "Elden_Ring" → "elden ring"
-     *  - "Hollow Knight: Silksong" → "hollow knight silksong"
-     *  - "Hollow Knight" → "hollow knight"
-     */
-    private fun canonicalTitle(name: String): String {
-        return name
-            .lowercase()
-            .replace(Regex("[^a-z0-9]+"), " ")
-            .trim()
-            .replace(Regex("\\s+"), " ")
-    }
-
-    /** True if [candidate] should replace [current] as the display form for a
-     *  canonical group. Shorter wins; on ties prefer the less-shouty casing. */
-    private fun isNicerDisplay(candidate: String, current: String): Boolean {
-        if (candidate.length < current.length) return true
-        if (candidate.length > current.length) return false
-        val candidateLowerCount = candidate.count { it.isLowerCase() }
-        val currentLowerCount = current.count { it.isLowerCase() }
-        return candidateLowerCount > currentLowerCount
-    }
-    
-    /**
-     * Get cached game names, loading if necessary
-     */
-    private suspend fun getGameNames(): List<String> {
-        if (cachedGameNames == null) {
-            cachedGameNames = loadGameNames()
-        }
-        return cachedGameNames ?: emptyList()
-    }
-    
     /**
      * Normalize a string for better matching
      * - Convert to lowercase
@@ -238,7 +196,7 @@ class GameNameSuggestionProvider @Inject constructor(
         val queryLower = query.trim().lowercase()
         val queryNormalized = normalizeString(query)
         val queryTokens = queryNormalized.split(" ").filter { it.isNotBlank() }
-        val gameNames = getGameNames()
+        val gameNames = catalogs.gameNames.get()
         
         // Calculate similarity scores with similarity ratio
         data class SuggestionScore(val gameName: String, val score: Int, val similarityRatio: Double)

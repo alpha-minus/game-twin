@@ -6,14 +6,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.hardware.display.DisplayManager
 import android.net.Uri
-import android.app.Activity
 import android.app.Dialog
 import android.content.ContextWrapper
 import android.content.res.Configuration
-import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.view.Display
 import android.os.Message
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -181,6 +179,7 @@ import androidx.activity.compose.BackHandler
 import android.util.Log
 import android.graphics.BitmapFactory
 import com.twinlore.app.data.SearchEngine
+import com.twinlore.app.services.ScreenCaptureConsentActivity
 import com.twinlore.app.services.ScreenCaptureService
 import com.twinlore.app.domain.FilePickerViewMode
 import com.twinlore.app.domain.FilePickerSortField
@@ -375,41 +374,7 @@ fun MapTabContent(
     }
 
     // --- Screenshot capture ---
-    val displayManager = remember { context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager }
-    val hasMultipleDisplays = remember {
-        val allDisplays = displayManager.getDisplays()
-        val presentationDisplays = displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-        android.util.Log.d("MapTabContent", "Displays: total=${allDisplays.size}, presentation=${presentationDisplays.size}, ids=${allDisplays.map { it.displayId }}")
-        true // Always show for now; refine detection later
-    }
-
-    // Capture the display the APP'S WINDOW is actually on — not a hardcoded
-    // `displays[1]` (the old code always targeted the 2nd display in the list,
-    // so the screenshot was the same screen regardless of where the app was
-    // running). Resolved fresh at capture time via the root view's attached
-    // display, so it stays correct if the app moves between displays
-    // (built-in <-> external/desktop) within a session.
-    val resolveCaptureDisplayId: () -> Int = {
-        rootView.display?.displayId ?: android.view.Display.DEFAULT_DISPLAY
-    }
-
-    // MediaProjection — service stays alive so the permission dialog only shows once per session.
-    // Subsequent taps send ACTION_CAPTURE to the running service.
-    val screenshotPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            val saveDir = File(context.cacheDir, "screenshots").absolutePath
-            val serviceIntent = Intent(context, ScreenCaptureService::class.java).apply {
-                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
-                putExtra(ScreenCaptureService.EXTRA_DATA, result.data)
-                putExtra(ScreenCaptureService.EXTRA_SAVE_DIR, saveDir)
-                putExtra(ScreenCaptureService.EXTRA_DISPLAY_ID, resolveCaptureDisplayId())
-                putExtra(ScreenCaptureService.EXTRA_REQUEST_TAG, SCREENSHOT_TAG_MAP)
-            }
-            context.startForegroundService(serviceIntent)
-        }
-    }
+    val hasMultipleDisplays = true // Also offer screenshots on single-display devices.
 
     // Broadcast receiver for screenshot result and projection-lost
     DisposableEffect(Unit) {
@@ -467,19 +432,9 @@ fun MapTabContent(
     }
 
     val onTakeScreenshot: () -> Unit = {
-        if (ScreenCaptureService.isRunning) {
-            // Service already has a live projection — just trigger another capture
-            val serviceIntent = Intent(context, ScreenCaptureService::class.java).apply {
-                action = ScreenCaptureService.ACTION_CAPTURE
-                putExtra(ScreenCaptureService.EXTRA_SAVE_DIR, File(context.cacheDir, "screenshots").absolutePath)
-                putExtra(ScreenCaptureService.EXTRA_DISPLAY_ID, resolveCaptureDisplayId())
-            }
-            context.startForegroundService(serviceIntent)
-        } else {
-            // First time or projection was lost — request permission
-            val mediaProjectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            screenshotPermissionLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
-        }
+        ScreenCaptureConsentActivity.capture(
+            context, rootView.display?.displayId ?: Display.DEFAULT_DISPLAY, SCREENSHOT_TAG_MAP,
+        )
     }
 
     // Map tab re-tap toggles between map view and map selection panel.
@@ -1487,8 +1442,7 @@ internal fun MapBottomSheetContent(
                     onAssignImage = onAssignImage,
                     onTakeScreenshot = onTakeScreenshot,
                     onPickBrowseUrl = { url ->
-                        mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                        mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                        mainViewModel.openVaultUrl(vaultId, url)
                         onDismissAssignPage()
                     },
                     onOpenVgmapsPicker = { showVgmapsPicker = true },
@@ -1506,8 +1460,7 @@ internal fun MapBottomSheetContent(
                 onDismiss = { showVgmapsPicker = false },
                 onOpenHomepage = {
                     showVgmapsPicker = false
-                    mainViewModel.setPendingUrlForBrowserTab(vaultId, "https://www.vgmaps.com/")
-                    mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                    mainViewModel.openVaultUrl(vaultId, "https://www.vgmaps.com/")
                     onDismissAssignPage()
                 },
                 onDownload = { selected ->
@@ -1535,8 +1488,7 @@ internal fun MapBottomSheetContent(
                 },
                 onOpenDirectory = {
                     showVgmapsPicker = false
-                    mainViewModel.setPendingUrlForBrowserTab(vaultId, "https://www.vgmaps.com/Atlas/index.htm")
-                    mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                    mainViewModel.openVaultUrl(vaultId, "https://www.vgmaps.com/Atlas/index.htm")
                 },
             )
         }
@@ -1865,7 +1817,7 @@ private fun MapSheetAssignPage(
 }
 
 @Composable
-private fun BoxScope.MapSheetTopBar(
+internal fun BoxScope.MapSheetTopBar(
     visible: Boolean,
     inVaultSessionMapTab: Boolean,
     hasAnyMap: Boolean,
@@ -1912,7 +1864,7 @@ private fun BoxScope.MapSheetTopBar(
                     .fillMaxWidth()
                     .heightIn(min = 40.dp)
                     // 4dp horizontal matches the guide viewers (page-group / single-guide
-                    // top bars) so the leading folder icon lands at the same x when
+                    // top bars) so the leading back arrow lands at the same x when
                     // switching between the Guide and Image tabs.
                     .padding(horizontal = 4.dp)
                     .then(
@@ -1925,8 +1877,8 @@ private fun BoxScope.MapSheetTopBar(
                 // Back (to Library) - only when not in vault session Map tab (session uses bottom bar for back)
                 if (!inVaultSessionMapTab) {
                 NavigableIconButton(
-                    imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "Back",
+                    imageVector = Icons.Default.Home,
+                    contentDescription = "Back to Library",
                     onClick = {
                         onDismiss()
                         updateInteraction()
@@ -1936,10 +1888,10 @@ private fun BoxScope.MapSheetTopBar(
                     contentPadding = mapIconPadding
                 )
                 }
-                // Maps folder icon - show map selection panel
+                // Return to the image list
                 if (hasAnyMap) {
                     NavigableIconButton(
-                        imageVector = Icons.Default.FolderOpen,
+                        imageVector = Icons.Default.ArrowBack,
                         contentDescription = "Image List",
                         onClick = {
                             onShowMapSelection()
@@ -1956,9 +1908,7 @@ private fun BoxScope.MapSheetTopBar(
                     Spacer(modifier = Modifier.size(mapButtonFootprint))
                 }
 
-                // Screenshot button — capture the game on the secondary display,
-                // next to the image-list (picker) button. Landscape + secondary
-                // display only, mirroring the Add-image sheet's screenshot gate.
+                // Match the Add-image sheet's landscape screenshot control.
                 if (hasMultipleDisplays && isLandscapeMap) {
                     NavigableIconButton(
                         imageVector = Icons.Filled.PhotoCamera,
@@ -2157,12 +2107,7 @@ private fun MapSheetFilterDialog(
                             .padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val icon = when (style) {
-                            MarkerStyle.PIN -> Icons.Default.Place
-                            MarkerStyle.FLAG -> Icons.Default.Flag
-                            MarkerStyle.STAR -> Icons.Default.RadioButtonUnchecked // Circle icon
-                            MarkerStyle.CROSSHAIR -> Icons.Default.Person // Person icon
-                        }
+                        val icon = style.icon()
                         Icon(
                             imageVector = icon,
                             contentDescription = style.displayName,
@@ -2354,7 +2299,7 @@ private fun MapSheetAssignHeaderCard(
                         icon = Icons.Filled.NoteAdd,
                     )
                 }
-                // 1. Screenshot (optional — secondary display + landscape only)
+                // 1. Screenshot (optional in landscape)
                 if (showScreenshot) {
                     Box(
                         modifier = Modifier

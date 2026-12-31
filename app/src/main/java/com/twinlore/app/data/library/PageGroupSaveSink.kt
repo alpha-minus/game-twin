@@ -62,6 +62,7 @@ class PageGroupSaveSink @Inject constructor(
             tempMht = tempMht
         ) ?: return null
         val rid = UUID.randomUUID().toString()
+        folder.recordCreated(outcome.uri, rid)
         val now = System.currentTimeMillis()
         // Map inserted FIRST so the rollback path can clean up even if the DB
         // insert is interrupted mid-coroutine (cancel between map+DB would cause
@@ -84,7 +85,30 @@ class PageGroupSaveSink @Inject constructor(
         vaultId: String, title: String, indexUrl: String, indexPageTitle: String,
         entries: List<PageGroupSaveCoordinator.PreparedEntry>
     ) {
-        val newEntries = entries.map { e ->
+        pageGroupRepository.createGroup(
+            groupTabId = groupTabId,
+            vaultId = vaultId, title = title,
+            indexUrl = indexUrl, indexPageTitle = indexPageTitle,
+            groupFolderName = lastStagedGroupFolderName,
+            entries = newEntries(entries)
+        )
+        resetStaging()
+    }
+
+    override suspend fun beginRetry(groupTabId: String) {
+        lastStagedGroupFolderName = pageGroupRepository.retryFolder(groupTabId)
+    }
+
+    override suspend fun finishRetry(groupTabId: String, recovered: List<PageGroupSaveCoordinator.PreparedEntry>) {
+        try {
+            pageGroupRepository.restorePages(groupTabId, lastStagedGroupFolderName, newEntries(recovered))
+        } finally {
+            resetStaging()
+        }
+    }
+
+    private fun newEntries(entries: List<PageGroupSaveCoordinator.PreparedEntry>) =
+        entries.map { e ->
             val pageFile = e.mhtResourceId?.let(pageFileByResourceId::get)
             PageGroupRepository.NewEntry(
                 label = e.label, savedHref = e.savedHref, fragment = e.fragment,
@@ -96,28 +120,17 @@ class PageGroupSaveSink @Inject constructor(
                 synthetic = e.synthetic
             )
         }
-        pageGroupRepository.createGroup(
-            groupTabId = groupTabId,
-            vaultId = vaultId, title = title,
-            indexUrl = indexUrl, indexPageTitle = indexPageTitle,
-            groupFolderName = lastStagedGroupFolderName,
-            entries = newEntries
-        )
+
+    private fun resetStaging() {
         pageFileByResourceId.clear()
         lastStagedVaultName = null
         lastStagedGroupFolderName = null
     }
 
     override suspend fun rollbackGroupArtifacts(groupTabId: String) {
-        // If no page was staged (lastStaged* both null), there's nothing on disk yet.
-        val vaultName = lastStagedVaultName
-        val folderName = lastStagedGroupFolderName
-        runCatching {
-            PageGroupSaveTargets.deleteGroupFolder(context, folder, vaultName, folderName)
-        }
-        // Also delete the resource_files rows we inserted before rollback
-        // (these are orphans without page_group_entries pointing at them).
         if (pageFileByResourceId.isNotEmpty()) {
+            val rows = resourceDao.getByIds(pageFileByResourceId.keys.toList())
+            folder.removeOwned(rows, resourceDao)
             resourceDao.deleteByIds(pageFileByResourceId.keys.toList())
             pageFileByResourceId.clear()
         }

@@ -106,7 +106,10 @@ class LibraryFolderManagerTest {
     fun deleteFileUnderHome_deletes_a_regular_file_inside_home() = runTest {
         val f = File(tempFolder.newFolder("Zelda"), "guide.mht").apply { writeText("x") }
 
-        assertTrue(fm.deleteFileUnderHome(Uri.fromFile(f)))
+        assertFalse(fm.deleteFileUnderHome(Uri.fromFile(f), "id"))
+        fm.recordCreated(Uri.fromFile(f), "id")
+        assertFalse(fm.deleteFileUnderHome(Uri.fromFile(f), "other"))
+        assertTrue(fm.deleteFileUnderHome(Uri.fromFile(f), "id"))
         assertFalse(f.exists())
     }
 
@@ -115,7 +118,7 @@ class LibraryFolderManagerTest {
         val dir = tempFolder.newFolder("Zelda")
         File(dir, "keep.txt").writeText("x")
 
-        assertFalse(fm.deleteFileUnderHome(Uri.fromFile(dir)))
+        assertFalse(fm.deleteFileUnderHome(Uri.fromFile(dir), "id"))
         assertTrue(File(dir, "keep.txt").exists())
     }
 
@@ -123,7 +126,7 @@ class LibraryFolderManagerTest {
     fun deleteFileUnderHome_refuses_a_file_outside_home() = runTest {
         val outside = File.createTempFile("outside", ".txt")
         try {
-            assertFalse(fm.deleteFileUnderHome(Uri.fromFile(outside)))
+            assertFalse(fm.deleteFileUnderHome(Uri.fromFile(outside), "id"))
             assertTrue(outside.exists())
         } finally {
             outside.delete()
@@ -135,7 +138,7 @@ class LibraryFolderManagerTest {
         val sibling = File(tempFolder.root.parentFile, "escape-${System.nanoTime()}.txt").apply { writeText("x") }
         try {
             val traversal = Uri.parse("file://${tempFolder.root.absolutePath}/../${sibling.name}")
-            assertFalse(fm.deleteFileUnderHome(traversal))
+            assertFalse(fm.deleteFileUnderHome(traversal, "id"))
             assertTrue(sibling.exists())
         } finally {
             sibling.delete()
@@ -152,7 +155,7 @@ class LibraryFolderManagerTest {
      * the next rescan re-registered the guide.
      */
     @Test
-    fun deleteFileUnderHome_deletes_a_file_uri_under_a_saf_home_when_the_fs_root_resolves() = runTest {
+    fun deleteFileUnderHome_refuses_unverified_mixed_scheme_file() = runTest {
         whenever(settings.homeFolderUri).thenReturn(
             MutableStateFlow("content://com.android.externalstorage.documents/tree/primary%3AGameTwin")
         )
@@ -160,8 +163,8 @@ class LibraryFolderManagerTest {
         doReturn(tempFolder.root).whenever(spyFm).homeFolderFsRoot()
         val f = File(tempFolder.newFolder("Zelda"), "guide.mht").apply { writeText("x") }
 
-        assertTrue(spyFm.deleteFileUnderHome(Uri.fromFile(f)))
-        assertFalse(f.exists())
+        assertFalse(spyFm.deleteFileUnderHome(Uri.fromFile(f), "id"))
+        assertTrue(f.exists())
     }
 
     /** The same mixed pair must still refuse a target outside the resolved root. */
@@ -174,7 +177,7 @@ class LibraryFolderManagerTest {
         doReturn(tempFolder.root).whenever(spyFm).homeFolderFsRoot()
         val outside = File.createTempFile("outside", ".txt")
         try {
-            assertFalse(spyFm.deleteFileUnderHome(Uri.fromFile(outside)))
+            assertFalse(spyFm.deleteFileUnderHome(Uri.fromFile(outside), "id"))
             assertTrue(outside.exists())
         } finally {
             outside.delete()
@@ -242,5 +245,16 @@ class LibraryFolderManagerTest {
         assertEquals("Unnamed", LibraryFolderManager.sanitizeForPath("."))
         assertEquals("Unnamed", LibraryFolderManager.sanitizeForPath("   "))
         assertEquals("Zelda OoT", LibraryFolderManager.sanitizeForPath("Zelda: OoT").trim())
+    }
+
+    @Test
+    fun replacement_at_same_path_survives_even_with_matching_size_and_timestamp() = runTest {
+        val file = tempFolder.newFile("game.bin").apply { writeText("GAME") }
+        val stamp = file.lastModified()
+        fm.recordCreated(Uri.fromFile(file), "old")
+        file.writeText("SAVE")
+        file.setLastModified(stamp)
+        assertFalse(fm.deleteFileUnderHome(Uri.fromFile(file), "old"))
+        assertTrue(file.readText() == "SAVE")
     }
 }

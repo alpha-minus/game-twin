@@ -10,13 +10,6 @@ import com.twinlore.app.domain.RaAchievementTypeFilter
 import com.twinlore.app.domain.SortDirection
 import com.twinlore.app.domain.SavedTab
 
-/**
- * Which of the panel's two surfaces is showing.
- *
- * Two, and there is no plan for a third. The panel that was deleted carried
- * five, and the reason it grew was that each one looked cheap next to the one
- * before it.
- */
 enum class FoldPanelSurface(val label: String) {
     GUIDE("Guide"),
     IMAGE("Image"),
@@ -24,6 +17,8 @@ enum class FoldPanelSurface(val label: String) {
     // "Achievements" pushed the actions off the end of it. The app's own tab
     // still says the whole word; there is room for it there.
     AWARDS("Achieve"),
+    CHECKLIST("Checklist"),
+    NOTES("Notes"),
 
     /**
      * A surface of its own, not a layer over the page.
@@ -57,6 +52,7 @@ sealed interface FoldGuide {
 
     /** A PDF, opened by the app's PDF viewer, which owns the page it is on. */
     data class Pdf(val tab: SavedTab) : FoldGuide
+    data class Cbz(val tab: SavedTab) : FoldGuide
 
     /**
      * A code wheel, an HTMLZIP or a link. Whole screens with their own
@@ -77,12 +73,11 @@ data class FoldBlockedLink(val url: String)
  * it for the app too.
  */
 data class FoldDetectedGame(
-    val vaultId: String,
-    val title: String,
+    val vault: com.twinlore.app.domain.Vault,
     val launchMarker: String?,
-    /** Its cover art, as something Coil can load, so the offer shows the game and not just a name. */
-    val artworkUri: String? = null,
-)
+) {
+    val vaultId: String get() = vault.id
+}
 
 /**
  * Everything the panel draws, in one value.
@@ -93,6 +88,8 @@ data class FoldDetectedGame(
  */
 data class FoldGuideUiState(
     val surface: FoldPanelSurface = FoldPanelSurface.GUIDE,
+    val visibleSurfaces: List<FoldPanelSurface> = FoldPanelSurface.entries,
+    val achievementAccountsConnected: Boolean? = null,
     val loading: Boolean = false,
     val guide: FoldGuide? = null,
     /**
@@ -129,11 +126,8 @@ data class FoldGuideUiState(
     val blockedLink: FoldBlockedLink? = null,
     /** A game started behind the panel, waiting to be accepted or waved off. */
     val detectedGame: FoldDetectedGame? = null,
-    /**
-     * The emblem the offer's Support button wears, or null when there is
-     * nothing to ask for: a supporter, or a license state not yet known.
-     */
-    val supportEmblem: AppIcon? = null,
+    /** Hidden until the license has been resolved as free. */
+    val showGetSe: Boolean = false,
     val swapAvailable: Boolean = false,
     val barCollapsed: Boolean = false,
     val handleSizeDp: Int = FoldHandleStyle.DEFAULT_SIZE_DP,
@@ -226,6 +220,7 @@ data class FoldGuideUiState(
             FoldPanelSurface.AWARDS -> commentsFor?.title
                 ?: awards.gameTitle.takeIf { it.isNotBlank() }
                 ?: title
+            FoldPanelSurface.CHECKLIST -> "Checklists"
             else -> title
         }
     val hasPreviousImage: Boolean get() = imageIndex > 0

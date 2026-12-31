@@ -6,7 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,11 +67,12 @@ fun ShowcaseEmblemButtonContent(
     accentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showGetSe: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val focusColor = LocalCachedFocusColor.current?.value ?: accentColor
-    Box(
+    Row(
         modifier = modifier
             .testTag("showcase_emblem_button")
             .clip(RoundedCornerShape(10.dp))
@@ -87,7 +89,8 @@ fun ShowcaseEmblemButtonContent(
             .activateOnConfirmKey(onClick)
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
             .padding(4.dp),
-        contentAlignment = Alignment.Center,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
             painter = painterResource(icon.emblemRes),
@@ -96,6 +99,7 @@ fun ShowcaseEmblemButtonContent(
             colorFilter = if (icon.emblemTinted) ColorFilter.tint(accentColor) else null,
             modifier = Modifier.height(SHOWCASE_EMBLEM_HEIGHT),
         )
+        if (showGetSe) com.twinlore.app.ui.license.GetSeBadge()
     }
 }
 
@@ -127,6 +131,7 @@ fun ShowcaseEmblemButton(
     modifier: Modifier = Modifier,
 ) {
     val settingsViewModel: SettingsViewModel = hiltViewModel()
+    val license by settingsViewModel.licenseUiState.collectAsState()
     val selectedIcon by settingsViewModel.appIcon.collectAsState()
     val context = LocalContext.current
     val view = LocalView.current
@@ -141,7 +146,7 @@ fun ShowcaseEmblemButton(
     LaunchedEffect(anyDialogVisible) { onDialogVisibilityChange(anyDialogVisible) }
 
     if (showSupportDialog) {
-        // Tap shows the dialog first. Only its own "Support the App" button
+        // Tap shows the dialog first. Only its own primary button
         // leaves for the store: a stray tap must never yank the user out.
         SupportDevDialog(
             onSupport = {
@@ -160,6 +165,7 @@ fun ShowcaseEmblemButton(
 
     ShowcaseEmblemButtonContent(
         icon = selectedIcon,
+        showGetSe = license is com.twinlore.app.data.license.LicenseUiState.Free,
         accentColor = accentColor,
         modifier = modifier,
         onClick = {

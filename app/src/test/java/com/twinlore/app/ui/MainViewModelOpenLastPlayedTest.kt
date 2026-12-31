@@ -1,5 +1,6 @@
 package com.twinlore.app.ui
 
+import com.twinlore.app.domain.AppFeature
 import android.content.Context
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import com.twinlore.app.data.ContentUriFileWatcher
@@ -25,7 +26,6 @@ import com.twinlore.app.data.library.MigrationCoordinator
 import com.twinlore.app.data.library.sync.LibrarySyncCoordinator
 import com.twinlore.app.data.license.LicenseManager
 import com.twinlore.app.data.license.LicenseValidationWorker
-import com.twinlore.app.data.retroachievements.RaCredentials
 import com.twinlore.app.data.update.UpdateManager
 import com.twinlore.app.domain.AppState
 import com.twinlore.app.domain.StateManager
@@ -96,7 +96,7 @@ class MainViewModelOpenLastPlayedTest {
         stateManager = StateManager()
         settingsRepository = mock<SettingsRepository>()
         contentUriFileWatcher = mock<ContentUriFileWatcher>()
-        syncLatestPlayedGameUseCase = mock<SyncLatestPlayedGameUseCase>()
+        syncLatestPlayedGameUseCase = mock<SyncLatestPlayedGameUseCase> { onBlocking { isAutomatic() } doReturn false }
         // No pending fuzzy-match candidate by default; handleOpenLastPlayed's guard
         // reads this after execute() to decide whether to showcase the candidate.
         // Tests that exercise the guard flip this field mid-test.
@@ -107,8 +107,7 @@ class MainViewModelOpenLastPlayedTest {
 
         // Same init-survival stubs as MainViewModelTest.setup.
         whenever(settingsRepository.legacyMigrationCompleted).thenReturn(flow { awaitCancellation() })
-        whenever(settingsRepository.aiBottomTabVisible).thenReturn(flowOf(true))
-        whenever(settingsRepository.achievementsTabVisible).thenReturn(flowOf(true))
+        whenever(settingsRepository.visibleFeatures).thenReturn(flowOf(AppFeature.fullExperience))
         whenever(contentUriFileWatcher.fileChanges(anyOrNull(), anyOrNull(), anyOrNull()))
             .thenReturn(emptyFlow())
         whenever(vaultModeStateManager.getLastTab(any())).thenReturn(VaultTab.Guide)
@@ -179,12 +178,9 @@ class MainViewModelOpenLastPlayedTest {
         val librarySyncCoordinator = mock<LibrarySyncCoordinator>().also { c ->
             whenever(c.promptState).thenReturn(MutableStateFlow(null))
         }
-        val raCredentials = mock<com.twinlore.app.data.retroachievements.RetroAchievementsCredentialsRepository> {
-            onBlocking { getCredentials() } doReturn RaCredentials("me", "key")
-        }
         return MainViewModel(
             stateManager, foldHandover, vaultModeStateManager, mock<LicenseManager>(), mock<LicenseValidationWorker>(),
-            settingsRepository, mock<TrackedFileSource>(), contentUriFileWatcher,
+            settingsRepository, mock<TrackedFileSource> { on { automaticChanges } doReturn emptyFlow() }, contentUriFileWatcher,
             syncLatestPlayedGameUseCase, mock<UpdateManager>(),
             mock<Context>(), mock<LibraryFolderManager>(), mock<MigrationCoordinator>(),
             mock<JsonSidecarImporter>(), mock<FileRelocator>(), vaultRepository,
@@ -203,7 +199,6 @@ class MainViewModelOpenLastPlayedTest {
             mock<DeviceIdMigrator>(),
             mock<com.twinlore.app.data.library.TextGuideSplitter>(),
             mock<BrowserSaveCoordinator>(),
-            raCredentials,
             overlayMemory,
         ).also { viewModelStore.put("vm-${viewModelKeys++}", it) }
     }

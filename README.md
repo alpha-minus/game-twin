@@ -26,12 +26,12 @@ Requires **Android 13 or newer**. Built with AI assistance.
 
 ## What you get
 
-- **Guides.** One tap to a walkthrough for the game you are on, from StrategyWiki, GameFAQs, IGN, Neoseeker and Steam Community. Where a series has a better home than the general sites, it goes there instead: Metroid to Omega Metroid, Zelda to Zelda Dungeon, Pokémon to Bulbapedia, Fire Emblem to Fire Emblem WoD, curated title by title rather than guessed from a search. Reader mode, offline saving, PDF, TXT, EPUB, HTML and MHT, bookmarks, find-in-page and automatic table of contents.
+- **Guides.** One tap to a walkthrough for the game you are on, from StrategyWiki, GameFAQs, IGN, Neoseeker and Steam Community. Where a series has a better home than the general sites, it goes there instead: Metroid to Omega Metroid, Zelda to Zelda Dungeon, Pokémon to Bulbapedia, Fire Emblem to Fire Emblem WoD, curated title by title rather than guessed from a search. Reader mode, offline saving, PDF, CBZ, TXT, EPUB, HTML and MHT, bookmarks, find-in-page and automatic table of contents.
 - **Images and maps.** Maps from VGMaps, from the series sites that publish their own, and from image search. Add your own markers, and the app remembers pan and zoom per image. Screenshot capture saves straight into the vault.
 - **Achievements.** RetroAchievements and Steam in one view, with missable and unlocked filters and offline caching. Unlocks replay as an animated timeline, and you can put other players on it to compare.
 - **Checklists.** Collectibles, side quests and boss strategies, color-tagged, reorderable, importable from markdown.
 - **Search that already knows the game.** The game's name is added to your query automatically, so something vague like "third heart piece" lands on the right page the first time instead of the wrong game's wiki. Your last ten searches, your open tabs and your saved pages all stay attached to that game, so picking a run back up is picking up the thread, not retyping it. Multi-tab browser with reader mode and optional ad, tracker and cookie-banner blocking.
-- **AI assistant.** Optional, and off until you enter your own Google Gemini key. Ask about the spot you are stuck on, with a screenshot of the top screen if you want one attached.
+- **AI assistant.** Optional, and off until you enter your own Google Gemini key. Ask about the spot you are stuck on, with a screenshot of the game display if you want one attached. Open the model picker in the AI tab or Settings to see chat models from [Google’s model catalog](https://ai.google.dev/api/models). The app caches the list in memory for 24 hours and keeps your selection when the list changes. If Google is unreachable, the picker uses the last available list or built-in suggestions.
 - **Library and sync.** Artwork-rich grid and list views, external storage, and sync through Syncthing, DriveSync or any folder-sync app.
 - **Apps.** Install emulators and companion apps directly or through Obtainium, arranged for the second screen.
 
@@ -39,14 +39,35 @@ Requires **Android 13 or newer**. Built with AI assistance.
 
 Works on any Android 13+ phone or tablet. On handhelds it picks up your recent games from ES-DE, Cocoon, RetroArch, RetroAchievements and Steam, with full controller support. On dual-screen handhelds such as the AYN Thor the companion panel lives on the second screen while you play on the first, which is what the app was built around.
 
+On dual-screen devices, release builds capture the screen opposite the Game Twin window. The first shot prompts you to enable **Game Twin screenshots** in Android Accessibility settings. Return to Game Twin and press the screenshot button again after enabling it. Debug builds, including the GitHub Actions APK, use Android’s standard screen-capture consent prompt.
+
 ---
 
 ## Getting started
 
 1. Install the APK from [Releases](https://github.com/alpha-minus/game-twin/releases/latest), or add the repo to Obtainium with the badge above.
-2. Pick a folder for your files.
-3. Optional: add RetroAchievements or Steam credentials, or point Settings at your ES-DE, Cocoon or RetroArch folder, for automatic game detection.
-4. Launch a game. Game Twin creates the library entry for you.
+2. Add a game manually to start with Guides, Images, and Browser. Game Twin uses internal storage automatically. Back up your library before uninstalling.
+3. In a vault, tap **Tools** in the bottom bar to preview tools, customize the bar or enable everything with **Full experience**. Guides, Images and Checklists require Browser. Turn all three off to hide Browser. Add **Sleep** to the bottom bar to darken the screen, then tap anywhere to wake.
+4. Open **Journey** from the library’s top bar to preview unlock timelines. Find optional account setup under **Achievements** and **AI Assistant**.
+5. Use **Settings → Library Data & Sync → Choose library folder** to choose an external folder for your library or load an existing one. For automatic game detection, connect RetroAchievements or Steam, or pick your ES-DE, Cocoon, or RetroArch folder in Settings.
+
+---
+
+## Tutorial videos
+
+Watch [Essentials (3:05)](tutorials/v1/tour_essentials.mp4) to add a game, save a guide, mark a map, browse VGMaps and choose tools. The Overlay Mode chapter shows how to capture the other screen and check a guide while playing.
+
+[Full Features (3:32)](tutorials/v1/tour_full_features.mp4) covers screenshots, AI Assistant, Browser, Notes, checklists, RetroAchievements comments and tips, Journey, Sleep and adaptive LEDs. It plays after Essentials or on its own.
+
+| Feature | Preview | Feature | Preview |
+| --- | --- | --- | --- |
+| Guides | [0:10](tutorials/v1/preview_guides.mp4) | Images | [0:14](tutorials/v1/preview_images.mp4) |
+| Achievements | [0:14](tutorials/v1/preview_achievements.mp4) | Journey | [0:10](tutorials/v1/preview_journey.mp4) |
+| Checklists | [0:09](tutorials/v1/preview_checklists.mp4) | Browser | [0:09](tutorials/v1/preview_browser.mp4) |
+| AI Assistant | [0:09](tutorials/v1/preview_ai.mp4) | Sleep | [0:10](tutorials/v1/preview_sleep.mp4) |
+| Notes | [0:12](tutorials/v1/preview_notes.mp4) | | |
+
+Replay a tour from **Settings → About → Take a tour**. Tap the time and topic below or beside the video to jump to a chapter. Open feature previews in **Tools**. The first viewing needs an internet connection. Game Twin saves each video on your device for offline playback and checks for updates when you open it again.
 
 ---
 
@@ -54,7 +75,7 @@ Works on any Android 13+ phone or tablet. On handhelds it picks up your recent g
 
 No analytics, no ads, no behavioural tracking, no user account, and no server operated by me. Your library, guides, maps, checklists, images and any credentials you enter stay on your device and in the folders you choose to sync.
 
-The app does reach the network for things you ask it to do: artwork and metadata, the RetroAchievements and Steam APIs with credentials you supply, GitHub for updates, the built-in browser, and Google Gemini if you switch the AI assistant on with your own key.
+The app does reach the network for things you ask it to do: artwork and metadata, the RetroAchievements and Steam APIs with credentials you supply, GitHub for updates and tutorial videos, the built-in browser, and Google Gemini if you switch the AI assistant on with your own key.
 
 **Read the full policy for exactly what is sent, to whom, and on what legal basis:**
 [Datenschutzerklärung (DE)](https://game-twin.app/datenschutz-app) · [Privacy policy (EN)](https://game-twin.app/privacy-app)
@@ -113,6 +134,8 @@ keyObfuscationMask=<any random string>
 Leave them out and the app builds normally, just without defaults. If you set any of them, release builds refuse to package until all five are present, so a release never ships a half-configured key set. The obfuscation only keeps keys out of plain-text greps of the APK; anyone can extract a bundled key, so use keys you are allowed to share with your users.
 
 **Release signing.** Release builds are signed with the keystore described by `app/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Without that file the release APK is left unsigned.
+
+**Catalog updates.** The app bundles the game title list and curated guide catalogs from `app/src/main/assets/`. It checks the public `main` branch for updates in the background when the app comes to the foreground, at most once a day after a successful download. To publish an update without a new APK, edit `retro_and_indie_games_unique.csv`, `guide_series_catalog.json`, `code_wheels.json`, or the GameFAQs, Steam, StrategyWiki, and VGMaps catalog JSON files at their existing paths and merge the changes into `main`. Keep the existing file formats so installed app versions can read them.
 
 **Test fixtures.** The parser tests for guide sites run against dummy pages: the markup of real GameFAQs, IGN, VGMaps and other pages with every word of their text replaced, so no third-party content is included. The bundled guide catalogs are regenerated by `@Ignore`d tests from page captures you save locally under `app/catalog-sources/` (git-ignored); each regenerator's KDoc lists the steps.
 

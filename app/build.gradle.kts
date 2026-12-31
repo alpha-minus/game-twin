@@ -91,11 +91,22 @@ if (keystorePropertiesFile.exists()) {
     }
 }
 
+// Override only the package portion of launcher ComponentInfo in debug assets.
+// Alias classes remain in the original Java namespace.
+val debugIconFilter = tasks.register<Sync>("debugIconFilter") {
+    from("src/main/assets/appfilter.xml")
+    into(layout.buildDirectory.dir("generated/debugIconFilter"))
+    filter { line: String -> line.replace("ComponentInfo{com.twinlore.app/", "ComponentInfo{com.twinlore.app.debug/") }
+}
+
+tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(debugIconFilter) }
+
 android {
     namespace = "com.twinlore.app"
     compileSdk = 35
 
     sourceSets {
+        getByName("debug").assets.srcDir(debugIconFilter)
         getByName("main").assets.srcDirs("src/main/assets", "${rootProject.projectDir}/data/retroachievements")
         getByName("androidTest").assets.srcDirs("$projectDir/schemas")
     }
@@ -104,8 +115,8 @@ android {
         applicationId = "com.twinlore.app"
         minSdk = 33  // Android 13+ (API 33)
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.3.0"
+        versionCode = 27
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -136,15 +147,24 @@ android {
     }
     
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Without app/keystore.properties (any checkout but the author's) the
-            // release build is left unsigned; sign it with your own key.
-            signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") else null
+            if (project.providers.gradleProperty("temporaryRelease").orNull == "true") {
+                applicationIdSuffix = ".releasetest"
+                versionNameSuffix = "-release-test"
+                signingConfig = signingConfigs.getByName("debug")
+            } else {
+                // Source builds without the owner's keystore remain unsigned.
+                signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") else null
+            }
         }
     }
     
@@ -172,6 +192,17 @@ android {
         }
     }
 
+    // The recorder requires generated fixtures and is not part of the unit test suite.
+    if (providers.gradleProperty("captureTutorials").orNull == "true") {
+        sourceSets.getByName("test").java.srcDir("src/tutorial/java")
+        val captureDir = layout.buildDirectory.dir("tutorials").get().asFile
+        testOptions.unitTests.all { test ->
+            test.include("com/twinlore/app/ui/screens/TutorialCaptureTest.class")
+            test.systemProperty("captureDir", captureDir.absolutePath)
+            test.outputs.upToDateWhen { false }
+        }
+    }
+
     testOptions {
         unitTests {
             isReturnDefaultValues = true
@@ -193,7 +224,21 @@ android {
                 // in a 40-class group, ArtworkThumbnailCacheTest's NATIVE-graphics
                 // decode flaked depending on which classmates had initialized graphics
                 // first; smaller groups have run the suite green repeatedly.
-                test.setForkEvery(10)
+                // Keep the Compose and native graphics suites in fresh JVMs on hosted CI.
+                // MainActivity initializes the process-wide preferences and library during TourStartupTest.
+                val isolated = listOf("*JourneyPlayerInputTest", "*JourneyScreenStateTest", "*ArtworkThumbnailCacheTest", "*TourStartupTest")
+                when (providers.gradleProperty("ciTestGroup").orNull) {
+                    "isolated" -> {
+                        isolated.forEach { test.filter.includeTestsMatching(it) }
+                        test.setForkEvery(1)
+                    }
+                    "remaining" -> {
+                        isolated.forEach { test.filter.excludeTestsMatching(it) }
+                        test.setForkEvery(10)
+                    }
+                    null -> test.setForkEvery(10)
+                    else -> error("Unknown ciTestGroup")
+                }
                 test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
             }
         }
@@ -209,8 +254,29 @@ val mockitoAgent: Configuration = configurations.create("mockitoAgent")
 dependencies {
     mockitoAgent("net.bytebuddy:byte-buddy-agent:1.14.6")
 }
+
+// Resolve Robolectric's Android runtimes once through Gradle before CI starts its test workers.
+// Robolectric 4.11.1 needs these SDK 33 and 34 jars, including SDK 34 for resource loading.
+val robolectricSdkJars = listOf("13-robolectric-9030017-i4", "14-robolectric-10818077-i4").map { sdkVersion ->
+    configurations.detachedConfiguration(
+        dependencies.create("org.robolectric:android-all-instrumented:$sdkVersion"),
+    ).apply { isTransitive = false }
+}
+val robolectricSdkDirectory = layout.buildDirectory.dir("robolectric-sdk")
+val prepareRobolectricSdkJars by tasks.registering(Sync::class) {
+    from(robolectricSdkJars)
+    into(robolectricSdkDirectory)
+}
+
 tasks.withType<Test>().configureEach {
     jvmArgs("-javaagent:${mockitoAgent.singleFile.absolutePath}")
+
+    if (providers.gradleProperty("ciTestGroup").isPresent) {
+        dependsOn(prepareRobolectricSdkJars)
+        inputs.files(prepareRobolectricSdkJars).withPathSensitivity(PathSensitivity.RELATIVE)
+        systemProperty("robolectric.offline", "true")
+        systemProperty("robolectric.dependency.dir", robolectricSdkDirectory.get().asFile.absolutePath)
+    }
 
     // These tests read legal text straight off the filesystem via RepoFiles rather than
     // through packaged assets, so Gradle cannot infer the dependency. Without it an
@@ -239,9 +305,17 @@ ksp {
 }
 
 
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        // Compress DEX in distributed APKs while keeping debug installs unchanged.
+        variant.packaging.dex.useLegacyPackaging.set(true)
+    }
+}
+
 dependencies {
     // Core AndroidX (explicit version for compatibility)
     implementation("androidx.core:core-ktx:1.10.1")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.multidex:multidex:2.0.1")
     
     // Compose BOM
@@ -303,7 +377,7 @@ dependencies {
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     
     // DocumentFile for SAF (Storage Access Framework)
-    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.documentfile:documentfile:1.1.0")
     
     // HTML parsing for offline page saving
     implementation("org.jsoup:jsoup:1.17.2")

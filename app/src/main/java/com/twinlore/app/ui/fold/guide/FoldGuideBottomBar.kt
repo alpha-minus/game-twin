@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.fold.guide
 
+import com.twinlore.app.ui.navigation.navigationGlyph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -15,11 +16,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
@@ -96,6 +99,7 @@ fun FoldGuideBottomBar(
      */
     onBarWidth: (androidx.compose.ui.unit.Dp) -> Unit = {},
     modifier: Modifier = Modifier,
+    visibleSurfaces: List<FoldPanelSurface> = FoldPanelSurface.entries,
 ) {
     // The app's own bar fill, so the panel's chrome is the theme's rather than
     // a lighter cousin of it: surface at the app bars' alpha with the glass
@@ -135,15 +139,22 @@ fun FoldGuideBottomBar(
     ) {
     // The bar no longer scrolls, so it has to fit. Entries are their full
     // width where there is room and shrink together where there is not,
-    // down to the platform's touch floor; a way out that sits off the end of
+    // even on narrow panels with Swap. A way out that sits off the end of
     // a scrolling bar is what the scroll was removed to prevent.
     // The surfaces, Settings among them, plus Swap where there is another
     // screen. Return used to be counted here; it lives in the top bar now.
-    val entryCount = 1 + FoldPanelSurface.entries.size + (if (swapAvailable) 1 else 0)
+    val entryCount = 1 + visibleSurfaces.size + (if (swapAvailable) 1 else 0)
     val dividerRoom = if (swapAvailable) DIVIDER_WIDTH else 0.dp
-    val room = (maxWidth - ROW_PADDING - dividerRoom) / entryCount
-    val entryWidth = if (room >= ENTRY_WIDTH) ENTRY_WIDTH else maxOf(room, MIN_ENTRY_WIDTH)
+    // Reserve the handle's 48dp on both sides when the entries still fit.
+    // The outer box already contributes 12dp per side.
+    val available = maxWidth - ROW_PADDING - dividerRoom
+    val handleRoom = (available - 48.dp * entryCount).coerceIn(0.dp, 72.dp)
     val density = LocalDensity.current
+    // Round down once. Rounding each entry up can eat into the handle gap.
+    val entryWidth = with(density) {
+        val width = ((available - handleRoom) / entryCount).coerceIn(0.dp, ENTRY_WIDTH)
+        width.toPx().toInt().toDp()
+    }
     Row(
         modifier = Modifier
             .testTag(FOLD_BOTTOM_BAR_TAG)
@@ -169,7 +180,7 @@ fun FoldGuideBottomBar(
             width = entryWidth,
             focusColor = focusColor,
         )
-        FoldPanelSurface.entries.forEach { entry ->
+        visibleSurfaces.forEach { entry ->
             BarEntry(
                 icon = entry.icon(),
                 label = entry.label,
@@ -207,20 +218,15 @@ fun FoldGuideBottomBar(
     }
 }
 
-/**
- * The Library entry's mark, named so a test can hold it to the app's own.
- *
- * The app's vault bottom bar puts Library first behind a back arrow
- * (`VaultSessionScreen.kt:1043`). The panel's bar is the same bar for the same
- * job, so it wears the same mark: this entry is the way back out of the game,
- * not a fifth thing to look at inside it.
- */
-internal fun foldLibraryIcon(): ImageVector = Icons.Default.ArrowBack
+/** Match the Library destination in VaultSessionScreen. */
+internal fun foldLibraryIcon(): ImageVector = Icons.Default.Home
 
 private fun FoldPanelSurface.icon(): ImageVector = when (this) {
     FoldPanelSurface.GUIDE -> Icons.Default.MenuBook
     FoldPanelSurface.IMAGE -> Icons.Default.Image
     FoldPanelSurface.AWARDS -> Icons.Default.EmojiEvents
+    FoldPanelSurface.NOTES -> Icons.Default.Edit
+    FoldPanelSurface.CHECKLIST -> Icons.Default.Checklist
     FoldPanelSurface.SETTINGS -> Icons.Default.Settings
 }
 
@@ -274,14 +280,20 @@ private fun BarEntry(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = navigationGlyph(icon),
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.size(FOLD_BAR_ENTRY_ICON),
             )
         }
         if (label != null) {
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = labelColor)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = labelColor,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -321,9 +333,6 @@ private val ENTRY_WIDTH = 64.dp
  * pill's bottom edge, which the app's bar pads separately.
  */
 private val ENTRY_VERTICAL_PADDING = 4.dp
-
-/** The platform's minimum touch target: the floor an entry may shrink to. */
-private val MIN_ENTRY_WIDTH = 44.dp
 
 /** The row's own horizontal padding, both sides. */
 private val ROW_PADDING = 8.dp

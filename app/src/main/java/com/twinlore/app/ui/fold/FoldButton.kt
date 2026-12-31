@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.fold
 
+import com.twinlore.app.ui.navigation.navigationGlyph
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -255,7 +256,7 @@ fun FoldButtonContent(
     ) {
         Icon(
             // A small rectangle over a larger one: the behaviour, drawn.
-            imageVector = Icons.Default.PictureInPictureAlt,
+            imageVector = navigationGlyph(Icons.Default.PictureInPictureAlt),
             contentDescription = stringResource(R.string.fold_button_description),
             tint = tint ?: MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(22.dp),

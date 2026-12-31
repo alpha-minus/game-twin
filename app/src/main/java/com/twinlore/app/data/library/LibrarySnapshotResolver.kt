@@ -155,7 +155,7 @@ private fun listCandidateUris(context: Context, folderUri: Uri): List<Uri> =
             ?.filter { it.isFile && isSnapshotName(it.name) }
             ?.map { Uri.fromFile(it) }
             ?: emptyList()
-        "content" -> DocumentFile.fromTreeUri(context, folderUri)
+        "content" -> exactTree(context, folderUri)
             ?.listFiles()
             ?.filter { it.isFile && it.name != null && isSnapshotName(it.name!!) }
             ?.map { it.uri }

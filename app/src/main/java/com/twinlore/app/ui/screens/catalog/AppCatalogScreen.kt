@@ -106,6 +106,7 @@ fun AppCatalogScreen(
     val allApps by viewModel.allApps.collectAsState()
     val selectedKeys by viewModel.selectedKeys.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val isCombinedPack by viewModel.isCombinedPack.collectAsState()
     val downloadStates by viewModel.downloadStates.collectAsState()
     val hasActionableDownload = downloadStates.any { it.value !is ApkDownloadState.Installed }
     val inSelectionMode = selectedKeys.isNotEmpty()
@@ -221,7 +222,7 @@ fun AppCatalogScreen(
                                 viewModel.refresh { result ->
                                     val msg = when (result) {
                                         is RecommendedAppsCatalog.RefreshResult.Success -> "Lists updated."
-                                        is RecommendedAppsCatalog.RefreshResult.Failure -> "Error."
+                                        is RecommendedAppsCatalog.RefreshResult.Failure -> "Could not refresh the app list. Try again."
                                     }
                                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 }
@@ -257,19 +258,21 @@ fun AppCatalogScreen(
                 )
             }
 
-            // Device-type chips (above search).
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    DeviceType.values().forEach { type ->
-                        FilterChip(
-                            selected = type == deviceType,
-                            onClick = { viewModel.onDeviceTypeSelected(type) },
-                            label = { Text(type.displayName) },
-                            modifier = Modifier.padding(end = 8.dp)
-                        )
+            if (!isCombinedPack) {
+                // Device-type chips (above search).
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DeviceType.values().forEach { type ->
+                            FilterChip(
+                                selected = type == deviceType,
+                                onClick = { viewModel.onDeviceTypeSelected(type) },
+                                label = { Text(type.displayName) },
+                                modifier = Modifier.padding(end = 8.dp)
+                            )
+                        }
                     }
                 }
             }

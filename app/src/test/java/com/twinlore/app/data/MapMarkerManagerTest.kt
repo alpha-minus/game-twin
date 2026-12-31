@@ -3,6 +3,7 @@ package com.twinlore.app.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.twinlore.app.domain.MapMarker
+import com.twinlore.app.domain.MarkerStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,6 +35,18 @@ class MapMarkerManagerTest {
         offsetY = 0f,
         styleId = 1
     )
+
+    @Test
+    fun `checkmark survives reopening a saved map without changing existing style IDs`() {
+        assertEquals(
+            listOf(MarkerStyle.PIN, MarkerStyle.FLAG, MarkerStyle.STAR, MarkerStyle.CROSSHAIR),
+            (1..4).map { MarkerStyle.fromId(it) }
+        )
+        val marker = makeMarker("upgrade").copy(styleId = MarkerStyle.CHECKMARK.id)
+        manager.saveMarker("metro", marker, "line")
+        val restored = MapMarkerManager(context).getMarkers("metro", "line").single()
+        assertEquals(MarkerStyle.CHECKMARK, restored.style)
+    }
 
     @Test
     fun `getMarkerCounts returns empty map for empty input`() {

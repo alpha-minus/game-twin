@@ -5,14 +5,13 @@ package com.twinlore.app.ui.license
 // SUPPORT_PROMPT_SPACING_MS apart.
 
 /** Minimum spacing between two prompts. */
-const val SUPPORT_PROMPT_SPACING_MS: Long = 7L * 24 * 60 * 60 * 1000
+const val SUPPORT_PROMPT_SPACING_MS: Long = 30L * 24 * 60 * 60 * 1000
 
 /** Lifetime cap on automatic prompts. */
 const val SUPPORT_PROMPT_MAX_SHOWN: Int = 2
 
 /**
- * One-shot prompt credits. Declaration order is consumption priority: lowest
- * threshold first, vaults before exports on ties. [storageValue] is persisted
+ * Vaults and exports share each stage (3 then 10). Vaults win ties. [storageValue] is persisted
  * in DataStore ("support_milestones_consumed"); never rename a value.
  */
 enum class SupportMilestone(val storageValue: String) {
@@ -51,6 +50,7 @@ fun supportPromptMilestone(
     if (promptsShown >= SUPPORT_PROMPT_MAX_SHOWN) return null
     if (promptsShown > 0 && nowMs - lastShownMs < SUPPORT_PROMPT_SPACING_MS) return null
     return SupportMilestone.entries.firstOrNull {
-        it.storageValue !in consumed && it.crossed(vaultCount, exportCount)
+        val firstStage = it == SupportMilestone.VAULTS_3 || it == SupportMilestone.EXPORTS_3
+        firstStage == (promptsShown == 0) && it.storageValue !in consumed && it.crossed(vaultCount, exportCount)
     }
 }

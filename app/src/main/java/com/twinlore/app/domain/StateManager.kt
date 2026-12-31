@@ -23,6 +23,16 @@ class StateManager @Inject constructor() {
     private val _currentState: MutableStateFlow<AppState> = MutableStateFlow(AppState.Library)
     val currentState: StateFlow<AppState> = _currentState.asStateFlow()
 
+    private val _settingsPage = MutableStateFlow<SettingsPage?>(null)
+    val settingsPage: StateFlow<SettingsPage?> = _settingsPage.asStateFlow()
+
+    fun setSettingsPage(page: SettingsPage?) {
+        _settingsPage.value = page
+    }
+
+    var settingsOrigin: AppState? = null
+        private set
+
     /**
      * Get the current state synchronously
      */
@@ -50,6 +60,11 @@ class StateManager @Inject constructor() {
                     Log.d(TAG, "State transition: $current -> $newState")
                 } catch (e: Exception) {
                     // Log not available in unit tests, ignore
+                }
+                if (newState is AppState.Settings && current !is AppState.Settings) settingsOrigin = current
+                if (current is AppState.Settings && newState !is AppState.Settings) {
+                    _settingsPage.value = null
+                    settingsOrigin = null
                 }
                 _currentState.value = newState
                 true
