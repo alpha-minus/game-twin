@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.fold.guide
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -69,8 +70,8 @@ class FoldTextZoomSliderTest {
     fun `locked handle icons open previews without applying them`() {
         renderAt(1f)
         for (icon in listOf(AppIcon.PIXEL, AppIcon.GOLD)) {
-            compose.onNodeWithText(FOLD_SETTINGS_HANDLE_ICON).performScrollTo()
-            compose.onNodeWithContentDescription(icon.displayName).performScrollTo().performClick()
+            compose.onNodeWithText(FOLD_SETTINGS_HANDLE_ICON_NOTE).performScrollTo()
+            compose.onNodeWithContentDescription(icon.displayName).assertIsDisplayed().performClick()
             compose.onNodeWithText("${icon.displayName} theme").assertExists()
             compose.onNodeWithContentDescription("${icon.displayName} app icon").assertExists()
             compose.onNodeWithText("Close").performClick()
