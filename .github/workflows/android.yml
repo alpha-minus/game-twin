@@ -60,6 +60,22 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Omit screenshot components and broad storage access in this job only
+        run: |
+          mkdir -p app/src/release
+          set -o noclobber
+          cat > app/src/release/AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+                    xmlns:tools="http://schemas.android.com/tools">
+              <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
+              <application>
+                  <service android:name=".services.ScreenCaptureAccessibilityService" tools:node="remove" />
+                  <service android:name=".services.ScreenCaptureService" tools:node="remove" />
+                  <activity android:name=".services.ScreenCaptureConsentActivity" tools:node="remove" />
+              </application>
+          </manifest>
+          XML
       - name: Assemble minified release with a disposable signing key
         run: ./gradlew --no-daemon --stacktrace -PtemporaryRelease=true :app:assembleRelease
       - name: Verify test package and signature
@@ -70,10 +86,14 @@ jobs:
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
           grep -F "package: name='com.twinlore.app.releasetest'" "$RUNNER_TEMP/badging"
           if grep -q '^application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest"
+          if grep -E 'MANAGE_EXTERNAL_STORAGE|FOREGROUND_SERVICE_MEDIA_PROJECTION|BIND_ACCESSIBILITY_SERVICE|services.ScreenCapture' "$RUNNER_TEMP/manifest"; then
+            exit 1
+          fi
       - name: Save test APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: Game-Twin-Release-Test-${{ github.sha }}
+          name: Game-Twin-Release-Test-NoScreenshots-${{ github.sha }}
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           compression-level: 0
