@@ -82,6 +82,7 @@ import com.twinlore.app.ui.navigation.NavigableButton
 import com.twinlore.app.ui.navigation.NavigableMenuItem
 import kotlinx.coroutines.launch
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.twinlore.app.ui.screens.ai.GeminiModelMenu
 import com.twinlore.app.data.ThemePalette
 import com.twinlore.app.data.AppFont
 import com.twinlore.app.ui.LocalThemePalette
@@ -2318,18 +2319,6 @@ internal fun AiSettings(settingsViewModel: SettingsViewModel) {
         keySourceLabel = "Google AI Studio",
         allowDefault = false,
     )
-    // Model picker — a list of common Gemini models (not a masked key field).
-    // The current selection is shown as the subtitle so the default
-    // (gemini-flash-latest) is always visible.
-    // Mirrors AiAssistantScreen's AI_MODELS (refreshed 2026-08-24;
-    // gemini-2.0-flash is shut down, the 3.x flash family is current).
-    val aiModels = listOf(
-        "gemini-flash-latest",
-        "gemini-3.7-flash",
-        "gemini-3.5-flash",
-        "gemini-3.5-flash-lite",
-        "gemini-2.5-pro",
-    )
     var modelMenuOpen by remember { mutableStateOf(false) }
     NavigableMenuItem(
         content = {
@@ -2351,22 +2340,12 @@ internal fun AiSettings(settingsViewModel: SettingsViewModel) {
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
-                DropdownMenu(
-                    expanded = modelMenuOpen,
-                    onDismissRequest = { modelMenuOpen = false },
-                ) {
-                    aiModels.forEach { m ->
-                        DropdownMenuItem(
-                            text = { Text(m) },
-                            onClick = {
-                                settingsViewModel.setGeminiModel(m)
-                                modelMenuOpen = false
-                            },
-                            trailingIcon = if (m == geminiModel) {
-                                { Icon(Icons.Filled.Check, contentDescription = "Selected") }
-                            } else null,
-                        )
-                    }
+                if (modelMenuOpen) {
+                    GeminiModelMenu(
+                        selected = geminiModel,
+                        onSelect = settingsViewModel::setGeminiModel,
+                        onDismiss = { modelMenuOpen = false },
+                    )
                 }
             }
         },

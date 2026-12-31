@@ -1,6 +1,6 @@
 Privacy Policy
 
-Last updated: August 2026
+Last updated: December 2026
 
 This is a translation for convenience. The German version is the legally binding one.
 
@@ -39,20 +39,22 @@ content is uploaded to the provider's systems. Your library, your guides, maps, 
 images and any credentials you enter stay on your device and in the folders you choose to sync
 yourself.
 
-There are exceptions to this, and they are exhaustive: Google receives data in the four situations
-described here and in no others. First, if you set up and use the optional AI assistant, what you
-send it goes to Google: your messages, the earlier course of that conversation, the most recently
-attached image, usually a screenshot, and a short instruction the app assembles about the game you
-are playing. Section 3.7 describes this in detail. Second, some entries in the guide and map
-source lists do not lead to a particular site but to a Google web or image search carrying the
-name of the game, and the same holds for searches you type into the built-in browser, for the game
-search offered when you create a vault, and for the setup-guide search the list of recommended
-apps offers for each entry. Those searches run on Google, and there is no setting for it. Sections
-3.2 and 3.5 describe this. Third, the achievement views, the guide reader and the list of
-recommended apps offer YouTube searches; opening one sends the search terms to YouTube, a Google
-service. Fourth, when a saved guide page contains an embedded YouTube video, its preview image
-and, if you play it, the video itself load from YouTube; the app requests the consent-reduced
-youtube-nocookie variant where possible.
+There are exceptions to this, and they are exhaustive: Google receives data in the four
+situations described here and in no others. First, if you set up and use the optional AI
+assistant, what you send it goes to Google: your messages, the earlier course of that
+conversation, the most recently attached image, usually a screenshot, and a short instruction
+the app assembles about the game you are playing. Opening the model picker in the AI tab or
+Settings can also send your Gemini API key to Google to retrieve the list of models, even
+before you send a message. Section 3.7 describes both requests. Second, some entries in the
+guide and map source lists do not lead to a particular site but to a Google web or image search
+carrying the name of the game, and the same holds for searches you type into the built-in
+browser, for the game search offered when you create a vault, and for the setup-guide search
+the list of recommended apps offers for each entry. Those searches run on Google, and there is
+no setting for it. Sections 3.2 and 3.5 describe this. Third, the achievement views, the guide
+reader and the list of recommended apps offer YouTube searches; opening one sends the search
+terms to YouTube, a Google service. Fourth, when a saved guide page contains an embedded
+YouTube video, its preview image and, if you play it, the video itself load from YouTube; the
+app requests the consent-reduced youtube-nocookie variant where possible.
 
 
 3. Processing activities in detail
@@ -169,25 +171,33 @@ Retention: until you delete the data or uninstall the app.
 
 3.7 AI assistant
 
-Purpose: answering your questions about the game you are playing, through the optional AI
-assistant. The feature stays switched off until you enter your own Google Gemini API key in
+Purpose: listing available Gemini models and answering your questions about the game you are
+playing. The feature stays switched off until you enter your own Google Gemini API key in
 Settings. Without that key nothing is sent.
-Data: the messages you write, and with them the conversation you have already had with the
-assistant about that game, because every request repeats the exchange so far. In addition the
-most recently attached image (usually a screenshot, attached automatically if you ask for that)
-and a short instruction that the app assembles anew for each request. That instruction names the
-game the vault is for; if you have not given the vault a name of your own, that name is the file
-name of the ROM on your device. If you have connected RetroAchievements, the instruction also
-carries how many achievements you have unlocked out of how many, your completion percentage, the
-titles of your three most recent unlocks and the "now playing" text RetroAchievements reports for
-you. If you have connected Steam, it carries your unlock count there and the titles of your three
-most recent unlocks. Your API key is sent along to authenticate the request.
+Model selection: When you open the model picker in the AI tab or Settings, the app may request
+the list of available models directly from Google. It sends your Gemini API key for
+authentication. This request contains no messages, conversation history, images, game details
+or achievement data.
+
+Chat: When you send a message, the app sends Google that message, the conversation so far about
+that game, the most recently attached image (usually a screenshot, attached automatically if
+you ask for that) and a short instruction that the app assembles for each message. That
+instruction names the game the vault is for; if you have not given the vault a name of your
+own, that name is the file name of the ROM on your device. If you have connected
+RetroAchievements, the instruction also carries how many achievements you have unlocked out of
+how many, your completion percentage, the titles of your three most recent unlocks and the "now
+playing" text RetroAchievements reports for you. If you have connected Steam, it carries your
+unlock count there and the titles of your three most recent unlocks. Your API key is sent along
+to authenticate the request.
 Recipient: Google, USA. See section 4 for the third-country transfer.
 Legal basis: Article 6(1)(b) GDPR. The transfer is necessary to provide the feature you set up
 and invoked.
 Retention: how long Google keeps the requests is governed by the terms that apply to your own
-Google key. The conversation and the attached images stay locally on your device until you delete
-them.
+Google key. The conversation and the attached images stay locally on your device until you
+delete them. The app keeps the model list and a hash of your API key in memory so it can reuse
+the list for the same key. After 24 hours, the app tries to refresh the list the next time you
+open the picker. If the refresh fails, it can keep using the previous list. The cache is
+cleared when the app process ends.
 
 
 4. Transfers to third countries
@@ -206,11 +216,12 @@ section 1.
 
 The AI assistant described in section 3.7 sends your messages, the earlier course of the
 conversation, the attached image and the game context described there to Google in the United
-States of America. What is said above about the level of protection there applies here too. Using
-the feature requires you to enter your own Google Gemini API key: the contractual relationship
-over that key is between you and Google, and the terms you agreed with Google apply to it. The
-provider is not a party to that relationship and therefore names no transfer mechanism of its own
-for this transfer.
+States of America. Google in the United States also receives your Gemini API key to
+authenticate both model list requests and chat requests. What is said above about the level of
+protection there applies here too. Using the feature requires you to enter your own Google
+Gemini API key: the contractual relationship over that key is between you and Google, and the
+terms you agreed with Google apply to it. The provider is not a party to that relationship and
+therefore names no transfer mechanism of its own for this transfer.
 
 
 The connections described in sections 3.2 to 3.5 are made by your device directly to the service
