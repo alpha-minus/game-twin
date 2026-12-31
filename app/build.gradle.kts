@@ -310,6 +310,7 @@ androidComponents {
 dependencies {
     // Core AndroidX (explicit version for compatibility)
     implementation("androidx.core:core-ktx:1.10.1")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.multidex:multidex:2.0.1")
     
     // Compose BOM
