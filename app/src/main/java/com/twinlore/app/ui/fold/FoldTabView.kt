@@ -102,6 +102,13 @@ class FoldTabView(
         private const val TAG = "FoldTabView"
     }
 
+    var onDisplayChanged: () -> Unit = {}
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        post { if (isAttachedToWindow) onDisplayChanged() }
+    }
+
     var onTap: () -> Unit = {}
 
     /**

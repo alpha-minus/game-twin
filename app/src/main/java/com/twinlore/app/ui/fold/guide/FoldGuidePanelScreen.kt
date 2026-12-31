@@ -407,6 +407,9 @@ fun FoldGuidePanelScreen(
             // reliably sit on top of it.
             FocusableTabContainer(isActive = state.surface == FoldPanelSurface.SETTINGS, modifier = belowTopBar) {
                 FoldSettingsContent(
+                    bottomInset = bottomBarHeight,
+                    active = state.surface == FoldPanelSurface.SETTINGS,
+                    onSupport = actions.onSupportFromPanel.takeIf { state.showGetSe },
                     handleSizeDp = state.handleSizeDp,
                     handleAlpha = state.handleAlpha,
                     handleRecess = state.handleRecess,

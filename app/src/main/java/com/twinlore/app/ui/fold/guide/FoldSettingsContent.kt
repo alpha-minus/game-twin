@@ -1,6 +1,5 @@
 package com.twinlore.app.ui.fold.guide
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -12,8 +11,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,11 +37,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.ui.unit.Dp
+import androidx.compose.material3.TextButton
+import com.twinlore.app.data.AppIcon
+import com.twinlore.app.ui.license.ThemePreviewContent
+import com.twinlore.app.ui.screens.AppIconPickerRow
 import com.twinlore.app.data.ThemePalette
 import com.twinlore.app.ui.theme.toFontFamily
 import com.twinlore.app.data.fold.FoldHandleStyle
@@ -126,9 +125,6 @@ const val FOLD_SETTINGS_OFF = "Off"
 const val FOLD_TEXT_ZOOM_MIN = 0.5f
 const val FOLD_TEXT_ZOOM_MAX = 3.0f
 
-/** What the layer fades to while a slider is dragged. The app's display sheet's number. */
-const val FOLD_SETTINGS_DRAG_ALPHA = 0.15f
-
 /** How fine the slider is allowed to be. Whole percents read as noise. */
 private const val FOLD_TEXT_ZOOM_GRAIN = 0.05f
 
@@ -144,15 +140,6 @@ fun foldTextZoomStep(raw: Float): Float {
     return snapped.coerceIn(FOLD_TEXT_ZOOM_MIN, FOLD_TEXT_ZOOM_MAX)
 }
 
-/**
- * The fold's own settings, as a layer over the page you were reading.
- *
- * A layer rather than a surface of its own so that a slider drag can fade it
- * out and show the page underneath at the size being chosen, which is what
- * the app's own display sheet does. They used to live in a menu opened by
- * holding the handle, hand-styled and sized to fit beside a 44dp mark; the
- * panel has the app's theme around it, so they belong here.
- */
 @Composable
 fun FoldSettingsContent(
     handleSizeDp: Int,
@@ -181,19 +168,34 @@ fun FoldSettingsContent(
     onAppIconPicked: (com.twinlore.app.data.AppIcon) -> Unit = {},
     appFont: com.twinlore.app.data.AppFont = com.twinlore.app.data.AppFont.DEFAULT,
     onAppFontPicked: (com.twinlore.app.data.AppFont) -> Unit = {},
+    bottomInset: Dp = 0.dp,
+    active: Boolean = true,
+    onSupport: (() -> Unit)? = null,
 ) {
-    val sliderInteraction = remember { MutableInteractionSource() }
-    val dragging by sliderInteraction.collectIsDraggedAsState()
-    // Any slider drag fades the whole layer to the app's display sheet's 0.15,
-    // so the page underneath shows through at the size being chosen.
-    val layerAlpha by animateFloatAsState(
-        targetValue = if (dragging) FOLD_SETTINGS_DRAG_ALPHA else 1f,
-        label = "fold_settings_alpha",
-    )
+    val scroll = rememberScrollState()
+    var preview by remember(active) { mutableStateOf<AppIcon?>(null) }
+    val icon = preview
+    // A service overlay has no Activity window token for an AlertDialog.
+    if (icon != null && icon !in selectableIcons) {
+        Column(
+            modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                .padding(bottom = bottomInset).padding(horizontal = 16.dp),
+        ) {
+            val pixel = icon == AppIcon.PIXEL
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${icon.displayName} theme", Modifier.weight(1f))
+                if (!pixel && onSupport != null) {
+                    TextButton(onClick = { preview = null; onSupport() }) { Text("Get SE") }
+                }
+                TextButton(onClick = { preview = null }) { Text("Close") }
+            }
+            ThemePreviewContent(icon, pixelLocked = pixel, premiumLocked = !pixel, canApply = false)
+        }
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
-            .alpha(layerAlpha)
             // A tap between the rows moves the bars, as it does on every other
             // surface. Watched rather than taken, so the chips, swatches and
             // sliders keep their own taps.
@@ -201,14 +203,15 @@ fun FoldSettingsContent(
             // Opaque under the rows: this draws over the reader, and the
             // palette's surfaceVariant alone would let it through.
             .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
+            .padding(bottom = bottomInset)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         // The guide's own appearance first: it is what somebody folded to read,
         // and the handle's two settings are housekeeping by comparison. The
         // app keeps these in a bottom sheet, which this window cannot host.
-        TextZoomRow(textZoom, onTextZoomPicked, sliderInteraction)
+        TextZoomRow(textZoom, onTextZoomPicked)
         SettingRow(FOLD_SETTINGS_GUIDE_THEME) {
             Chip(FOLD_SETTINGS_ON, themeInject) { onThemeInjectPicked(true) }
             Chip(FOLD_SETTINGS_OFF, !themeInject) { onThemeInjectPicked(false) }
@@ -219,15 +222,9 @@ fun FoldSettingsContent(
         }
         ThemePaletteRow(themePalette, onThemePalettePicked)
         FontRow(appFont, onAppFontPicked)
-        // The handle's own two, as sliders rather than chips. They are the
-        // settings you change while looking at the thing they change, and
-        // three named steps could not land between two of themselves.
-        //
-        // Neither shares [sliderInteraction] with the text-size row above, on
-        // purpose: that one fades this whole layer so the page shows through
-        // at the size being chosen, and fading out the slider you are dragging
-        // the handle with would hide the control and not the obstruction.
-        HandleIconRow(appIcon, selectableIcons, onAppIconPicked)
+        HandleIconRow(appIcon, selectableIcons) {
+            if (it in selectableIcons) onAppIconPicked(it) else preview = it
+        }
         HandleSizeRow(handleSizeDp, onHandleSizePicked, onHandleStyleCommitted, onHandleSizePreviewing)
         // Directly under the size it is a fraction of, and above visibility,
         // so the two rows about how big the handle is sit together.
@@ -317,63 +314,19 @@ private fun FontRow(selected: com.twinlore.app.data.AppFont, onPicked: (com.twin
     }
 }
 
-/**
- * The handle's icon, which is the app's icon: one setting, as in the app's
- * own settings. Only the icons this user already has are offered; the rest
- * are bought or earned in the app.
- */
 @Composable
 private fun HandleIconRow(
     selected: com.twinlore.app.data.AppIcon,
     icons: List<com.twinlore.app.data.AppIcon>,
     onPicked: (com.twinlore.app.data.AppIcon) -> Unit,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
-    val context = androidx.compose.ui.platform.LocalContext.current
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(
             text = FOLD_SETTINGS_HANDLE_ICON,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 8.dp),
-        ) {
-            items(icons) { icon ->
-                val isSelected = icon == selected
-                // The launcher mipmap, the very art the handle draws. It is an
-                // adaptive icon, which painterResource cannot load, so it goes
-                // through the drawable and a bitmap once per icon.
-                val bitmap = remember(icon) {
-                    androidx.core.content.ContextCompat.getDrawable(context, icon.launcherMipmap)
-                        ?.toBitmap(144, 144)
-                        ?.asImageBitmap()
-                }
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(
-                            if (isSelected) 3.dp else 1.dp,
-                            if (isSelected) accent else MaterialTheme.colorScheme.outline,
-                            RoundedCornerShape(12.dp),
-                        )
-                        .clickable { onPicked(icon) }
-                        .semantics { contentDescription = icon.displayName }
-                        .padding(4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (bitmap != null) {
-                        androidx.compose.foundation.Image(
-                            bitmap = bitmap,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
-            }
-        }
+        AppIconPickerRow(selected, { it in icons }, onPicked)
         Note(FOLD_SETTINGS_HANDLE_ICON_NOTE)
     }
 }
@@ -390,7 +343,6 @@ private fun HandleIconRow(
 private fun TextZoomRow(
     textZoom: Float,
     onTextZoomPicked: (Float) -> Unit,
-    interactionSource: MutableInteractionSource,
 ) {
     var dragging by remember { mutableStateOf(false) }
     var live by remember { mutableFloatStateOf(textZoom) }
@@ -435,7 +387,6 @@ private fun TextZoomRow(
                 onTextZoomPicked(live)
             },
             valueRange = FOLD_TEXT_ZOOM_MIN..FOLD_TEXT_ZOOM_MAX,
-            interactionSource = interactionSource,
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,
                 activeTrackColor = MaterialTheme.colorScheme.primary,

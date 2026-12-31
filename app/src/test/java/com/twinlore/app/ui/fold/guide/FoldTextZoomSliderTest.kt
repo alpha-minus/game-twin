@@ -1,7 +1,11 @@
 package com.twinlore.app.ui.fold.guide
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.twinlore.app.data.AppIcon
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Assert.assertEquals
@@ -61,9 +65,22 @@ class FoldTextZoomSliderTest {
         assertEquals(1.45f, reported!!, 1e-4f)
     }
 
+    @Test
+    fun `locked handle icons open previews without applying them`() {
+        renderAt(1f)
+        for (icon in listOf(AppIcon.PIXEL, AppIcon.GOLD)) {
+            compose.onNodeWithText(FOLD_SETTINGS_HANDLE_ICON).performScrollTo()
+            compose.onNodeWithContentDescription(icon.displayName).performScrollTo().performClick()
+            compose.onNodeWithText("${icon.displayName} theme").assertExists()
+            compose.onNodeWithContentDescription("${icon.displayName} app icon").assertExists()
+            compose.onNodeWithText("Close").performClick()
+        }
+    }
+
     private fun renderAt(zoom: Float, onPicked: (Float) -> Unit = {}) {
         compose.setContent {
             FoldSettingsContent(
+                onAppIconPicked = { error("Unexpected icon change: $it") },
                 handleSizeDp = 56,
                 handleAlpha = 0.35f,
                 handleRecess = 1f,
