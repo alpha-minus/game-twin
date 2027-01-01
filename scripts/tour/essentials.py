@@ -1,6 +1,5 @@
 """Shots for the Essentials promo. Capture pixels are 1200 by 960 before framing."""
 
-import subprocess
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from scenes import (
@@ -14,6 +13,7 @@ from scenes import (
     MINT,
     MUTED,
     backdrop,
+    caption_band as band,
     handle,
     label,
     font,
@@ -24,9 +24,6 @@ from scenes import (
 from story import ease, tip
 from render import tap, FPS
 
-subprocess.run(
-    ["inkscape", str(HERE / "promo-handheld.svg"), "-o", str(CAPTURES / "promo.png")], check=True
-)
 lib = shot("library0").copy()
 base = lib.getpixel((11, 480))
 lib.paste(base, (0, 144, 1200, 820))
@@ -40,13 +37,6 @@ label(panel, 40, 136, "Platform 3", 55)
 panel.paste(transit().crop((20, 105, 635, 400)).resize((568, 220)), (40, 196))
 label(panel, 40, 462, "Take the north lift.", 34)
 label(panel, 40, 515, "Look above the stairs.", 34)
-
-
-def band(im, h, s):
-    rect(im, (0, 717, 960, 864), 0, "#13111f")
-    rect(im, (35, 748, 43, 770), 4, ACCENT)
-    label(im, 59, 758, h, 23, ACCENT)
-    label(im, 34, 810, s, min(36, int(887 * 36 / font(36).getlength(s))))
 
 
 def overlay_shot(t):

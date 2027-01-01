@@ -260,13 +260,13 @@ adding captions. The renderer sets a keyframe on each chapter boundary and write
 the chapter files alongside the videos. Use the same times for in-app playback and
 the README links.
 
-`handheld.svg` defines the clamshell and its screen apertures. `scenes.py` places
-the game, overlays, phone and lighting. `story.py` animates the sample documents and
-connects the captures. For Essentials, `essentials.py` combines the timeline with
-the camera moves, sample achievements, tool switches and guide styles. The animated
+`promo-handheld.svg` defines the clamshell and its screen apertures. `scenes.py` places
+the game, overlays, phone and lighting and draws the shared caption band. `story.py`
+animates the sample documents and connects the captures. For Essentials,
+`essentials.py` combines the timeline with the camera moves, sample achievements,
+tool switches and guide styles. The animated
 intro, overlay, screenshot and device shots carry timed captions in that module.
-It uses `promo-handheld.svg` and the app’s bundled fonts. Keep the two tours
-independently paced when editing previews.
+Keep the two tours independently paced when editing previews.
 
 After review, copy the MP4s to `tutorials/v1/` and both tour TSVs to
 `app/src/main/assets/`. Update the two duration labels in `strings.xml` and the

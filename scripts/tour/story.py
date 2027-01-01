@@ -2,9 +2,9 @@
 
 from functools import lru_cache
 
-from PIL import Image, ImageDraw, ImageEnhance
+from PIL import Image, ImageDraw, ImageEnhance, ImageFont
 
-from scenes import INK, BG, CARD, MINT, ACCENT, MUTED, device, font, label, phone, rect, shot
+from scenes import INK, BG, CARD, MINT, ACCENT, MUTED, ROOT, device, font, label, phone, rect, shot
 
 
 def ease(t):
@@ -100,7 +100,7 @@ def templates():
     label(im, 48, 263, "Tap a template to search online for this game.", 28, MUTED, style="Regular")
     for i, title in enumerate(
         (
-            "Gameplay",
+            "Upgrades",
             "Story / Lore",
             "Tips & Tricks",
             "Best Build",
@@ -144,7 +144,7 @@ def create(count):
 
 
 def permission(capture):
-    im = dim(shot("pick1" if capture else "guides1"))
+    im = dim(shot("images3" if capture else "guides1"))
     rect(im, (110, 180, 1090, 780), 44, "#201e2b")
     label(im, 178, 265, "Game Twin screenshots" if capture else "Overlay Mode", 43)
     lines = (
@@ -169,6 +169,18 @@ def permission(capture):
         (483 if capture else 754, 633, 1015, 719),
         "Open Accessibility settings" if capture else "Continue",
     )
+    return im
+
+
+def projection():
+    im = dim(shot("images3"))
+    rect(im, (110, 190, 1090, 770), 44, "#201e2b")
+    draw = ImageDraw.Draw(im)
+    title = str(ROOT / "app/src/main/assets/fonts/jetbrains_mono.ttf")
+    draw.text((178, 290), "Android screen sharing", INK, ImageFont.truetype(title, 43), anchor="lm")
+    label(im, 178, 399, "Single-screen devices and debug builds", 33, ACCENT)
+    label(im, 178, 488, "Choose what to share in Android’s prompt.", 35, style="Regular")
+    label(im, 178, 551, "Game Twin saves the capture with your game.", 35, style="Regular")
     return im
 
 
@@ -245,6 +257,8 @@ def fixed(scene):
         return phone()
     if scene in ("permission", "access"):
         return permission(scene == "access")
+    if scene == "projection":
+        return projection()
     if scene == "templates":
         return templates()
     if scene == "tip":
@@ -253,23 +267,24 @@ def fixed(scene):
         return depot()
     if scene == "faq":
         return read_faq(0)
-    if scene == "maze":
-        return read_faq(540)
-    if scene == "map":
-        return device("overlay")
     return shot(scene)
 
 
-def frame_at(scene, elapsed, seconds):
-    if scene in ("open", "close"):
+def frame_at(scene, elapsed, seconds, chapter_elapsed):
+    if scene in ("map", "open", "close"):
         fraction = ease(elapsed / 0.47)
-        return device("overlay", fraction if scene == "open" else 1 - fraction)
+        amount = {"map": 0, "open": fraction, "close": 1 - fraction}[scene]
+        # Advancing sparks keep the upper display active during the lesson.
+        motion = round((chapter_elapsed + elapsed) * 12)
+        return device("overlay", amount, motion)
     if scene == "create":
         return typed(round(11 * ease(elapsed / 1.35)))
     if scene == "webscroll":
         return webmap(round(755 * ease((elapsed - 0.24) / 1.44)))
     if scene == "scroll":
         return scrolled(round(540 * ease((elapsed - 0.24) / 1.43)))
+    if scene == "maze":
+        return scrolled(540 + round(80 * ease(elapsed / 0.80)))
     if scene == "typing":
         return shot("notes" + str(1 + round(13 * ease(elapsed / 2.5))))
     if scene == "bigger":

@@ -56,133 +56,147 @@
 
 [tour_full_features]
 @Read a classic FAQ
-3	guides1	In a text FAQ, open the contents.	990,106
-3	shortcuts0	Game Twin finds section titles for you.	250,311	285,313,1.30
-3	faq	Jump straight to Lost Property.
-4	scroll	Smart Formatting fits the whole maze.
-2	maze	No zoom changes needed.
+3	guides1	Open the contents of a saved text guide.	990,106
+3	shortcuts0	Jump to a heading Game Twin found.	250,311	375,315,1.20
+3	faq	Go straight to Lost Property.
+4	scroll	Smart Formatting fits the maze to the screen.
+3	maze	Keep reading at your usual text size.
 @Choose chapters
-3	browser0	Found a guide split across pages?	1048,105
-4	downloads0	Tap Choose chapters under Save guide set.	989,691
-3	downloads3	Uncheck pages you don’t need.	64,606
-3	downloads4	Save just the selected pages offline.	1005,897
+3	browser0	Download from an open walkthrough.	1048,105
+3	downloads0	Tap Choose chapters under Save guide set.	989,691
+3	downloads3	Uncheck the chapters you can skip.	64,606
+3	downloads4	Save just the selected pages for offline use.	1005,897
 @Build a map collection
 3	pick1	In Image, tap Browse images.	600,390
 3	pick2	Choose VGMaps.	579,416
-3	downloads5	Pick the areas you plan to explore.	358,300
-3	downloads6	Add another map to your selection.	752,300
+3	downloads5	Select the first area you plan to explore.	358,300
+3	downloads6	Select another area.	752,300
 3	downloads1	Download both maps together.	1042,57
 @Browser shortcuts
-3	browser0	Tap the tab count in Browser.	935,108
-4	shortcuts1	Each game remembers its own open tabs.	178,329
-3	templates	Edit a template for repeat searches.	548,351
-3	shortcuts3	Save a label and search terms.	1047,871
-3	browser0	Prefer your usual browser? Tap More.	1150,109
+3	browser0	Tap the tab count to see what’s open.	935,108
+3	shortcuts1	Each game remembers its own browser tabs.
+3	browser0	Tap Home to open your quick searches.	745,108
+3	templates	Tap the pencil to edit a quick search.	548,351
+3	shortcuts3	Save a label and the words to search for.	1047,871
+3	browser0	Open More to leave Game Twin’s browser.	1150,109
 3	shortcuts2	Choose Open in default browser.	904,498
 @Notes and checklists
 3	typing	Notes save clues as you type.
 3	checklists0	Tick off the upgrades you find.	151,482
-3	checklists1	Keep a second tab for codes.	632,140
-3	checklists4	Group notes by area in each tab.		382,534,1.27
+3	checklists1	Keep a second tab for station codes.	632,140
+3	checklists4	Group notes by area inside a tab.
+@Screenshots
+3	code	Spot a code on the game screen.		600,300,1.14
+3	images3	Tap the camera in Image to capture it.	142,106	263,185,1.26
+4	images1	Your screenshot is saved with this game.
+4	access	Enable Accessibility to capture the other screen.
+4	projection	If Android asks, grant screen sharing access.
 @Achievements
-3	achievements6	Open RetroAchievements comments.	1118,259
+3	achievements6	Open RetroAchievements comments for a hint.	1118,259
 3	tip	Players share tips for tricky unlocks.		463,670,1.15
-4	missable	Filter for missables, then tap More.	1145,125
-3	copylist	Copy the results to a checklist.	930,545
+3	missable	Filter for missables, then open More.	1145,125
+3	copylist	Copy the filtered results to a checklist.	930,545
 @Journey
-3	journey0	Choose a time span and tap Load.	599,701
-4	replay	Replay your unlocks with a rival.
+3	library0	Open Journey after connecting RetroAchievements.	1021,63
+3	journey0	Choose a time span and a rival, then tap Load.	599,701
+4	replay	Replay both players’ unlocks in order.
 @Ask for a hint
-4	ai0	Add your Gemini key in Settings first.
+4	setup3	Add your own Gemini key in Settings.
 3	ai0	Attach a screenshot of the puzzle.	61,750
-3	ai1	Check for private details before sending.	1137,747
-3	ai3	Ask for a nudge without boss spoilers.
+4	ai1	Check the image and prompt before sending.	1137,747
+4	ai3	Gemini receives what you send.
 @Overlay Mode
-3	guides1	In landscape, tap Show over game.	1141,34	980,162,1.38
-4	permission	Allow display over other apps if asked.
-2	map	Both screens busy?
-3	map	Tap the handle over the game’s map.	779,825	622,703,1.55
-4	open	Check your guide. Tap again to hide it.	779,825	622,703,1.55
-3	close	The game’s own map is back.
+3	guides1	In landscape, open Overlay Mode from your guide.	1141,34
+4	permission	Allow display over other apps if prompted.
+3	map	Keep playing while Game Twin stays in the handle.	779,827	622,703,1.38
+4	open	Check your guide, then tap the handle again.	779,827	622,703,1.38
+3	close	Pick up where you left off on the game’s map.
 @Tools and Sleep
-3	sleep3	Open Tools to customize your tabs.	1122,873
+3	sleep3	Open Tools to choose what’s on the toolbar.	1122,873
 3	tools1	Turn on Sleep for all games.	1000,898
 3	sleep0	Tap Sleep to darken this screen.	995,878
 3	sleep1	Tap anywhere to wake it.	612,503
+3	sleep2	Continue on the same screen.
 @Adaptive lighting
-4	settings7	In Look & Feel, use Adaptive Accent Color.	1084,65
+3	settings7	In Look & Feel, enable Adaptive Accent Color.	1084,65
 3	settings8	Turn on LED follows accent color.	1084,760
-2	led1	Enable stick lights on your device.
-2	led2	Supported lights follow each cover.
+3	led1	Enable the stick lights on a supported handheld.
+3	led2	The lights follow the selected game’s cover.
+@Library data and sync
+4	settings3	Choose a shared folder in Library Data & Sync.	250,882
+4	settings4	Sync that folder with Syncthing or DriveSync.
+4	guides0	Saved guides are available offline.
+4	phone	Open your synced library on a second device.
 
 [preview_guides]
 @Guides
-3	guides0	Open a saved text FAQ.	237,362
+3	guides0	Open a walkthrough you’ve saved.	237,362
 3	guides1	Tap the contents icon.	990,106
-4	shortcuts0	Jump to a heading Game Twin detected.	250,311	285,313,1.30
-2	faq	Read at your usual text size.
-4	scroll	Wide maps fit without changing zoom.
-3	maze	Keep reading below the map.
+3	shortcuts0	Jump to a chapter Game Twin found.	250,311	375,315,1.20
+3	faq	Start reading at Lost Property.
+4	scroll	Smart Formatting fits wide ASCII maps.
+3	maze	Keep reading at the same text size.
 
 [preview_images]
 @Images
-3	pick1	Browse for a map or add a file.
-3	images0	On a saved map, hold a spot to mark it.	hold:860,504
-2	images2	Choose a marker.	203,255
-3	images3	Your pin stays on this map.
-3	code	Spotted a password on the other screen?
-3	images0	Tap the screenshot button in Image.	142,106	231,218,1.75
-3	images1	Keep it as a visual note for this game.
+3	images0	Hold a spot on a saved map to mark it.	hold:860,504
+3	images2	Choose a marker style.	203,255
+3	images3	The pin stays on this map.
+3	code	Spot a code on the game screen.		600,300,1.14
+3	images3	Tap the camera in Image to save it.	142,106	263,185,1.26
+3	images1	Find the screenshot with your game’s images.
 
 [preview_browser]
 @Browser
-2	browser0	Tap Search.	50,105
-3	search	Type what you need and press Go.
-4	browser4	Game Twin adds the game name for you.	935,108
-3	shortcuts1	Tabs stay open for each game.	175,324
-4	templates	Reuse a search or edit its template.
+2	browser0	Tap Search to look up something for this game.	50,105
+3	search	Type what you need, then press Go.
+3	browser4	Game Twin adds the game name to your search.
+2	browser4	Tap the tab count to switch pages.	935,108
+3	shortcuts1	Open tabs stay with each game.
+2	browser0	Tap Home for quick searches.	745,108
+3	templates	Use the pencil to edit a quick search.	548,351
+3	shortcuts3	Save it to run the same search next time.	1047,871
 
 [preview_notes]
 @Notes
-2	notes0	Tap to write a clue.	500,385
+2	notes0	Tap the page to write a clue.	500,385
 4	typing	Your note saves as you type.
-2	notes14	Done writing? Try a closer look.
-4	bigger	Spread two fingers to enlarge the text.
+2	notes14	The station code is ready when you need it.
+4	bigger	Spread two fingers to make the text bigger.
 
 [preview_checklists]
 @Checklists
-3	checklists0	Tick a task when you finish it.	151,482
-3	checklists1	Track your progress in the ring.		176,252,1.44
-3	checklists1	Use + Tab for another list of notes.		923,182,1.38
-3	checklists1	Try a tab for codes.	632,140
-4	checklists4	Use sections to organize notes by area.		382,534,1.27
+3	checklists0	Tick an item as soon as you find it.	151,482
+3	checklists1	The progress ring shows what’s left.		176,252,1.23
+3	checklists1	Use + Tab to keep another list with this game.
+3	checklists1	Switch to Codes.	632,140
+4	checklists4	Use sections to group related notes.
 
 [preview_achievements]
 @Achievements
-4	achievements0	Connect your account in Settings.
-3	achievements0	Search for an achievement.	420,116
-3	achievements6	Open the speech bubble for tips.	1118,259
-4	tip	See how other players unlocked it.		463,670,1.15
+3	achievements0	Search your game’s achievements.	420,116
+3	achievements6	Open the speech bubble beside a result.	1118,259
+4	tip	See how RetroAchievements players unlocked it.		463,670,1.15
+4	setup0	Connect RetroAchievements or Steam to start.
 
 [preview_journey]
 @Journey
 3	library0	Open Journey from the library.	1021,63
-3	journey0	Pick a time span and a rival to compare.	599,701
-4	replay	Watch your unlocks appear in order.
-4	journey60	See who earned the most points.
+3	journey0	Choose a time span and a rival, then tap Load.	599,701
+4	replay	Watch the unlocks appear in order.
+4	journey60	Compare your progress with your rival’s.
 
 [preview_ai]
 @AI Assistant
-4	ai0	Add your Gemini key in Settings first.
-3	ai0	Type your question about this game.	383,748
-3	ai0	Attach a screenshot for context.	61,750
-4	ai1	Check for private details before sending.	1137,747
-4	ai3	Ask for just a hint to avoid spoilers.
+3	ai0	Tap the attachment button to add a screenshot.	61,750
+4	ai1	Ask for a hint and check what you’ll send.	1137,747
+4	ai3	Get a hint based on what’s on screen.
+4	setup3	Add your own Gemini key to use AI Assistant.
 
 [preview_sleep]
 @Sleep
-3	sleep3	Open Tools to enable Sleep.	1122,873
-3	tools1	Turn on Sleep for all games.	1000,898
-3	sleep0	Tap Sleep to darken the display.	995,878
+3	sleep0	Tap Sleep to darken this display.	995,878
 3	sleep1	Tap anywhere to wake it.	612,503
-3	sleep2	Continue from the same spot.
+3	sleep2	Keep going from the same spot.
+3	sleep3	Open Tools if Sleep is hidden.	1122,873
+3	tools1	Enable Sleep in the toolbar for all games.	1000,898

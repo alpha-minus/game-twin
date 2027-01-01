@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.twinlore.app.R
 import com.twinlore.app.data.AppFont
 import com.twinlore.app.ui.ThemedContent
 import com.twinlore.app.ui.screens.checklist.ChecklistEmptyStateCard
@@ -13,6 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -23,15 +25,18 @@ class FeatureOnboardingTest {
     @Test
     fun `tour offers both videos before playback and can be skipped`() {
         var dismissed = false
+        val resources = RuntimeEnvironment.getApplication().resources
+        val essentials = resources.getString(R.string.tour_essentials)
+        val fullFeatures = resources.getString(R.string.tour_full_features)
         compose.setContent {
             ThemedContent(paletteSelection = null, appFont = AppFont.DEFAULT) {
                 TourDialog { dismissed = true }
             }
         }
-        compose.onNodeWithText("Essentials · 1:47").assertExists()
-        compose.onNodeWithText("Full Features · 2:29").performScrollTo().performClick()
+        compose.onNodeWithText(essentials).assertExists()
+        compose.onNodeWithText(fullFeatures).performScrollTo().performClick()
         compose.onNodeWithText("Back").performClick()
-        compose.onNodeWithText("Essentials · 1:47").assertExists()
+        compose.onNodeWithText(essentials).assertExists()
         compose.onNodeWithText("Skip tour").performClick()
         compose.runOnIdle { assertEquals(true, dismissed) }
     }

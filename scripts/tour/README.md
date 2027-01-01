@@ -2,9 +2,9 @@
 
 Start with [Essentials](../../tutorials/v1/tour_essentials.mp4). The 1:47 cut in
 [2606012](https://github.com/alpha-minus/game-twin/tree/260601270330f36f615dfb8db3fd0dedca35c986)
-is the visual reference for future edits, including Full Features and the nine Tools
-previews. Those other videos predate the final Essentials design. Match the intent
-and check controls against the branch you are editing.
+is the visual reference for Full Features and the nine Tools previews. All eleven
+lessons share the caption treatment and use the same clamshell artwork when hardware
+appears. Check controls against the branch you are editing.
 
 ![Twelve frames from Essentials with timestamps in seconds](reference.jpg)
 
@@ -49,7 +49,7 @@ prompt to watch another video. Let the app demonstrate its value.
 | --- | --- |
 | Canvas | 960 × 864 at 24 fps. Fit 1200 × 960 UI captures into 900 × 720, centered at x = 30. The remaining height holds captions. |
 | Color | Near black `#0B0B10`, caption background `#13111F`, ink `#F5F4FA`, lilac `#BD9FFF`, mint `#78F6CB` for secondary emphasis. Use the constants in [scenes.py](scenes.py). |
-| Typography | Essentials uses Noto Sans Bold for captions, a 23 px topic and a main line up to 36 px. Use bundled JetBrains Mono on title cards. Courier Prime, Share Tech Mono and Press Start 2P demonstrate reader customization. Preserve ASCII spacing. |
+| Typography | Use Noto Sans Bold for captions, a 23 px topic and a main line up to 36 px. Use bundled JetBrains Mono on title cards. Courier Prime, Share Tech Mono and Press Start 2P demonstrate reader customization. Preserve ASCII spacing. |
 | Hardware | Use [promo-handheld.svg](promo-handheld.svg) for the front-facing, camera-free Thor. Keep the physical button spacing, silver hinge and stick positions. Fill the displays without black side bands. Check that the crop preserves the action. |
 | Motion | Ease into the target. Keep the lilac tap ring centered on the control through zoom. Use the amber hold indicator for long presses. Preserve a clear view of the result before the next action. |
 
@@ -62,14 +62,14 @@ for dependencies and the complete command sequence. Run commands from the reposi
 | --- | --- |
 | Timing, chapter order, captions, gestures and focus | [lessons.tsv](lessons.tsv). Start with the requested clip section. Chapter names must be distinct within a video. |
 | Essentials | [essentials.py](essentials.py) dispatches through `frames` and `still`. Animated `intro`, `overlay`, `capture` and `devices` draw their own captions and gestures. Change their internal timings alongside the TSV. The generic focus field does not control this camera. |
-| Full Features and previews | [render.py](render.py) handles captions, gestures, zoom and encoding. [story.py](story.py) resolves scenes with `frame_at` and `fixed`. [scenes.py](scenes.py) provides shared assets. This path still uses `handheld.svg`. |
+| Full Features and previews | [render.py](render.py) handles the camera, gestures and encoding. [story.py](story.py) resolves scenes with `frame_at` and `fixed`. [scenes.py](scenes.py) provides the shared caption band and device artwork. |
 | Real UI | [TutorialCaptureTest.kt](../../app/src/tutorial/java/com/twinlore/app/ui/screens/TutorialCaptureTest.kt) renders Compose with local fixtures. Refresh captures after UI changes. Generated PNGs live under `app/build/tutorials`. |
 | Sample content | [render-previews.py](../render-previews.py) generates fixtures. Use existing original artwork, fictional accounts and dummy content. Web pages, some dialogs, hardware, badges and game interactions are illustrated. Check illustrated controls against current Kotlin sources. |
 
 To reuse an Essentials treatment in another video, extract a shared function in
 `scenes.py` or `story.py` and compare both outputs. Importing `essentials.py`
-directly loads captures and invokes Inkscape. Keep those dependencies out of
-lightweight verification. A change to a shared helper can affect other clips.
+directly loads generated captures. Keep that dependency out of lightweight
+verification. A change to a shared helper can affect other clips.
 
 ## Accuracy checks
 

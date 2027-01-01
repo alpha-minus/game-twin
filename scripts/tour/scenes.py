@@ -32,6 +32,16 @@ def rect(im, coords, radius=18, fill=CARD, stroke=None, width=3):
     ImageDraw.Draw(im).rounded_rectangle(coords, radius, fill, stroke, width)
 
 
+def caption_band(im, topic, caption):
+    rect(im, (0, 717, 960, 864), 0, "#13111f")
+    rect(im, (35, 748, 43, 770), 4, ACCENT)
+    label(im, 59, 758, topic, 23, ACCENT)
+    size = min(36, int(887 * 36 / font(36).getlength(caption)))
+    if size < 29:
+        raise ValueError(f"Shorten caption for handheld playback: {caption}")
+    label(im, 34, 810, caption, size)
+
+
 @lru_cache(28)
 def shot(name):
     with Image.open(CAPTURES / f"{name}.png") as im:
@@ -49,7 +59,7 @@ def backdrop(size=(960, 720)):
 def screen(index):
     panel = Image.new("RGB", (1152, 648), "#090918")
     if index < 0:
-        panel.paste(shot("doc4" if index == -2 else "shot").resize((864, 648)), (144, 0))
+        panel.paste(ImageOps.fit(shot("doc4" if index == -2 else "shot"), panel.size))
     else:
         banner = ImageOps.fit(shot(f"cover{index}"), panel.size).filter(
             ImageFilter.GaussianBlur(32)
@@ -61,7 +71,7 @@ def screen(index):
 
 @lru_cache(5)
 def shell(led=None):
-    device = Image.open(CAPTURES / "thor.png").convert("RGBA")
+    device = Image.open(CAPTURES / "promo.png").convert("RGBA")
     if led:
         for x, y in ((160, 980), (1120, 1236)):
             draw = ImageDraw.Draw(device)
@@ -124,8 +134,10 @@ def field_note():
     return im
 
 
-def overlay(panel, amount):
+def overlay(panel, amount, motion):
     game = transit().copy()
+    x = 95 + min(motion, 230)
+    ImageDraw.Draw(game).ellipse((x - 8, 342, x + 8, 358), "#ffe56a")
     if amount:
         game.paste(panel.resize(game.size), (int(656 * (1 - amount)), 0))
     rect(game, (571, 410, 655, 494), 42, BG, ACCENT, 4)
@@ -134,7 +146,7 @@ def overlay(panel, amount):
 
 
 @lru_cache(8)
-def device(mode, amount=0):
+def device(mode, amount=0, motion=0):
     im = backdrop((1200, 960)).copy()
     led = None
     index = -1
@@ -159,16 +171,22 @@ def device(mode, amount=0):
             panel.paste(cover, (x - w // 2, 259 - h // 2))
         label(panel, 328, 457, ("Metro-Droid", "Astral Vow", "Duskkeep")[index], 42, led, "mm")
     elif mode == "overlay":
-        panel = overlay(field_note(), amount)
+        panel = overlay(field_note(), amount, motion)
     elif mode == "code":
         index = -2
-        panel = shot("images0")
+        panel = shot("images3")
     elif mode == "recall":
         panel = shot("images1")
     else:
         panel = shot("browser0")
     body = shell(led).copy()
     body.paste(screen(index), (64, 40))
+    if mode == "overlay":
+        draw = ImageDraw.Draw(body)
+        for j in range(12):
+            x = 170 + j * 83
+            y = 604 - (j * 79 + motion * 4) % 491
+            draw.ellipse((x - 2, y - 2, x + 2, y + 2), "#ffe682")
     body.paste(panel.resize((656, 572)), (312, 820))
     body = body.resize((808, 914), Image.Resampling.LANCZOS)
     im.paste(body, (196, 23), body)

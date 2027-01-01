@@ -2,17 +2,15 @@
 
 import argparse
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 import subprocess
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
-from scenes import HERE, CAPTURES, backdrop
+from scenes import HERE, CAPTURES, backdrop, caption_band
 from story import frame_at
 
 FPS = 24
-ACCENT = "#c9afff"
 
 
 @dataclass
@@ -44,31 +42,6 @@ def load():
             assert chapter and caption and int(duration) >= 1
             cues.append(Cue(int(duration), scene, caption, gesture, focus, chapter))
     return lessons
-
-
-@lru_cache(None)
-def font(size):
-    return ImageFont.truetype("NotoSans-Bold.ttf", size)
-
-
-def caption(cue, index, preview):
-    band = Image.new("RGB", (960, 144), "#13111f")
-    d = ImageDraw.Draw(band)
-    d.line((0, 0, 960, 0), "#514267", 2)
-    if preview:
-        d.rounded_rectangle((36, 24, 45, 46), 4, ACCENT)
-        x = 61
-    else:
-        d.rounded_rectangle((35, 18, 88, 52), 9, "#392c55")
-        d.text((61, 34), f"{index:02}", ACCENT, font(21), "mm")
-        x = 104
-    d.text((x, 34), cue.chapter.upper(), ACCENT, font(23), "lm")
-    size = 38
-    while font(size).getlength(cue.caption) > 890:
-        size -= 1
-    assert size >= 29, (cue.caption, size)
-    d.text((34, 91), cue.caption, "#faf8ff", font(size), "lm")
-    return band
 
 
 def smooth(t):
@@ -111,26 +84,27 @@ def tap(frame, gesture, seconds, crop):
         pen.arc(bounds, -90, -90 + 360 * min(1, t * 1.2), (255, 202, 105, int(a * 255)), 8)
 
 
-def frames(cues, preview, sheet):
-    chapter = None
-    number = 0
+def frames(cues, sheet):
     last = None
+    chapter_elapsed = 0
     for cue in cues:
-        new = chapter != cue.chapter
-        if new:
-            number += 1
-            chapter = cue.chapter
-        band = caption(cue, number, preview)
+        band = Image.new("RGB", (960, 864))
+        caption_band(band, cue.chapter.upper(), cue.caption)
+        band = band.crop((0, 717, 960, 864))
         target = focus(cue)
-        continuous = last and (last.scene == cue.scene or cue.scene in ("open", "close"))
-        start = focus(last) if continuous and not new else (0, 0, 1)
+        same_chapter = last and last.chapter == cue.chapter
+        if not same_chapter:
+            chapter_elapsed = 0
+        continuous = same_chapter and (last.scene == cue.scene or cue.scene in ("open", "close"))
+        start = focus(last) if continuous else (0, 0, 1)
+        captured = last and last.scene == "images3" and cue.scene == "images1"
         count = cue.seconds * FPS
         cached_key = cached = None
         for i in [count - 10] if sheet else range(count):
             elapsed = i / FPS
             t = smooth(elapsed / 0.54)
             crop = tuple(a + (b - a) * t for a, b in zip(start, target))
-            source = frame_at(cue.scene, elapsed, cue.seconds)
+            source = frame_at(cue.scene, elapsed, cue.seconds, chapter_elapsed)
             key = (source, crop)
             if cached_key is None or cached_key[0] is not source or cached_key[1] != crop:
                 left, top, scale = crop
@@ -139,12 +113,19 @@ def frames(cues, preview, sheet):
                 cached = Image.new("RGB", (960, 864))
                 cached.paste(backdrop(), (0, 0))
                 cached.paste(shot, (30, 0))
-                cached.paste(band, (0, 720))
+                cached.paste(band, (0, 717))
                 cached_key = key
             interacting = (cue.gesture and cue.seconds - elapsed <= 1.5) or (
                 cue.scene == "bigger" and elapsed < 1.35
             )
-            frame = cached.copy() if interacting else cached
+            if captured and elapsed < 0.25:
+                # Flash the content area for capture feedback and keep captions steady.
+                frame = cached.copy()
+                picture = frame.crop((0, 0, 960, 717))
+                flash = Image.new("RGB", picture.size, "white")
+                frame.paste(Image.blend(picture, flash, 0.32 * (1 - elapsed / 0.25)), (0, 0))
+            else:
+                frame = cached.copy() if interacting else cached
             if cue.scene == "bigger" and elapsed < 1.35:
                 offset = 150 + round(150 * smooth(elapsed / 1.25))
                 for x in (600 - offset, 600 + offset):
@@ -152,6 +133,7 @@ def frames(cues, preview, sheet):
             tap(frame, cue.gesture, cue.seconds - elapsed, crop)
             yield frame
         last = cue
+        chapter_elapsed += cue.seconds
 
 
 def encode(name, cues, output, sheet):
@@ -167,7 +149,7 @@ def encode(name, cues, output, sheet):
 
         stream = promo_frames(cues, sheet)
     else:
-        stream = frames(cues, preview, sheet)
+        stream = frames(cues, sheet)
     if sheet:
         contact = Image.new("RGB", (4 * 360, 324 * ((len(cues) + 3) // 4)))
         for i, frame in enumerate(stream):
@@ -231,7 +213,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     subprocess.run(
-        ["inkscape", str(HERE / "handheld.svg"), "-o", str(CAPTURES / "thor.png")], check=True
+        ["inkscape", str(HERE / "promo-handheld.svg"), "-o", str(CAPTURES / "promo.png")], check=True
     )
     lessons = load()
     for name in args.names or lessons:

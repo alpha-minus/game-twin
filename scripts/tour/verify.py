@@ -44,7 +44,7 @@ def verify(name, cues, entry, labels, readme):
         == path.read_bytes()
     ), name
     if name.startswith("preview_"):
-        assert entry["series"] == "metro-droid-v3", name
+        assert entry["series"] == "metro-droid-v4", name
     else:
         chapters = ASSETS / f"{name}.tsv"
         assert entry["chapters"] == sha256(chapters.read_bytes()).hexdigest(), name
