@@ -7,8 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
-import androidx.compose.ui.focus.onFocusChanged
+import com.twinlore.app.ui.utils.gamepadFocusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.runtime.getValue
@@ -19,6 +18,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import com.twinlore.app.ui.theme.launchColor
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -102,11 +107,15 @@ fun CompactBottomBar(
     val ledTurnOffTime by uiSettings.ledTurnOffTime.collectAsState(initial = LedTurnOffTime.SEC_15)
     val focusColorState by uiSettings.focusColor.collectAsState(initial = FocusColor.CRIMSON)
     val appFont by uiSettings.appFont.collectAsState(initial = AppFont.DEFAULT)
-    // Press Start 2P is a very wide glyph font; 9sp overflows the SpaceEvenly row.
-    // Shrink only for pixel — other fonts fit fine at 9sp.
-    val labelFontSize = if (appFont == AppFont.PIXEL) 6.sp else 9.sp
+    val config = LocalConfiguration.current
+    val spacePerTab = (config.screenWidthDp - 8) / items.size.coerceAtLeast(1) / config.fontScale
+    val labelFontSize = when {
+        appFont == AppFont.PIXEL -> 6.sp
+        spacePerTab >= 72 -> 11.sp
+        else -> 9.sp
+    }
     val cachedFocusState = LocalCachedFocusColor.current
-    val focusColor = cachedFocusState?.value ?: focusColorState.color
+    val focusColor = launchColor(cachedFocusState?.value ?: focusColorState.color, MaterialTheme.colorScheme.surface)
 
     // Bottom bar does NOT auto-focus its buttons on composition or focusedIndex change.
     // Focus is only requested when user explicitly navigates here (D-pad DOWN from content,
@@ -157,7 +166,7 @@ fun CompactBottomBar(
                         hasActiveSelection = selectedIndex >= 0,
                         focusColor = focusColor,
                         labelFontSize = labelFontSize,
-                        modifier = (if (items.size > 7) Modifier.weight(1f) else Modifier)
+                        modifier = Modifier.weight(1f)
                             .onKeyEvent { keyEvent ->
                                 val nativeKeyEvent = keyEvent.nativeKeyEvent
                                 if (nativeKeyEvent.action == KeyEvent.ACTION_DOWN || nativeKeyEvent.action == KeyEvent.ACTION_UP) {
@@ -249,14 +258,15 @@ private fun CompactIconButton(
     }
     val labelColor = when {
         isTinted -> focusColor
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
     }
 
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .focusRequester(focusRequester)
-            .focusable(interactionSource = interactionSource)
+            .gamepadFocusable()
+            .semantics { selected = isSelected }
             .clickable(
                 interactionSource = interactionSource,
                 indication = rememberRipple(bounded = true, color = focusColor),
@@ -267,13 +277,13 @@ private fun CompactIconButton(
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .width(52.dp).height(32.dp)
                 .then(
                     if (isTinted) Modifier.background(focusColor.copy(alpha = 0.22f), CircleShape)
                     else Modifier
                 )
                 .then(
-                    if (showBorder) Modifier.border(2.dp, focusColor, CircleShape)
+                    if (showBorder) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
                     else Modifier
                 ),
             contentAlignment = Alignment.Center
@@ -281,7 +291,7 @@ private fun CompactIconButton(
             Icon(
                 imageVector = navigationGlyph(icon),
                 contentDescription = contentDescription,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
                 tint = iconTint
             )
         }
