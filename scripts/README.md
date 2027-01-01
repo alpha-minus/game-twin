@@ -231,6 +231,8 @@ reconnect.
 
 ## Game Twin tutorial videos
 
+Start with the [visual direction and editing guide](tour/README.md) and [reference frames](tour/reference.jpg).
+
 The nine Tools previews and two tours use the same local sample game and captures.
 `TutorialCaptureTest` mounts Compose components in Robolectric with fixture data.
 The WebView pages, system prompts, game and hardware are illustrated examples.

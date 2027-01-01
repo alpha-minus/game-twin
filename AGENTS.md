@@ -14,3 +14,10 @@ The Android workflow retries this failure after 30 and 90 seconds. If it
 persists, wait for the rate limit to clear and rerun the failed jobs.
 For other errors, inspect the first failing task and its logs. The aggregate
 “Android build and tests” check only reports upstream job results.
+
+## Game Twin tutorial videos
+
+For onboarding, Tools previews or video rendering work, start with
+[scripts/tour/README.md](scripts/tour/README.md) and its [reference frames](scripts/tour/reference.jpg).
+The 1:47 Essentials cut establishes the visual direction. The guide links the capture,
+render and release instructions and distinguishes the two rendering paths.
