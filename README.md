@@ -55,7 +55,7 @@ On dual-screen devices, release builds capture the screen opposite the Game Twin
 
 ## Tutorial videos
 
-Watch [Essentials (1:30)](tutorials/v1/tour_essentials.mp4) to get past the blue door in Metro-Droid. Add the game, save a walkthrough offline, mark a map and keep a screenshot of a password. See how Game Twin works on a dual-screen handheld or on a phone beside your game.
+Watch [Essentials (1:47)](tutorials/v1/tour_essentials.mp4) to see Game Twin detect a game, suggest a walkthrough and show it over gameplay. Search for a map, save a screenshot, check achievements and choose the tools you want. See how your library travels between handhelds and phones with folder sync.
 
 [Full Features (2:29)](tutorials/v1/tour_full_features.mp4) shows how to navigate a classic text FAQ, save selected chapters, download multiple maps, reuse searches and organize notes in checklist tabs. Jump to the chapters on achievements, Journey, AI hints, Overlay Mode, Sleep or adaptive lighting.
 

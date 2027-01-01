@@ -162,7 +162,12 @@ def encode(name, cues, output, sheet):
         chapters.setdefault(cue.chapter, elapsed)
         elapsed += cue.seconds
     print(name, elapsed, "seconds", flush=True)
-    stream = frames(cues, preview, sheet)
+    if name == "tour_essentials":
+        from essentials import frames as promo_frames
+
+        stream = promo_frames(cues, sheet)
+    else:
+        stream = frames(cues, preview, sheet)
     if sheet:
         contact = Image.new("RGB", (4 * 360, 324 * ((len(cues) + 3) // 4)))
         for i, frame in enumerate(stream):

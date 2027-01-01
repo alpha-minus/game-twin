@@ -1,37 +1,58 @@
 # Seconds, scene, subtitle, optional gesture, optional focus x,y,scale (1200x960).
 [tour_essentials]
-@Your second screen
-3	intro	Stuck at the blue door?
-4	intro	Play up top. Check the guide below.		600,687,1.43
-4	phone	Use your phone as a second screen, too.
-@Add your game
-4	history0	Detect your last game or add it by hand.	599,621
-3	create	Enter the game name and tap Create.	893,650
-4	library0	Each game gets its own vault.	202,398
-@Find a walkthrough
-3	pick0	Tap Browse guides.	604,449
-4	guides4	Look for a match for your game.	705,268	715,330,1.22
-4	browser0	Find Mega Ultra Missiles in Lost Property.
-3	browser0	Tap the download arrow.	1048,105	941,215,1.55
-4	downloads0	Tap Save guide to read this page offline.	194,408
-3	guides0	To find a map, return to Browser.	837,869
-@Save a map
-3	webscroll	Scroll to the map in Browser.
-3	webmap	Hold the map for image options.	hold:806,523
-3	downloads2	Tap Save Image.	206,603
-4	images0	Hold a spot to mark the upgrade.	hold:860,505	842,510,1.31
-3	images2	Choose a marker.	203,255
-3	images3	Now you know where to return.
-@Save a visual note
-3	code	Need to remember a password?
-4	images0	In Image, tap the screenshot button.	142,106	231,218,1.75
-5	access	If asked, enable Game Twin screenshots.	741,675
-3	images0	Return and tap the button again.	142,106
-3	images1	The code is saved with this game.
-@Pick up where you left off
-3	library0	Back after a week? Open Metro-Droid.	205,392
-4	recall	There’s your code. Try 7319.
-3	unlocked	Next stop, the Department of Red Tape.
+@Your library
+6	intro	Detect the current game
+3	detail	Tap the cover to open your game.	325,431
+@Find a guide
+2	pick0	Skip the web search. Tap Browse guides.	604,449
+4	guides4	Open a recommended guide in one tap.	705,268
+2	web	Keep the walkthrough offline.	1048,105
+3	save	Tap Save guide set for all three chapters.	300,540
+3	reader	Add PDF, TXT, EPUB, CBZ or HTML files, too.	1141,35
+@Overlay Mode
+10	overlay	Use the handle to show or hide your guide.
+@Browser
+2	reader	Open Browser to find a map.	835,874
+2	web	Tap Search.	50,105
+2	query	Just type “full map”.
+3	results	Game Twin adds the game name for you.	hold:655,591
+@Images
+1	mapmenu	Tap Save Image.	206,603
+1	results	Open Image.	600,878
+2	images0	Hold a spot to mark it.	hold:860,505
+1	images2	Drop a pin.	203,255
+@Screenshots
+5	capture	Save a clue from the other screen.
+@Achievements
+2	saved	Check your achievement progress.	467,869
+3	progress	Track RetroAchievements and Steam unlocks.	1118,442
+3	hints	Read player comments for hints.
+@Checklists
+1	progress	Keep a checklist.	601,870
+2	checklists0	Tick off collectibles.	151,482
+2	checklists1	See what’s left at a glance.	864,870
+@AI Assistant
+3	prompt	Ask with a screenshot. Requires a Gemini key.	1136,751
+3	answer	Get a hint for what’s on screen.	1130,873
+@Tools
+1	toggle0	Keep Guides and Notes. Hide the rest.	1002,166
+1	toggle1	Keep Guides and Notes. Hide the rest.	1002,288
+1	toggle2	Keep Guides and Notes. Hide the rest.	1002,410
+1	toggle3	Keep Guides and Notes. Hide the rest.	1002,778
+2	toggle4	Browser stays available for guides.	1114,81
+2	shortbar	Tap Notes on the shorter toolbar.	600,873
+3	typing	Jot down a clue, then open Guide.	300,874
+@Guide styles
+2	shortbar	Open a different guide.	249,348
+2	theme0	Customize the hell out of it.
+2	theme1	Pick your theme and font.
+2	theme2	Pick your theme and font.
+2	theme3	Pick your theme and font.
+@Local storage
+5	data	Read your saved guides offline.
+@Sync across devices
+5	devices	Sync your library across devices.
+5	end	Your guides, maps and notes in one place.
 
 [tour_full_features]
 @Read a classic FAQ

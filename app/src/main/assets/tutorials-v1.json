@@ -54,10 +54,10 @@
     "series": "metro-droid-v3"
   },
   "tour_essentials": {
-    "path": "83fa2e6d8ffcb4323ef47486443bac28075502cf/tutorials/v1/tour_essentials.mp4",
-    "bytes": 3302485,
-    "sha256": "702247939b91c49aa37223cdba8bede61fb297f07131b7c5b5208c746414069a",
-    "chapters": "154b5074075bf0de84938ad33385af5d600170fd538998519fd6cd6bcbfa54fe"
+    "path": "00b519ac73699437c902eef5af6b2a022a0e7657/tutorials/v1/tour_essentials.mp4",
+    "bytes": 7435420,
+    "sha256": "0eb7197d8a3c7a7f357d7e9393020be1e93be9170f0ab69b79a0fc864da7e3aa",
+    "chapters": "760bd7dff35500dfe8b09e34868c984b75ab3eeae3422bc657f77667dd195c1e"
   },
   "tour_full_features": {
     "path": "83fa2e6d8ffcb4323ef47486443bac28075502cf/tutorials/v1/tour_full_features.mp4",
