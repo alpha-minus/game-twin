@@ -22,7 +22,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.twinlore.app.data.AppIcon
 import com.twinlore.app.data.FocusColor
-import com.twinlore.app.ui.LocalCachedFocusColor
 import com.twinlore.app.ui.theme.launchColor
 import com.twinlore.app.ui.theme.launchSecondary
 
@@ -56,13 +55,12 @@ fun LibraryPreloadSplash(
             val iconSize = if (compact) 72.dp else 108.dp
             val iconModifier = Modifier.size(iconSize).clip(RoundedCornerShape(percent = 24))
             if (standard) {
-                // Use the full laurel silhouette, tinted to match the library even on light palettes.
-                val accent = LocalCachedFocusColor.current?.value ?: FocusColor.SOFT_LAVENDER.color
+                // Keep the launcher crest lavender even when game artwork changes the focus accent.
                 Icon(
                     painterResource(backdropIcon.splashLogoRes),
                     contentDescription = null,
                     modifier = iconModifier,
-                    tint = launchColor(accent, background, 3f),
+                    tint = launchColor(FocusColor.SOFT_LAVENDER.color, background, 3f),
                 )
             } else {
                 Image(

@@ -61,7 +61,6 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.net.URL
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import java.io.File
 
@@ -452,40 +451,23 @@ class LibraryViewModel @Inject constructor(
     private val _autoDetectFuzzyMatchForScrape = MutableStateFlow<AutoDetectFuzzyMatchForScrape?>(null)
     val autoDetectFuzzyMatchForScrape: StateFlow<AutoDetectFuzzyMatchForScrape?> = _autoDetectFuzzyMatchForScrape.asStateFlow()
 
-    /** True briefly when focus was set by detection (auto-refresh). UI uses for LED breathe after fade-back. */
-    private val _justFocusedByDetection = MutableStateFlow(false)
-    val justFocusedByDetection: StateFlow<Boolean> = _justFocusedByDetection.asStateFlow()
+    // Keep the result independent of grid focus while Room publishes a new vault.
+    private val _pendingShowcaseId = MutableStateFlow<String?>(null)
+    val pendingShowcaseId = _pendingShowcaseId.asStateFlow()
 
-    /**
-     * Monotonic counter raised every time [_justFocusedByDetection] is set true (see
-     * [raiseJustFocusedByDetection]). StateFlow is conflated, so a collector already
-     * observing `true` sees no emission when the flag is set true again without an
-     * intervening false (e.g. re-arming while a previous run left it sticky-true via
-     * the Skip/detectionCancelled early return). LibraryScreen keys its raising
-     * LaunchedEffect on this counter instead of the boolean so it reliably restarts.
-     */
-    private val _justFocusedByDetectionVersion = MutableStateFlow(0L)
-    val justFocusedByDetectionVersion: StateFlow<Long> = _justFocusedByDetectionVersion.asStateFlow()
-
-    private fun raiseJustFocusedByDetection() {
-        _justFocusedByDetection.value = true
-        _justFocusedByDetectionVersion.value++
+    private fun revealVault(id: String) {
+        _focusedVaultId.value = id
+        _pendingShowcaseId.value = id
     }
 
-    /** Emits runId when detection (scrapeAllBoxArt) has applied focus. UI waits for its runId so a new detection run does not react to a previous run's emit. */
-    private val _detectionFocusApplied = MutableSharedFlow<Long>(replay = 1)
-    val detectionFocusApplied: SharedFlow<Long> = _detectionFocusApplied.asSharedFlow()
+    fun consumeShowcase(id: String): Boolean = _pendingShowcaseId.compareAndSet(id, null)
 
-    /** True when detection was cancelled by the user (Skip). Detection LaunchedEffect checks this to skip entering idle mode. */
-    private val _detectionCancelled = MutableStateFlow(false)
-    val detectionCancelled: StateFlow<Boolean> = _detectionCancelled.asStateFlow()
-
-    /** Monotonically increasing run id for detection; avoids collision when two runs start in the same millisecond. */
-    private val nextDetectionRunId = AtomicLong(0L)
-    fun getNextDetectionRunId(): Long = nextDetectionRunId.incrementAndGet()
-
-    fun clearJustFocusedByDetection() {
-        _justFocusedByDetection.value = false
+    private val detection = DetectionRun()
+    val isDetecting = detection.running
+    fun cancelDetection(): Boolean {
+        if (!detection.cancel()) return false
+        _pendingShowcaseId.value = null
+        return true
     }
 
     /**
@@ -495,8 +477,7 @@ class LibraryViewModel @Inject constructor(
      */
     fun focusVaultForShowcase(vaultId: String): Boolean {
         if (vaults.value.none { it.id == vaultId }) return false
-        _focusedVaultId.value = vaultId
-        raiseJustFocusedByDetection()
+        revealVault(vaultId)
         return true
     }
 
@@ -592,21 +573,9 @@ class LibraryViewModel @Inject constructor(
      */
     private val _localBindReports = MutableStateFlow<List<com.twinlore.app.data.library.BindReport>>(emptyList())
 
-    /**
-     * Surface a "Linked N local assets" step in the same scraping progress dialog
-     * the user sees during refresh, so auto-linking is visible inline rather than
-     * via the separate post-refresh summary dialog. Only emits when something was
-     * newly bound or rebound on this run (artworkBound / guideBound non-null);
-     * silent when the bind confirmed an existing pick or found no candidates.
-     */
-    private suspend fun emitLocalBindStep(vaultId: String, report: com.twinlore.app.data.library.BindReport) {
-        val newlyBound = listOfNotNull(report.artworkBound, report.guideBound).size
-        if (newlyBound <= 0) return
-        _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-            vaultId = vaultId,
-            message = "Linked $newlyBound local asset${if (newlyBound != 1) "s" else ""}"
-        )
-        kotlinx.coroutines.delay(900)
+    private fun emitLocalBindStep(report: com.twinlore.app.data.library.BindReport) {
+        val count = listOfNotNull(report.artworkBound, report.guideBound).size
+        if (count > 0) _localBindToast.tryEmit("Linked $count local asset${if (count != 1) "s" else ""}")
     }
 
     private suspend fun emitRefreshSummaryWithBulkBind() {
@@ -653,8 +622,6 @@ class LibraryViewModel @Inject constructor(
 
     /**
      * Set the focused vault ID (explicit focus state).
-     * Skips exiting idle mode when called during detection transition
-     * (grid focus callbacks can fire while detection is applying focus under the black overlay).
      */
     fun setFocusedVault(vaultId: String?) {
         _focusedVaultId.value = vaultId
@@ -864,8 +831,7 @@ class LibraryViewModel @Inject constructor(
                             kotlinx.coroutines.delay(300)
                             _isScraping.value = false
                             _scrapingProgress.value = null
-                            _focusedVaultId.value = vault.id
-                            raiseJustFocusedByDetection()
+                            revealVault(vault.id)
                             // Persist the new vault (and bound artwork) to the
                             // library snapshot so a folder switch / force-quit
                             // before ON_PAUSE doesn't lose it.
@@ -884,8 +850,7 @@ class LibraryViewModel @Inject constructor(
                                             kotlinx.coroutines.delay(1500)
                                             _isScraping.value = false
                                             _scrapingProgress.value = null
-                                            _focusedVaultId.value = vault.id
-                                            raiseJustFocusedByDetection()
+                                            revealVault(vault.id)
                                             // Persist the new vault (and scraped artwork) to the snapshot.
                                             libraryAutoSaveObserver.saveAsync()
                                         }
@@ -893,8 +858,7 @@ class LibraryViewModel @Inject constructor(
                                             android.util.Log.e("LibraryViewModel", "Scraping error: ${progress.error.message}")
                                             // Keep the dialog open (Retry / Dismiss) instead of auto-dismissing.
                                             scrapeRetryAction = { rescrapeVaultForDialog(vault.id) }
-                                            _focusedVaultId.value = vault.id
-                                            raiseJustFocusedByDetection()
+                                            revealVault(vault.id)
                                             // Vault row exists even if scrape failed — save so it's not lost.
                                             libraryAutoSaveObserver.saveAsync()
                                         }
@@ -1063,9 +1027,8 @@ class LibraryViewModel @Inject constructor(
             if (createResult is Result.Success) {
                 val vault = createResult.data
                 _vaultsRefreshTrigger.value++
-                _focusedVaultId.value = vault.id
                 onInputReceived()
-                raiseJustFocusedByDetection()
+                revealVault(vault.id)
                 libraryAutoSaveObserver.saveAsync()
                 scrapingJob = viewModelScope.launch {
                     try {
@@ -1439,38 +1402,25 @@ class LibraryViewModel @Inject constructor(
      * @param retroArchFolderUriOverride When non-null and source is RetroArch, use this folder URI instead of settings.
      * @param esdeFolderUriOverride When non-null and source is ES-DE, use this folder URI instead of settings.
      * @param cocoonFolderUriOverride When non-null and source is Cocoon, use this folder URI instead of settings.
-     * @param detectionRunId When non-null, emitted on completion so the detection effect only proceeds on this run's completion (avoids reacting to a previous run's emit).
      */
-    fun scrapeAllBoxArt(retroArchFolderUriOverride: Uri? = null, esdeFolderUriOverride: Uri? = null, cocoonFolderUriOverride: Uri? = null, detectionRunId: Long? = null) {
-        // Cancel any existing scraping job
-        scrapingJob?.cancel()
-        _detectionCancelled.value = false
-        val emitValue = detectionRunId ?: 0L
-
+    fun scrapeAllBoxArt(retroArchFolderUriOverride: Uri? = null, esdeFolderUriOverride: Uri? = null, cocoonFolderUriOverride: Uri? = null) {
+        // A watcher refresh must not cancel an explicit check or an artwork import.
+        if (isDetecting.value || isScraping.value) return
         scrapingJob = viewModelScope.launch {
-            val thisJob = coroutineContext[Job]
-            // Set once a launcher-log entry resolved. The source branches above that
-            // point return on their own (and the Achievements one finishes there), and
-            // never ran the bulk-bind summary; the try only widened to catch their throws.
+            val thisJob = coroutineContext[Job]!!
+            detection.begin(thisJob)
             var resolvedLauncherEntry = false
             try {
-                // Show immediate feedback so user knows refresh started
-                _isScraping.value = true
-                _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                    vaultId = "refresh",
-                    message = "Detecting game..."
-                )
-
                 if (syncLatestPlayedGameUseCase.isAutomatic()) {
                     val vaultId = syncLatestPlayedGameUseCase.executeAutomatic(explicitRefresh = true)
+                    ensureActive()
+                    if (vaultId == null && syncLatestPlayedGameUseCase.pendingFuzzyMatch.value == null) {
+                        _localBindToast.tryEmit("No recently played game found.")
+                    }
                     if (vaultId != null && syncLatestPlayedGameUseCase.pendingFuzzyMatch.value == null) {
                         _vaultsRefreshTrigger.value++
-                        raiseJustFocusedByDetection()
-                        _focusedVaultId.value = vaultId
+                        revealVault(vaultId)
                     }
-                    _isScraping.value = false
-                    _scrapingProgress.value = null
-                    _detectionFocusApplied.tryEmit(emitValue)
                     return@launch
                 }
 
@@ -1500,19 +1450,12 @@ class LibraryViewModel @Inject constructor(
                         val folderUri = retroArchFolderUriOverride
                             ?: raUriString?.let { Uri.parse(it) }
                         if (folderUri == null) {
-                            _isScraping.value = true
-                            _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                                vaultId = "refresh",
-                                message = if (noLocalFolderSet) "No launcher folder configured. Select a folder to continue." else "RetroArch folder not set. Select a folder to continue."
-                            )
-                            kotlinx.coroutines.delay(2000)
-                            _isScraping.value = false
-                            _scrapingProgress.value = null
+                            _localBindToast.tryEmit(if (noLocalFolderSet) "No launcher folder configured. Select a folder to continue." else "RetroArch folder not set. Select a folder to continue.")
                             _needsFolderSelection.value = true
-                            _detectionFocusApplied.tryEmit(emitValue)
                             return@launch
                         }
                         val logEntry = retroArchHistoryParser.findLastPlayedGame(folderUri)
+                        ensureActive()
                         if (logEntry != null) {
                             android.util.Log.d("LibraryViewModel", "RetroArch lpl: last played '${logEntry.gameName}'")
                             rawGameName = logEntry.gameName
@@ -1525,9 +1468,6 @@ class LibraryViewModel @Inject constructor(
                             // No diagnostic split — the help dialog now has single
                             // content regardless of why detection failed.
                             _pendingRetroArchHelpDialog.value = true
-                            _isScraping.value = false
-                            _scrapingProgress.value = null
-                            _detectionFocusApplied.tryEmit(emitValue)
                             return@launch
                         }
                     }
@@ -1535,21 +1475,14 @@ class LibraryViewModel @Inject constructor(
                         val folderUri = esdeFolderUriOverride
                             ?: esdeUriString?.let { Uri.parse(it) }
                         if (folderUri == null) {
-                            _isScraping.value = true
-                            _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                                vaultId = "refresh",
-                                message = if (noLocalFolderSet) "No launcher folder configured. Select a folder to continue." else "ES-DE folder not set. Select a folder to continue."
-                            )
-                            kotlinx.coroutines.delay(2000)
-                            _isScraping.value = false
-                            _scrapingProgress.value = null
+                            _localBindToast.tryEmit(if (noLocalFolderSet) "No launcher folder configured. Select a folder to continue." else "ES-DE folder not set. Select a folder to continue.")
                             _needsFolderSelection.value = true
-                            _detectionFocusApplied.tryEmit(emitValue)
                             return@launch
                         }
 
                         // Primary: read es_log.txt for the last launched game
                         val logEntry = esdeLogParser.findLastLaunchedGame(folderUri)
+                        ensureActive()
                         if (logEntry != null) {
                             android.util.Log.d("LibraryViewModel", "ES-DE log: last launched '${logEntry.gameName}' from '${logEntry.system}'")
                             rawGameName = logEntry.gameName
@@ -1565,12 +1498,10 @@ class LibraryViewModel @Inject constructor(
                             } catch (e: Exception) {
                                 com.twinlore.app.data.ESDELogParser.ESDEFolderState.FolderUnreachable
                             }
+                            ensureActive()
                             if (state !is com.twinlore.app.data.ESDELogParser.ESDEFolderState.Valid) {
                                 _pendingESDEHelpDialog.value = state
                             }
-                            _isScraping.value = false
-                            _scrapingProgress.value = null
-                            _detectionFocusApplied.tryEmit(emitValue)
                             return@launch
                         }
                     }
@@ -1578,20 +1509,13 @@ class LibraryViewModel @Inject constructor(
                         val folderUri = cocoonFolderUriOverride
                             ?: cocoonUriString?.let { Uri.parse(it) }
                         if (folderUri == null) {
-                            _isScraping.value = true
-                            _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                                vaultId = "refresh",
-                                message = "Cocoon folder not set. Select a folder to continue."
-                            )
-                            kotlinx.coroutines.delay(2000)
-                            _isScraping.value = false
-                            _scrapingProgress.value = null
+                            _localBindToast.tryEmit("Cocoon folder not set. Select a folder to continue.")
                             _needsFolderSelection.value = true
-                            _detectionFocusApplied.tryEmit(emitValue)
                             return@launch
                         }
 
                         val logEntry = cocoonLogParser.findLastLaunchedGame(folderUri)
+                        ensureActive()
                         if (logEntry != null) {
                             android.util.Log.d("LibraryViewModel", "Cocoon log: last launched '${logEntry.gameName}'")
                             rawGameName = logEntry.gameName
@@ -1607,56 +1531,30 @@ class LibraryViewModel @Inject constructor(
                             } catch (e: Exception) {
                                 com.twinlore.app.data.CocoonLogParser.CocoonFolderState.FolderUnreachable
                             }
+                            ensureActive()
                             if (state !is com.twinlore.app.data.CocoonLogParser.CocoonFolderState.Valid) {
                                 _pendingCocoonHelpDialog.value = state
                             }
-                            _isScraping.value = false
-                            _scrapingProgress.value = null
-                            _detectionFocusApplied.tryEmit(emitValue)
                             return@launch
                         }
                     }
                     LastPlayedSource.NEOSTATION, LastPlayedSource.NOT_CONFIGURED -> {
-                        _isScraping.value = true
-                        _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                            vaultId = "refresh",
-                            message = "No detection source set."
-                        )
-                        kotlinx.coroutines.delay(1500)
-                        _isScraping.value = false
-                        _scrapingProgress.value = null
+                        _localBindToast.tryEmit("No detection source set.")
                         _needsSourceSetup.value = true
-                        _detectionFocusApplied.tryEmit(emitValue)
                         return@launch
                     }
                     LastPlayedSource.ACHIEVEMENTS -> {
                         val raCreds = raCredentialsRepository.getCredentials()
                         val steamCreds = steamCredentialsRepository.getCredentials()
                         if (raCreds == null && steamCreds == null) {
-                            _isScraping.value = true
-                            _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                                vaultId = "refresh",
-                                message = "No achievement credentials configured."
-                            )
-                            kotlinx.coroutines.delay(1500)
-                            _isScraping.value = false
-                            _scrapingProgress.value = null
+                            _localBindToast.tryEmit("No achievement credentials configured.")
                             _needsSourceSetup.value = true
-                            _detectionFocusApplied.tryEmit(emitValue)
                             return@launch
                         }
                         val hasRa = raCreds != null
                         val hasSteam = steamCreds != null
-                        _isScraping.value = true
-                        _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                            vaultId = "refresh",
-                            message = when {
-                                hasRa && hasSteam -> "Checking achievements for recently played games…"
-                                hasSteam -> "Checking Steam…"
-                                else -> "Checking RetroAchievements…"
-                            }
-                        )
                         val vaultId = syncLatestPlayedGameUseCase.execute()
+                        ensureActive()
                         // Refresh summary (including bulk-bind across non-detected vaults) is
                         // emitted in the finally block at the end of scrapeAllBoxArt so it
                         // covers every detection source uniformly.
@@ -1665,53 +1563,41 @@ class LibraryViewModel @Inject constructor(
                             if (existingVault != null) {
                                 if (!existingVault.hasArtwork) {
                                     _vaultsRefreshTrigger.value++
-                                    delay(200)
                                     onInputReceived()
-                                    raiseJustFocusedByDetection()
-                                    _focusedVaultId.value = existingVault.id
-                                    _detectionFocusApplied.tryEmit(emitValue)
+                                    ensureActive()
+                                    revealVault(existingVault.id)
                                     vaultScrapeCoordinator.scrapeVault(existingVault.id).collect { progress ->
                                         when (progress) {
                                             is VaultScrapeCoordinator.ScrapingProgress.Complete -> {
                                                 _vaultsRefreshTrigger.value++
-                                                delay(300)
                                             }
                                             is VaultScrapeCoordinator.ScrapingProgress.Error -> {
+                                                thisJob.ensureActive()
+                                                _scrapingProgress.value = progress
+                                                _isScraping.value = true
+                                                scrapeRetryAction = { rescrapeVaultForDialog(existingVault.id) }
                                                 android.util.Log.e("LibraryViewModel", "Scraping error: ${progress.error.message}")
                                             }
                                             else -> { }
                                         }
                                     }
                                 } else {
-                                    raiseJustFocusedByDetection()
-                                    _focusedVaultId.value = existingVault.id
-                                    _isScraping.value = false
-                                    _scrapingProgress.value = null
-                                    _detectionFocusApplied.tryEmit(emitValue)
+                                    ensureActive()
+                                    revealVault(existingVault.id)
                                 }
-                            } else {
-                                _isScraping.value = false
-                                _scrapingProgress.value = null
-                                _detectionFocusApplied.tryEmit(emitValue)
                             }
                         } else {
                             // No game found — build appropriate error message
                             val steamWarning = if (hasSteam) "No recently played games found from Steam. Make sure your Steam profile and game details are set to Public in your Steam privacy settings." else null
                             val raWarning = if (hasRa) "No recently played games found from RetroAchievements." else null
                             val message = listOfNotNull(raWarning, steamWarning).joinToString("\n\n")
-                            _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                                vaultId = "refresh",
-                                message = message
-                            )
-                            kotlinx.coroutines.delay(3000)
-                            _isScraping.value = false
-                            _scrapingProgress.value = null
-                            _detectionFocusApplied.tryEmit(emitValue)
+                            _localBindToast.tryEmit(message)
                         }
                         return@launch
                     }
                 }
 
+                ensureActive()
                 resolvedLauncherEntry = true
                 val sanitizedGameName = gameNameSanitizer.sanitize(rawGameName)
 
@@ -1740,8 +1626,7 @@ class LibraryViewModel @Inject constructor(
                     if (fuzzyMatch != null && fuzzyMatch.similarity < 1.0) {
                         // Show confirmation dialog and STOP — don't create vault
                         android.util.Log.d("LibraryViewModel", "Fuzzy match: '${fuzzyMatch.vault.displayName}' (${(fuzzyMatch.similarity * 100).toInt()}%) for '$sanitizedGameName'")
-                        _isScraping.value = false
-                        _scrapingProgress.value = null
+                        ensureActive()
                         _autoDetectFuzzyMatchForScrape.value = AutoDetectFuzzyMatchForScrape(
                             existingVault = fuzzyMatch.vault,
                             newName = sanitizedGameName,
@@ -1750,7 +1635,6 @@ class LibraryViewModel @Inject constructor(
                             romFilename = romFilename,
                             source = effectiveSource
                         )
-                        _detectionFocusApplied.tryEmit(emitValue)
                         return@launch
                     } else if (fuzzyMatch != null) {
                         // 100% normalized match — use silently
@@ -1769,22 +1653,10 @@ class LibraryViewModel @Inject constructor(
                     // Step 4: Vault doesn't exist - respect "Create new vault if not found" setting
                     val createIfNotFound = settingsRepository.createVaultIfNotFound.first()
                     if (!createIfNotFound) {
-                        _isScraping.value = true
-                        _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                            vaultId = "refresh",
-                            message = "No matching game found. Auto-create is OFF."
-                        )
-                        kotlinx.coroutines.delay(2000)
-                        _isScraping.value = false
-                        _scrapingProgress.value = null
-                        _detectionFocusApplied.tryEmit(emitValue)
+                        _localBindToast.tryEmit("No matching game found. Auto-create is OFF.")
                         return@launch
                     }
-                    _isScraping.value = true
-                    _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                        vaultId = "new",
-                        message = "Creating entry: $sanitizedGameName..."
-                    )
+                    ensureActive()
                     val createResult = vaultRepository.createVault(
                         name = sanitizedGameName,
                         romPath = romPath,
@@ -1824,43 +1696,33 @@ class LibraryViewModel @Inject constructor(
                             
                             onInputReceived()
 
-                            // Focus the new vault (UI fades to black first, then we apply focus, then fade back)
-                            raiseJustFocusedByDetection()
-                            _focusedVaultId.value = vault.id
-                            _detectionFocusApplied.tryEmit(emitValue)
+                            // Reveal the game as soon as its row is available.
+                            ensureActive()
+                            revealVault(vault.id)
                             settingsRepository.setNowPlayingVaultId(vault.id)
 
                             // Try local-media bind first. If it fills the artwork slot,
                             // skip the remote scrape entirely (user-requested behavior).
                             // The bind result for a newly created vault is implicit, so
                             // we don't accumulate it into the refresh summary.
-                            _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                                vaultId = vault.id,
-                                message = "Checking for local assets..."
-                            )
                             val bindReport = localMediaBinder.bindForVaultWithRescanIfEmpty(vault)
-                            emitLocalBindStep(vault.id, bindReport)
+                            emitLocalBindStep(bindReport)
                             if (bindReport.artworkBound != null) {
                                 autoSetGridRatioFromArtwork(vault.id)
                                 _vaultsRefreshTrigger.value++
-                                delay(300)
-                                _isScraping.value = false
-                                _scrapingProgress.value = null
                             } else {
                                 // No local match — fall through to the remote scrape.
                                 vaultScrapeCoordinator.scrapeVault(vault.id).collect { progress ->
-                                    _scrapingProgress.value = progress
 
                                     when (progress) {
                                         is VaultScrapeCoordinator.ScrapingProgress.Complete -> {
                                             autoSetGridRatioFromArtwork(vault.id)
                                             _vaultsRefreshTrigger.value++
-                                            delay(300)
-                                            kotlinx.coroutines.delay(1500)
-                                            _isScraping.value = false
-                                            _scrapingProgress.value = null
                                         }
                                         is VaultScrapeCoordinator.ScrapingProgress.Error -> {
+                                            thisJob.ensureActive()
+                                            _scrapingProgress.value = progress
+                                            _isScraping.value = true
                                             android.util.Log.e("LibraryViewModel", "Scraping error: ${progress.error.message}")
                                             // Keep the dialog open (Retry / Dismiss) instead of auto-dismissing.
                                             scrapeRetryAction = { rescrapeVaultForDialog(vault.id) }
@@ -1871,16 +1733,11 @@ class LibraryViewModel @Inject constructor(
                             }
                         }
                         is Result.Failure -> {
+                            _localBindToast.tryEmit("Could not add the detected game.")
                             android.util.Log.e("LibraryViewModel", "Failed to create vault: ${createResult.error.message}")
-                            _isScraping.value = false
-                            _scrapingProgress.value = null
-                            _detectionFocusApplied.tryEmit(emitValue)
                         }
                         else -> {
                             android.util.Log.w("LibraryViewModel", "Unexpected result creating vault: $createResult")
-                            _isScraping.value = false
-                            _scrapingProgress.value = null
-                            _detectionFocusApplied.tryEmit(emitValue)
                         }
                     }
                 } else {
@@ -1889,20 +1746,13 @@ class LibraryViewModel @Inject constructor(
                     // the slot is already filled, the binder still surfaces extra matches as
                     // alternatives in the picker.
                     _vaultsRefreshTrigger.value++
-                    delay(200)
                     onInputReceived()
-                    raiseJustFocusedByDetection()
-                    _focusedVaultId.value = existingVault.id
-                    _detectionFocusApplied.tryEmit(emitValue)
+                    ensureActive()
+                    revealVault(existingVault.id)
                     settingsRepository.setNowPlayingVaultId(existingVault.id)
 
-                    _isScraping.value = true
-                    _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                        vaultId = existingVault.id,
-                        message = "Checking for local assets..."
-                    )
                     val bindReport = localMediaBinder.bindForVault(existingVault)
-                    emitLocalBindStep(existingVault.id, bindReport)
+                    emitLocalBindStep(bindReport)
                     if (bindReport.hasAny()) {
                         _localBindReports.value = _localBindReports.value + bindReport
                     }
@@ -1919,21 +1769,16 @@ class LibraryViewModel @Inject constructor(
                     val nowHasArtwork = refreshedVault?.hasArtwork == true
                     if (!nowHasArtwork && !hadArtworkBeforeRefresh) {
                         // Bind didn't fill the slot AND vault still has no artwork; fall back to remote scrape.
-                        // Mirror the new-vault path: surface every progress emission to _scrapingProgress
-                        // so the user sees "Searching for game...", "Scraping box art...", etc.
-                        _isScraping.value = true
                         vaultScrapeCoordinator.scrapeVault(existingVault.id).collect { progress ->
-                            _scrapingProgress.value = progress
                             when (progress) {
                                 is VaultScrapeCoordinator.ScrapingProgress.Complete -> {
                                     autoSetGridRatioFromArtwork(existingVault.id)
                                     _vaultsRefreshTrigger.value++
-                                    delay(300)
-                                    kotlinx.coroutines.delay(1000)
-                                    _isScraping.value = false
-                                    _scrapingProgress.value = null
                                 }
                                 is VaultScrapeCoordinator.ScrapingProgress.Error -> {
+                                    thisJob.ensureActive()
+                                    _scrapingProgress.value = progress
+                                    _isScraping.value = true
                                     android.util.Log.e("LibraryViewModel", "Scraping error (existing vault): ${progress.error.message}")
                                     // Keep the dialog open (Retry / Dismiss) instead of auto-dismissing.
                                     scrapeRetryAction = { rescrapeVaultForDialog(existingVault.id) }
@@ -1943,47 +1788,24 @@ class LibraryViewModel @Inject constructor(
                         }
                     } else {
                         _vaultsRefreshTrigger.value++
-                        _isScraping.value = false
-                        _scrapingProgress.value = null
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                // Skip (cancelScraping) already reset the progress UI and released the
-                // Library's wait; reporting it as a refresh error would undo that.
                 throw e
             } catch (e: Exception) {
+                ensureActive()
                 android.util.Log.e("LibraryViewModel", "Error during refresh", e)
-                try {
-                    _scrapingProgress.value = VaultScrapeCoordinator.ScrapingProgress.Processing(
-                        vaultId = "refresh",
-                        message = classifyRefreshError(e)
-                    )
-                    kotlinx.coroutines.delay(3000)
-                } catch (_: Exception) { }
-                _detectionFocusApplied.tryEmit(emitValue)
+                _localBindToast.tryEmit(classifyRefreshError(e))
             } finally {
-                // Surface the refresh summary (cap-skipped + local-bind reports) for every
-                // path that resolved a launcher-log entry (RetroArch, ES-DE or Cocoon).
-                if (resolvedLauncherEntry) {
+                if (resolvedLauncherEntry && thisJob.isActive) {
                     try { emitRefreshSummaryWithBulkBind() } catch (_: Exception) { }
                 }
-
-                // Safety net: if this job is still the active one and the scrape UI is still showing,
-                // clear it so the progress dialog can never get stuck (e.g. silent flow completion).
-                // Skip when a newer scrapeAllBoxArt call has already replaced scrapingJob, or when
-                // the job was cancelled by cancelScraping (_detectionCancelled handles its own cleanup).
-                if (scrapingJob === thisJob && _isScraping.value && !_detectionCancelled.value) {
-                    _isScraping.value = false
-                    _scrapingProgress.value = null
-                }
-                if (scrapingJob === thisJob) {
-                    scrapingJob = null
-                }
+                detection.finish(thisJob)
+                if (scrapingJob === thisJob) scrapingJob = null
             }
         }
     }
 
-    /** Helper: poll Steam for most recently played game */
     /**
      * Handle folder selection result from UI
      * Called when user selects a folder via folder picker.
@@ -2209,9 +2031,6 @@ class LibraryViewModel @Inject constructor(
         scrapingJob = null
         _isScraping.value = false
         _scrapingProgress.value = null
-        _detectionCancelled.value = true
-        // Emit detectionFocusApplied so the detection LaunchedEffect doesn't wait for the 15s timeout
-        _detectionFocusApplied.tryEmit(nextDetectionRunId.get())
     }
 
     // How to re-run the most recent artwork scrape, captured when a scrape
@@ -2261,8 +2080,7 @@ class LibraryViewModel @Inject constructor(
                             kotlinx.coroutines.delay(1200)
                             _isScraping.value = false
                             _scrapingProgress.value = null
-                            _focusedVaultId.value = vaultId
-                            raiseJustFocusedByDetection()
+                            revealVault(vaultId)
                             libraryAutoSaveObserver.saveAsync()
                         }
                         is VaultScrapeCoordinator.ScrapingProgress.Error -> {

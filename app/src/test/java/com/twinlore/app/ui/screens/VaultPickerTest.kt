@@ -20,6 +20,21 @@ class VaultPickerTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    @Config(qualifiers = "w360dp-h640dp-port")
+    fun emptyPhoneImagesCanCaptureScreenshots() {
+        var screenshots = 0
+        compose.setContent {
+            MaterialTheme {
+                VaultPickerHeader(true, true, FocusRequester(), null, {}, {}, { screenshots++ })
+            }
+        }
+        compose.onNodeWithText("Browse images").assertIsDisplayed()
+        compose.onNodeWithText("Add file").assertIsDisplayed()
+        compose.onNodeWithText("Take a screenshot").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, screenshots) }
+    }
+
+    @Test
     fun compactImagePickerKeepsScreenshotAndFocusesBrowse() {
         val first = FocusRequester()
         var screenshots = 0

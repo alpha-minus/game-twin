@@ -801,6 +801,7 @@ class MainActivity : ComponentActivity() {
                 // --- Start button: context actions ---
                 KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> {
                     if (isLibrary) {
+                        if (event.repeatCount > 0) return true
                         triggerFeedback(FeedbackEvent.REFRESH)
                         wakeUpLedIfNeeded()
                         mainViewModel?.requestRefreshLibrary()

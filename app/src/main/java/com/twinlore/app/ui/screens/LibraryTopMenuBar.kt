@@ -387,7 +387,7 @@ fun LibraryTopMenuBar(
                     onRefreshBoxArt()
                 }
             },
-            enabled = !isScraping,
+            interactionSource = refreshInteractionSource,
             colors = IconButtonDefaults.iconButtonColors(
                 containerColor = iconButtonContainerColor,
                 contentColor = unfocusedIconColor,
@@ -407,7 +407,7 @@ fun LibraryTopMenuBar(
                 .onFocusChanged { focusState ->
                     if (focusState.isFocused) onInputReceived()
                 }
-                .focusable(interactionSource = refreshInteractionSource)
+                .gamepadFocusable()
                 .indication(
                     interactionSource = refreshInteractionSource,
                     indication = null // Disable all ripple/indication effects
@@ -426,13 +426,13 @@ fun LibraryTopMenuBar(
                     ),
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
-                TopBarGlyph(
+                if (isScraping) DetectionStopIcon(focusColor, Modifier.size(26.dp))
+                else TopBarGlyph(
                     pixelated = selectedIcon == com.twinlore.app.data.AppIcon.PIXEL,
                     materialIcon = Icons.Default.Refresh,
                     pixelRes = R.drawable.ic_pixel_refresh,
-                    contentDescription = "Refresh Box Art",
+                    contentDescription = "Detect last played game",
                     tint = when {
-                        isScraping -> disabledIconColor
                         isRefreshFocused -> focusColor
                         else -> unfocusedIconColor
                     }

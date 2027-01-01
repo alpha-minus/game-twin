@@ -26,6 +26,20 @@ import org.robolectric.annotation.Config
 class LibraryWelcomeTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun detectActionCanCancelWithoutOpeningADialog() {
+        val busy = mutableStateOf(false)
+        compose.setContent {
+            LibraryEmptyState(
+                onAddVault = {},
+                onDetectLastPlayed = { busy.value = !busy.value },
+                detecting = busy.value,
+            )
+        }
+        compose.onNodeWithText("Detect last played game").performClick()
+        compose.onNodeWithText("Cancel detection").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Detect last played game").assertIsDisplayed()
+    }
+
     @Test fun everySplashNamesTheAppAndLibrary() {
         val selected = mutableStateOf(AppIcon.DEFAULT)
         compose.setContent {

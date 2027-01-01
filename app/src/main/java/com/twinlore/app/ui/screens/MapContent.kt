@@ -2213,7 +2213,6 @@ private fun MapPickerHeader(
 ) {
     val first = contentFocusRequester ?: remember { FocusRequester() }
     var browseMenuExpanded by remember { mutableStateOf(false) }
-    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     VaultPickerHeader(
         images = true,
         empty = savedMapsEmpty,
@@ -2221,7 +2220,7 @@ private fun MapPickerHeader(
         bottomBar = bottomBarFocusRequester,
         onBrowse = { browseMenuExpanded = true },
         onAdd = onAssignImage,
-        screenshot = if (hasMultipleDisplays && landscape) onTakeScreenshot else null,
+        screenshot = if (hasMultipleDisplays) onTakeScreenshot else null,
     )
     MapBrowseMenu(
         expanded = browseMenuExpanded,

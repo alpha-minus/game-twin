@@ -43,6 +43,8 @@ internal fun VaultPickerHeader(
 ) {
     val kind = if (images) "images" else "guides"
     val config = LocalConfiguration.current
+    // Empty portrait pickers stack their actions, so capture fits on phones too.
+    val showCapture = screenshot != null && (empty || config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
     val compact = config.screenHeightDp < 400 && config.screenWidthDp >= 520
     val stacked = empty && !compact
     val actions: @Composable (Modifier) -> Unit = { button ->
@@ -54,12 +56,12 @@ internal fun VaultPickerHeader(
         if (empty) browse()
         val addModifier = when {
             !empty -> button.focusRequester(first)
-            stacked && screenshot == null && bottomBar != null -> button.focusProperties { down = bottomBar }
+            stacked && !showCapture && bottomBar != null -> button.focusProperties { down = bottomBar }
             else -> button
         }
         SetupAction("Add file", onAdd, SetupStyle.Outline, modifier = addModifier, icon = Icons.Default.NoteAdd)
-        if (screenshot != null) {
-            SetupAction("Screenshot", screenshot, SetupStyle.Outline, modifier = button.focusProperties {
+        if (showCapture && screenshot != null) {
+            SetupAction(if (stacked) "Take a screenshot" else "Screenshot", screenshot, SetupStyle.Outline, modifier = button.focusProperties {
                 if (empty && bottomBar != null) down = bottomBar
             }, icon = Icons.Default.PhotoCamera)
         }
@@ -82,7 +84,7 @@ internal fun VaultPickerHeader(
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center) {
-                val headingFits = config.screenWidthDp / config.fontScale >= if (screenshot == null) 530 else 710
+                val headingFits = config.screenWidthDp / config.fontScale >= if (showCapture) 710 else 530
                 if (!empty && headingFits) {
                     Text("Saved $kind", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                 }

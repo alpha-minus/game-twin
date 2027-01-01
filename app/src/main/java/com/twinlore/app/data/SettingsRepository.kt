@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -113,6 +114,7 @@ class SettingsRepository @Inject constructor(
         private val HOME_FOLDER_URI_KEY = stringPreferencesKey("home_folder_uri")
         private val INTERNAL_LIBRARY_KEY = booleanPreferencesKey("internal_library")
         private val TOUR_PENDING_KEY = booleanPreferencesKey("tour_pending")
+        private val CUSTOM_FEATURES_KEY = stringSetPreferencesKey("custom_vault_features")
         private val VISIBLE_FEATURES_KEY = stringSetPreferencesKey("visible_features")
         internal const val INTERNAL_LIBRARY_DIRECTORY = "game-twin-library"
         // The Achievement Journey's presentation choices. They describe how a replay looks rather
@@ -1481,19 +1483,33 @@ class SettingsRepository @Inject constructor(
 
     val visibleFeatures: Flow<Set<AppFeature>> = dataStore.data.map(::readFeatures).distinctUntilChanged()
 
-    suspend fun setVisibleFeatures(features: Set<AppFeature>) {
-        dataStore.edit { preferences ->
-            preferences[notesConfigured] = true
-            preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(features).map { it.name }.toSet()
+    private fun MutablePreferences.saveFeatures(features: Set<AppFeature>) {
+        val updated = AppFeature.withDependencies(features)
+        val current = readFeatures(this)
+        // Capture existing custom installations before their first preset change.
+        val custom = listOf(updated, current).firstOrNull {
+            it != AppFeature.essentials && it != AppFeature.fullExperience
         }
+        if (custom != null) this[CUSTOM_FEATURES_KEY] = custom.map { it.name }.toSet()
+        this[notesConfigured] = true
+        this[VISIBLE_FEATURES_KEY] = updated.map { it.name }.toSet()
+    }
+
+    suspend fun restoreCustomFeatures() {
+        dataStore.edit { preferences ->
+            val names = preferences[CUSTOM_FEATURES_KEY] ?: return@edit
+            preferences.saveFeatures(AppFeature.entries.filterTo(mutableSetOf()) { it.name in names })
+        }
+    }
+
+    suspend fun setVisibleFeatures(features: Set<AppFeature>) {
+        dataStore.edit { it.saveFeatures(features) }
     }
 
     suspend fun setFeatureVisible(feature: AppFeature, visible: Boolean) {
         dataStore.edit { preferences ->
             val current = readFeatures(preferences)
-            val updated = if (visible) current + feature else current - feature
-            preferences[notesConfigured] = true
-            preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(updated).map { it.name }.toSet()
+            preferences.saveFeatures(if (visible) current + feature else current - feature)
         }
     }
 

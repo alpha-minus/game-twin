@@ -94,7 +94,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -576,27 +575,11 @@ internal fun LibraryVaultContextMenuSection(
     }
 }
 
-/**
- * Whether the detection dialog may show yet.
- *
- * [LibraryScrapingProgressDialog] is a Dialog, and a Dialog is its own window:
- * it draws over the preload splash no matter where it sits in the Library's
- * Compose tree. Detection usually starts inside the preload window - Show Last
- * Played on Launch runs it on every cold start - so without this the first
- * thing a cold start showed was "Detecting game..." stamped across the logo.
- *
- * The whole fade counts, not just the hold: the dialog appearing halfway
- * through the splash dissolving is the same problem arriving early.
- */
+/** Only manual artwork work and recoverable errors need a window above the library. */
 internal fun detectionDialogVisible(isScraping: Boolean, splashAlpha: Float): Boolean =
     isScraping && splashAlpha == 0f
 
-/**
- * Whether a finished detection pass reveals the fullscreen showcase. Every pass
- * emits detectionFocusApplied, including ones that found nothing, so a focused
- * vault alone is not enough: it may be left over from before the pass. Only a
- * pass that raised justFocusedByDetection has something to present.
- */
+/** A previous focus alone is not a detection result. */
 internal fun detectionShowcaseReveals(focusedVaultId: String?, justFocusedByDetection: Boolean): Boolean =
     focusedVaultId != null && justFocusedByDetection
 
@@ -961,8 +944,7 @@ fun LibraryScreen(
     val refreshSummary by libraryViewModel.refreshSummary.collectAsState()
     val autoDetectFuzzyMatch by libraryViewModel.autoDetectFuzzyMatch.collectAsState()
     val scrapePathFuzzyMatch by libraryViewModel.autoDetectFuzzyMatchForScrape.collectAsState()
-    val justFocusedByDetection by libraryViewModel.justFocusedByDetection.collectAsState()
-    val justFocusedByDetectionVersion by libraryViewModel.justFocusedByDetectionVersion.collectAsState()
+    val pendingShowcaseId by libraryViewModel.pendingShowcaseId.collectAsState()
     val artDisplayModeState = libraryViewModel.artDisplayMode.collectAsState(initial = com.twinlore.app.data.ArtDisplayMode.FIT)
     val needsFolderSelection by libraryViewModel.needsFolderSelection.collectAsState()
     val lastPlayedSource by settingsViewModel.lastPlayedSource.collectAsState(initial = com.twinlore.app.data.LastPlayedSource.NOT_CONFIGURED)
@@ -1197,21 +1179,13 @@ fun LibraryScreen(
     // Lightweight open-last-played path: vault id to focus and showcase without detection.
     val vaultToShowcase by mainViewModel.vaultToShowcase.collectAsState()
     val backPressNavigating by mainViewModel.backPressNavigating.collectAsState()
-    val detectionCancelled by libraryViewModel.detectionCancelled.collectAsState()
-
-    // Shared fade overlay for detection transitions (fades to black, applies focus, fades back)
-    val fadeOverlayAlpha = remember { Animatable(0f) }
-    // When true, detection effect owns the transition
-    var detectionTransitionInProgress by remember { mutableStateOf(false) }
+    val isDetecting by libraryViewModel.isDetecting.collectAsState()
 
     // After refresh detection finishes, surface the focused vault as a fullscreen
     // showcase: cover art on a blurred backdrop, confirm/tap launches the game,
     // any other input dismisses back to the library. Triggered only by detection
     // completion (no time-based trigger, no idle-mode coupling).
-    var showVaultShowcase by remember { mutableStateOf(false) }
-    // Set true by the showcase once its artwork is resolved, so the detection flow can
-    // hold the black cover until the full-size view is painted (no theme-colour flash).
-    var showcaseContentReady by remember { mutableStateOf(false) }
+    var showcaseId by remember { mutableStateOf<String?>(null) }
 
     // vaultStorageFolderUri observation moved to LibraryViewModel.init to avoid
     // spurious discovery on Crossfade recomposition (collectAsState initial=null
@@ -1268,16 +1242,13 @@ fun LibraryScreen(
         mutableStateOf<com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress?>(null)
     }
 
-    // Detection: fade to black first, then run refresh (so focus is applied while black), then fade back. Use version counter as key so clearing trigger doesn't cancel this effect.
-    // Skip auto-refresh when the user explicitly navigated back (back-press); the focused vault is already correct.
-    var detectionTransitionVersion by remember { mutableIntStateOf(0) }
     val refreshPlayHistory: () -> Unit = remember(homeFolderUri) {
         {
             if (homeFolderUri == null) {
                 pendingActionAfterFolderPick = "refresh"
                 showHomeFolderRequiredDialog = true
             } else {
-                detectionTransitionVersion++
+                libraryViewModel.scrapeAllBoxArt()
             }
         }
     }
@@ -1286,7 +1257,9 @@ fun LibraryScreen(
         onReady = refreshPlayHistory,
     )
     val triggerLibraryRefresh: () -> Unit = {
-        if (!automaticHistory && lastPlayedSource == com.twinlore.app.data.LastPlayedSource.NOT_CONFIGURED) {
+        if (libraryViewModel.cancelDetection()) {
+            libraryViewModel.onInputReceived()
+        } else if (!automaticHistory && lastPlayedSource == com.twinlore.app.data.LastPlayedSource.NOT_CONFIGURED) {
             startAutoDetect()
         } else {
             refreshPlayHistory()
@@ -1301,58 +1274,13 @@ fun LibraryScreen(
             return@LaunchedEffect
         }
         if (currentState is AppState.Library && triggerRefreshWhenOnLibrary) {
-            detectionTransitionVersion++
+            mainViewModel.clearTriggerRefreshWhenOnLibrary()
+            libraryViewModel.scrapeAllBoxArt()
         }
-    }
-    LaunchedEffect(detectionTransitionVersion) {
-        if (detectionTransitionVersion == 0) return@LaunchedEffect
-        detectionTransitionInProgress = true
-        mainViewModel.clearTriggerRefreshWhenOnLibrary()
-        fadeOverlayAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
-        val detectionRunId = libraryViewModel.getNextDetectionRunId()
-        kotlinx.coroutines.coroutineScope {
-            val deferred = async {
-                libraryViewModel.detectionFocusApplied.first { it >= detectionRunId }
-            }
-            libraryViewModel.scrapeAllBoxArt(detectionRunId = detectionRunId)
-            kotlinx.coroutines.withTimeoutOrNull(15000) { deferred.await() }
-        }
-        // If user pressed Skip, go straight back (no transition)
-        if (detectionCancelled) {
-            // This early return skips the clearJustFocusedByDetection() call further
-            // down, so clear it here too — otherwise the flag is left sticky-true and
-            // a later re-arm (same value, no edge) has nothing to signal off of.
-            libraryViewModel.clearJustFocusedByDetection()
-            fadeOverlayAlpha.animateTo(0f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
-            detectionTransitionInProgress = false
-            return@LaunchedEffect
-        }
-        // Small delay so focus is visible before fading back
-        kotlinx.coroutines.delay(80)
-        // Reveal the showcase under the fade so the user lands on the focused
-        // vault full-screen instead of the regular library view. Dismiss in the
-        // showcase falls back to the library, which is also rendered underneath.
-        if (detectionShowcaseReveals(libraryViewModel.focusedVaultId.value, libraryViewModel.justFocusedByDetection.value)) {
-            showcaseContentReady = false
-            showVaultShowcase = true
-            // Hold the black cover until the showcase artwork is resolved (or a short
-            // timeout), so it fades back onto a painted view instead of the bare
-            // background — same idea as the lib↔vault dissolve keeping the cover up
-            // while the incoming screen composes.
-            kotlinx.coroutines.withTimeoutOrNull(700) {
-                snapshotFlow { showcaseContentReady }.first { it }
-            }
-        }
-        // LED update is handled by the main LED LaunchedEffect when focusedVaultId/displayAccentColorRaw settle
-        fadeOverlayAlpha.animateTo(0f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
-        kotlinx.coroutines.delay(100)
-        libraryViewModel.clearJustFocusedByDetection()
-        detectionTransitionInProgress = false
     }
 
     // Lightweight open-last-played path: focus the recorded vault and raise the
-    // showcase without a detection pass. The justFocusedByDetection observer
-    // below does the raising.
+    // showcase without a detection pass.
     LaunchedEffect(vaultToShowcase, currentState) {
         val target = vaultToShowcase ?: return@LaunchedEffect
         if (currentState !is AppState.Library) return@LaunchedEffect
@@ -1368,15 +1296,17 @@ fun LibraryScreen(
         libraryViewModel.focusVaultForShowcase(target)
     }
 
-    // Show showcase when detection via handleFolderSelection focuses a vault
-    // (bypasses the detectionTransitionVersion flow, so needs its own observer).
-    // Keyed on the monotonic version rather than the boolean itself: StateFlow is
-    // conflated, so a plain true-to-true re-arm (flag left sticky from a run that
-    // exited early, e.g. the detectionCancelled branch above) would not restart an
-    // effect keyed on the boolean.
-    LaunchedEffect(justFocusedByDetectionVersion) {
-        if (justFocusedByDetection && !detectionTransitionInProgress && libraryViewModel.focusedVaultId.value != null) {
-            showVaultShowcase = true
+    // Every successful path (including folder selection) raises the same event.
+    // Wait for Room to publish a newly created row before rendering its showcase.
+    LaunchedEffect(pendingShowcaseId, currentState) {
+        val target = pendingShowcaseId ?: return@LaunchedEffect
+        if (currentState !is AppState.Library) return@LaunchedEffect
+        val match = kotlinx.coroutines.withTimeoutOrNull(5000) {
+            libraryViewModel.vaults.first { rows -> rows.any { it.id == target } }
+                .first { it.id == target }
+        }
+        if (detectionShowcaseReveals(match?.id, libraryViewModel.consumeShowcase(target))) {
+            showcaseId = target
         }
     }
 
@@ -1520,9 +1450,7 @@ fun LibraryScreen(
     // Only apply focus when the vault is in filteredVaults (e.g. after auto-refresh creates a new vault,
     // Room must re-emit and the new vault must pass the filter; until then we keep vaultToFocus and retry).
     LaunchedEffect(currentState, vaultToFocus, filteredVaults.size) {
-        if (currentState is AppState.Library && !detectionTransitionInProgress) {
-            // Reset fade overlay (may be at 1f after idle-to-vault fade transition)
-            fadeOverlayAlpha.snapTo(0f)
+        if (currentState is AppState.Library) {
             libraryViewModel.onInputReceived()
             if (vaultToFocus != null) {
                 val vaultInList = filteredVaults.any { it.id == vaultToFocus }
@@ -1816,7 +1744,6 @@ fun LibraryScreen(
             }
         }
 
-        val effectiveOverlayAlpha = fadeOverlayAlpha.value
 
         // Get focused vault for blurred background in idle mode
         val focusedVault = remember(focusedVaultId, filteredVaults) {
@@ -1932,11 +1859,10 @@ fun LibraryScreen(
             }
         }
 
-        // Controller: X button triggers full detection/refresh (same as refresh button in top bar)
-        LaunchedEffect(Unit) {
-            mainViewModel.requestRefreshLibrary.collect {
-                triggerLibraryRefresh()
-            }
+        // The controller shortcut must use the latest source and cancellation state.
+        val refreshAction by rememberUpdatedState(triggerLibraryRefresh)
+        LaunchedEffect(mainViewModel) {
+            mainViewModel.requestRefreshLibrary.collect { refreshAction() }
         }
 
         // Controller: X button launches the focused vault's game (or opens the vault if no launch data).
@@ -2216,6 +2142,7 @@ fun LibraryScreen(
                                     }
                                 },
                                 onDetectLastPlayed = triggerLibraryRefresh,
+                                detecting = isDetecting,
                                 focusColor = displayFocusColor.color
                             )
                         }
@@ -2274,7 +2201,6 @@ fun LibraryScreen(
                             displayAccentColorRaw = displayAccentColorRaw,
                             accentColorProvider = accentColorProvider,
                             scrapingVaultIds = scrapingVaultIds,
-                            detectionTransitionInProgress = detectionTransitionInProgress,
                             focusSoundEnabled = focusSoundEnabled,
                             hapticFeedbackIntensity = hapticFeedbackIntensity,
                             artDisplayMode = artDisplayModeState.value,
@@ -2292,13 +2218,12 @@ fun LibraryScreen(
                             isDarkTheme = isDarkTheme,
                             focusColorFallback = focusColorState.color,
                             searchQuery = searchQuery,
-                            isScraping = isScraping,
+                            isScraping = isDetecting,
                             addButtonFocusRequester = addButtonFocusRequester,
                             canFocusGrid = focusedVaultId != null && filteredVaults.isNotEmpty(),
                             libraryViewModel = libraryViewModel,
                             mainViewModel = mainViewModel,
                             onSelectVaultForContextMenu = { selectedVaultForContextMenu = it },
-                            onRefreshTransition = { detectionTransitionVersion++ },
                             onShowCreateVault = {
                                 if (homeFolderUri == null) {
                                     pendingActionAfterFolderPick = "add"
@@ -2413,7 +2338,7 @@ fun LibraryScreen(
                 onSearchClick = { showSearchModal = true },
                 onInputReceived = { libraryViewModel.onInputReceived() },
                 onTopBarFocusChanged = { focused -> libraryViewModel.setTopBarFocused(focused) },
-                isScraping = isScraping,
+                isScraping = isDetecting,
                 firstButtonFocusRequester = topMenuFocusRequester,
                 addButtonFocusRequester = addButtonFocusRequester,
                 accentColorOverride = displayAccentColorRaw,
@@ -2437,7 +2362,7 @@ fun LibraryScreen(
                 libraryViewMode = libraryViewMode,
                 librarySortField = librarySortField,
                 librarySortDirection = librarySortDirection,
-                isScraping = isScraping,
+                isScraping = isDetecting,
                 onSettings = { mainViewModel.navigateToSettings() },
                 onRefresh = { mainViewModel.requestRefreshLibrary() },
                 onEdit = { mainViewModel.requestOpenLibraryContextMenu() },
@@ -2496,10 +2421,8 @@ fun LibraryScreen(
             )
         }
 
-        // Post-refresh fullscreen vault showcase. Sits below the fade overlay so
-        // the fade-back animation reveals it. Confirm/tap opens the vault; any
-        // other input dismisses back to the library underneath.
-        if (showVaultShowcase) {
+        // Present the existing showcase on a match, keeping the library live during the check.
+        if (showcaseId != null) {
             // The rings pulse with the cover art's glow for as long as the
             // showcase is up, then settle on the accent when it goes.
             DisposableEffect(ledEnabled, ledBrightness, ledSaturationBoost, ledTurnOffTime) {
@@ -2513,28 +2436,16 @@ fun LibraryScreen(
                 onDispose { ThorLedManager.stopPulse() }
             }
             LibraryShowcaseOverlay(
-                vault = focusedVault,
+                vault = vaults.firstOrNull { it.id == showcaseId },
                 accentColor = displayAccentColorRaw,
                 hapticFeedbackIntensity = hapticFeedbackIntensity,
                 libraryViewModel = libraryViewModel,
                 mainViewModel = mainViewModel,
                 onDismissShowcase = {
-                    showVaultShowcase = false
+                    showcaseId = null
                 },
-                onContentReady = { showcaseContentReady = true },
             )
         }
-
-        // Fade-to-black overlay (idle switch or detection): screen goes black then fades back to show new content; LED breathe runs (no haptic)
-        if (effectiveOverlayAlpha > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(effectiveOverlayAlpha)
-                    .background(Color.Black)
-            )
-        }
-
 
         if (preloadOverlayAlpha > 0f) {
             com.twinlore.app.ui.components.LibraryPreloadSplash(
@@ -2550,7 +2461,7 @@ fun LibraryScreen(
                     com.twinlore.app.ui.utils.restartApp(context)
                 } else {
                     when (set.pendingAction) {
-                        "refresh" -> detectionTransitionVersion++
+                        "refresh" -> libraryViewModel.scrapeAllBoxArt()
                         "add" -> showCreateVaultDialog = true
                     }
                 }
@@ -2871,7 +2782,7 @@ fun LibraryScreen(
         // so it appears the moment the scrape dialog leaves.
         var supportPreviewIcon by remember { mutableStateOf<com.twinlore.app.data.AppIcon?>(null) }
         supportPrompt?.let { prompt ->
-            if (!isScraping) {
+            if (!isScraping && !isDetecting) {
                 com.twinlore.app.ui.license.SupportDevDialog(
                     onSupport = {
                         openSupportDevPage(context)
@@ -4438,7 +4349,6 @@ private fun LibraryShowcaseOverlay(
     libraryViewModel: LibraryViewModel,
     mainViewModel: MainViewModel,
     onDismissShowcase: () -> Unit,
-    onContentReady: () -> Unit,
 ) {
     val context = LocalContext.current
     val resolver = remember(context) {
@@ -4465,15 +4375,12 @@ private fun LibraryShowcaseOverlay(
         raProfileRepository = libraryViewModel.raProfileRepository,
         onOpen = {
             val v = vault ?: run { onDismissShowcase(); return@VaultShowcaseOverlay }
-            libraryViewModel.clearJustFocusedByDetection()
             mainViewModel.openVault(v.id)
             libraryViewModel.updateLastOpenedDeferred(v.id)
         },
         onDismiss = {
-            libraryViewModel.clearJustFocusedByDetection()
             onDismissShowcase()
         },
-        onContentReady = onContentReady,
     )
 }
 
@@ -4599,7 +4506,6 @@ internal fun LibraryGridMode(
     displayAccentColorRaw: Color,
     accentColorProvider: () -> Color,
     scrapingVaultIds: Set<String>,
-    detectionTransitionInProgress: Boolean,
     focusSoundEnabled: Boolean,
     hapticFeedbackIntensity: com.twinlore.app.data.HapticFeedbackIntensity,
     artDisplayMode: com.twinlore.app.data.ArtDisplayMode,
@@ -4623,7 +4529,6 @@ internal fun LibraryGridMode(
     libraryViewModel: LibraryViewModel,
     mainViewModel: MainViewModel,
     onSelectVaultForContextMenu: (Vault) -> Unit,
-    onRefreshTransition: () -> Unit,
     onShowCreateVault: () -> Unit,
     onShowSearch: () -> Unit,
     onRequestGridFocus: () -> Unit,
@@ -4642,7 +4547,7 @@ internal fun LibraryGridMode(
         showAchievementBars = showAchievementBars,
         focusedVaultId = focusedVaultId,
         onFocusChange = { vaultId ->
-            if (!detectionTransitionInProgress) {
+            if (!isScraping) {
                 FeedbackManager.playSound(context, FeedbackEvent.FOCUS, focusSoundEnabled)
                 view.performHapticFeedback(hapticFeedbackIntensity)
             }
@@ -4668,8 +4573,8 @@ internal fun LibraryGridMode(
         requestFocusTrigger = requestFocusTrigger,
         suppressAutoFocusToGrid = isTopBarFocused,
         topBarHasFocus = isTopBarFocused,
-        onInputReceived = { if (!detectionTransitionInProgress) libraryViewModel.onInputReceived() },
-        onRefresh = onRefreshTransition,
+        onInputReceived = { if (!isScraping) libraryViewModel.onInputReceived() },
+        onRefresh = triggerLibraryRefresh,
         blurArtworkInvalidateTimestamp = blurArtworkInvalidateTimestamp,
         modifier = Modifier.fillMaxSize(),
         hapticFeedbackIntensity = hapticFeedbackIntensity,
@@ -5556,7 +5461,7 @@ private fun LauncherModeContent(
             pendingNewVaultPreviousId = null
             launcherViewModel.updateLastOpened(libraryFocusedVaultId!!)
             // Don't auto-navigate; let the vault showcase overlay handle it
-            // (triggered via justFocusedByDetection in the main library content).
+            // (triggered via pendingShowcaseId in the main library content).
         }
     }
 
@@ -5641,7 +5546,7 @@ private fun LauncherModeContent(
 
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val launcherHomeFolderUri by settingsViewModel.homeFolderUri.collectAsState(initial = "placeholder")
-    val isScraping by libraryViewModel.isScraping.collectAsState()
+    val isDetecting by libraryViewModel.isDetecting.collectAsState()
     val searchQuery by libraryViewModel.searchQuery.collectAsState()
     val topMenuFocusRequester = remember { FocusRequester() }
     var showLauncherHomeFolderDialog by remember { mutableStateOf(false) }
@@ -5839,7 +5744,7 @@ private fun LauncherModeContent(
                         onRefreshBoxArt = triggerLibraryRefresh,
                         onSearchClick = onSearchClick,
                         onInputReceived = {},
-                        isScraping = isScraping,
+                        isScraping = isDetecting,
                         firstButtonFocusRequester = topMenuFocusRequester,
                         accentColorOverride = displayAccentColorRaw,
                         leadingContent = {
@@ -5915,6 +5820,7 @@ private fun LauncherModeContent(
                                 }
                             },
                             onDetectLastPlayed = triggerLibraryRefresh,
+                            detecting = isDetecting,
                             focusColor = displayAccentColorRaw,
                         )
                     }
@@ -6931,6 +6837,7 @@ internal fun LibraryEmptyState(
     onAddVault: () -> Unit,
     onDetectLastPlayed: () -> Unit,
     modifier: Modifier = Modifier,
+    detecting: Boolean = false,
     focusColor: Color = Color.Unspecified
 ) {
     val palette = MaterialTheme.colorScheme
@@ -6950,7 +6857,8 @@ internal fun LibraryEmptyState(
         Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
         SetupAction(
             icon = Icons.Default.Refresh,
-            label = "Detect last played game",
+            label = if (detecting) "Cancel detection" else "Detect last played game",
+            detecting = detecting,
             onClick = onDetectLastPlayed,
             focusColor = focusColor,
             style = SetupStyle.Primary,

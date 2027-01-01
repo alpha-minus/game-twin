@@ -130,6 +130,7 @@ internal fun SetupAction(
     icon: ImageVector? = null,
     focusColor: Color = setupAccent(),
     initialFocus: Boolean = false,
+    detecting: Boolean = false,
 ) {
     val palette = MaterialTheme.colorScheme
     val ink = launchColor(palette.onBackground, palette.background)
@@ -195,7 +196,8 @@ internal fun SetupAction(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            if (detecting) DetectionStopIcon(LocalContentColor.current, Modifier.size(20.dp), null)
+            else Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
         }
         Text(label, textAlign = TextAlign.Center)

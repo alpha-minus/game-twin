@@ -1017,6 +1017,10 @@ class SettingsViewModel @Inject constructor(
     val visibleFeatures = settingsRepository.visibleFeatures
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    fun restoreCustomFeatures() {
+        viewModelScope.launch { settingsRepository.restoreCustomFeatures() }
+    }
+
     fun setVisibleFeatures(features: Set<AppFeature>) {
         viewModelScope.launch { settingsRepository.setVisibleFeatures(features) }
     }
