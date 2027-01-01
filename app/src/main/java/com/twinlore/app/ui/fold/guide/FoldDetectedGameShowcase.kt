@@ -13,6 +13,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -42,8 +44,11 @@ internal fun FoldDetectedGameShowcase(
 ) {
     val deps = rememberPanelViewerDependencies()
     val accent = MaterialTheme.colorScheme.primary
+    val vault by remember(deps, game.vaultId) {
+        deps.vaultRepository().getVaultByIdFlow(game.vaultId)
+    }.collectAsState(initial = game.vault)
     VaultShowcaseOverlay(
-        vault = game.vault,
+        vault = vault,
         accentColor = accent,
         resourceResolver = deps.resourceResolver(),
         raGameCacheRepository = deps.raGameCacheRepository(),

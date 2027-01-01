@@ -470,15 +470,9 @@ class LibraryViewModel @Inject constructor(
         return true
     }
 
-    /**
-     * Focus [vaultId] and raise the showcase without running detection: the
-     * lightweight open-last-played path for "nothing new, record known".
-     * Returns false when the vault is not in the library (stale record).
-     */
-    fun focusVaultForShowcase(vaultId: String): Boolean {
-        if (vaults.value.none { it.id == vaultId }) return false
-        revealVault(vaultId)
-        return true
+    /** Queue the showcase while Room publishes the vault. */
+    fun requestVaultShowcase(vaultId: String) {
+        _pendingShowcaseId.value = vaultId
     }
 
     // Track if top bar is focused

@@ -1185,7 +1185,7 @@ fun LibraryScreen(
     // showcase: cover art on a blurred backdrop, confirm/tap launches the game,
     // any other input dismisses back to the library. Triggered only by detection
     // completion (no time-based trigger, no idle-mode coupling).
-    var showcaseId by remember { mutableStateOf<String?>(null) }
+    var showcaseVault by remember { mutableStateOf<Vault?>(null) }
 
     // vaultStorageFolderUri observation moved to LibraryViewModel.init to avoid
     // spurious discovery on Crossfade recomposition (collectAsState initial=null
@@ -1284,16 +1284,8 @@ fun LibraryScreen(
     LaunchedEffect(vaultToShowcase, currentState) {
         val target = vaultToShowcase ?: return@LaunchedEffect
         if (currentState !is AppState.Library) return@LaunchedEffect
-        // Cold start can reach this effect before the vault list's first Room
-        // emission; without waiting, focusVaultForShowcase would see an empty
-        // list and wrongly judge a valid record stale.
-        libraryViewModel.vaultsInitialLoadComplete.first { it }
-        // Clear only once focus is about to be applied: if this coroutine were
-        // cancelled between clearing and focusing (currentState changing while the
-        // await above was pending), clearing first would drop the signal on the
-        // floor with no showcase ever raised.
+        libraryViewModel.requestVaultShowcase(target)
         mainViewModel.clearVaultToShowcase()
-        libraryViewModel.focusVaultForShowcase(target)
     }
 
     // Every successful path (including folder selection) raises the same event.
@@ -1306,7 +1298,8 @@ fun LibraryScreen(
                 .first { it.id == target }
         }
         if (detectionShowcaseReveals(match?.id, libraryViewModel.consumeShowcase(target))) {
-            showcaseId = target
+            libraryViewModel.setFocusedVault(target)
+            showcaseVault = match
         }
     }
 
@@ -2422,7 +2415,7 @@ fun LibraryScreen(
         }
 
         // Present the existing showcase on a match, keeping the library live during the check.
-        if (showcaseId != null) {
+        showcaseVault?.let { detectedVault ->
             // The rings pulse with the cover art's glow for as long as the
             // showcase is up, then settle on the accent when it goes.
             DisposableEffect(ledEnabled, ledBrightness, ledSaturationBoost, ledTurnOffTime) {
@@ -2435,16 +2428,18 @@ fun LibraryScreen(
                 )
                 onDispose { ThorLedManager.stopPulse() }
             }
-            LibraryShowcaseOverlay(
-                vault = vaults.firstOrNull { it.id == showcaseId },
-                accentColor = displayAccentColorRaw,
-                hapticFeedbackIntensity = hapticFeedbackIntensity,
-                libraryViewModel = libraryViewModel,
-                mainViewModel = mainViewModel,
-                onDismissShowcase = {
-                    showcaseId = null
-                },
-            )
+            key(detectedVault.id) {
+                LibraryShowcaseOverlay(
+                    vault = vaults.firstOrNull { it.id == detectedVault.id } ?: detectedVault,
+                    accentColor = displayAccentColorRaw,
+                    hapticFeedbackIntensity = hapticFeedbackIntensity,
+                    libraryViewModel = libraryViewModel,
+                    mainViewModel = mainViewModel,
+                    onDismissShowcase = {
+                        showcaseVault = null
+                    },
+                )
+            }
         }
 
         if (preloadOverlayAlpha > 0f) {
@@ -2989,7 +2984,6 @@ internal fun VaultShowcaseOverlay(
     raProfileRepository: com.twinlore.app.data.retroachievements.RaProfileRepository,
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
-    onContentReady: () -> Unit = {},
     // The service window requires an explicit Switch or Stay choice.
     panelActions: (@Composable () -> Unit)? = null,
 ) {
@@ -3014,7 +3008,14 @@ internal fun VaultShowcaseOverlay(
     // while the support dialog is up or a d-pad press aimed at the dialog
     // would tear the showcase down behind it.
     var supportDialogOpen by remember { mutableStateOf(false) }
-    var contentReadySignaled by remember(vault.id) { mutableStateOf(false) }
+    var artworkReady by remember(vault.id) { mutableStateOf(false) }
+    val showcaseAlpha = remember(vault.id) { Animatable(0f) }
+    LaunchedEffect(vault.id) {
+        // Give the cover a short head start, including when a new vault is still
+        // getting its artwork. The title and actions can appear if art is unavailable.
+        withTimeoutOrNull(900) { snapshotFlow { artworkReady }.first { it } }
+        showcaseAlpha.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+    }
 
     fun startOpenTransition() {
         if (isOpening) return
@@ -3050,13 +3051,12 @@ internal fun VaultShowcaseOverlay(
     var artworkAspect by remember(vault.id) { mutableStateOf<Float?>(null) }
     var artworkPx by remember(vault.id) { mutableStateOf<androidx.compose.ui.unit.IntSize?>(null) }
     LaunchedEffect(vault.id, vault.artworkResourceId) {
+        artworkReady = false
         val rid = vault.artworkResourceId ?: run {
             artworkRequest = null
             backdropRequest = null
             artworkAspect = null
             artworkPx = null
-            contentReadySignaled = true
-            onContentReady() // no artwork to wait for
             return@LaunchedEffect
         }
         val (data, aspect) = withContext(Dispatchers.IO) {
@@ -3090,14 +3090,7 @@ internal fun VaultShowcaseOverlay(
             .placeholderMemoryCacheKey("grid_art_${vault.id}_${rid}_256x341_0")
             .allowHardware(true)
             .build()
-        // If there's no artwork to paint, signal ready now. Otherwise the foreground
-        // AsyncImage's onState fires onContentReady once the image actually paints, so
-        // the detection flow reveals a correctly-sized image (no resize pop on a cold
-        // refresh where the artwork isn't cached yet).
-        if (data == null) {
-            contentReadySignaled = true
-            onContentReady()
-        }
+        if (data == null) artworkReady = true
     }
 
     // --- Achievement data: cache-first + background refresh ---
@@ -3167,6 +3160,7 @@ internal fun VaultShowcaseOverlay(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer { alpha = showcaseAlpha.value }
             .background(Color.Black)
             .focusRequester(showcaseFocusRequester)
             .focusable()
@@ -3305,10 +3299,9 @@ internal fun VaultShowcaseOverlay(
                                 contentDescription = vault.displayName,
                                 contentScale = ContentScale.Fit,
                                 onState = {
-                                    if (it is coil.compose.AsyncImagePainter.State.Success) {
-                                        contentReadySignaled = true
-                                        onContentReady()
-                                    }
+                                    if (it is coil.compose.AsyncImagePainter.State.Success ||
+                                        it is coil.compose.AsyncImagePainter.State.Error
+                                    ) artworkReady = true
                                 },
                                 modifier = Modifier
                                     // An explicit size, from the slot and the art's own
@@ -3371,10 +3364,9 @@ internal fun VaultShowcaseOverlay(
                                 contentDescription = vault.displayName,
                                 contentScale = ContentScale.Fit,
                                 onState = {
-                                    if (it is coil.compose.AsyncImagePainter.State.Success) {
-                                        contentReadySignaled = true
-                                        onContentReady()
-                                    }
+                                    if (it is coil.compose.AsyncImagePainter.State.Success ||
+                                        it is coil.compose.AsyncImagePainter.State.Error
+                                    ) artworkReady = true
                                 },
                                 modifier = Modifier
                                     // Same as the side-by-side branch.
