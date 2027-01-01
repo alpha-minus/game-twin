@@ -131,8 +131,8 @@
     <string name="tour_title">Take a tour</string>
     <string name="tour_welcome">Welcome to Game Twin!</string>
     <string name="tour_intro">See how to add a game, save guides offline and mark up maps.</string>
-    <string name="tour_essentials">Essentials · 2:03</string>
-    <string name="tour_full_features">Full Features · 2:21</string>
+    <string name="tour_essentials">Essentials · 1:30</string>
+    <string name="tour_full_features">Full Features · 2:29</string>
     <string name="tour_tap_to_play">Tap to play</string>
     <string name="tour_skip">Skip tour</string>
 </resources>

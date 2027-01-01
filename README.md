@@ -55,16 +55,16 @@ On dual-screen devices, release builds capture the screen opposite the Game Twin
 
 ## Tutorial videos
 
-Watch [Essentials (3:05)](tutorials/v1/tour_essentials.mp4) to add a game, save a guide, mark a map, browse VGMaps and choose tools. The Overlay Mode chapter shows how to capture the other screen and check a guide while playing.
+Watch [Essentials (1:30)](tutorials/v1/tour_essentials.mp4) to get past the blue door in Metro-Droid. Add the game, save a walkthrough offline, mark a map and keep a screenshot of a password. See how Game Twin works on a dual-screen handheld or on a phone beside your game.
 
-[Full Features (3:32)](tutorials/v1/tour_full_features.mp4) covers screenshots, AI Assistant, Browser, Notes, checklists, RetroAchievements comments and tips, Journey, Sleep and adaptive LEDs. It plays after Essentials or on its own.
+[Full Features (2:29)](tutorials/v1/tour_full_features.mp4) shows how to navigate a classic text FAQ, save selected chapters, download multiple maps, reuse searches and organize notes in checklist tabs. Jump to the chapters on achievements, Journey, AI hints, Overlay Mode, Sleep or adaptive lighting.
 
 | Feature | Preview | Feature | Preview |
 | --- | --- | --- | --- |
-| Guides | [0:10](tutorials/v1/preview_guides.mp4) | Images | [0:14](tutorials/v1/preview_images.mp4) |
-| Achievements | [0:14](tutorials/v1/preview_achievements.mp4) | Journey | [0:10](tutorials/v1/preview_journey.mp4) |
-| Checklists | [0:09](tutorials/v1/preview_checklists.mp4) | Browser | [0:09](tutorials/v1/preview_browser.mp4) |
-| AI Assistant | [0:09](tutorials/v1/preview_ai.mp4) | Sleep | [0:10](tutorials/v1/preview_sleep.mp4) |
+| Guides | [0:19](tutorials/v1/preview_guides.mp4) | Images | [0:20](tutorials/v1/preview_images.mp4) |
+| Achievements | [0:14](tutorials/v1/preview_achievements.mp4) | Journey | [0:14](tutorials/v1/preview_journey.mp4) |
+| Checklists | [0:16](tutorials/v1/preview_checklists.mp4) | Browser | [0:16](tutorials/v1/preview_browser.mp4) |
+| AI Assistant | [0:18](tutorials/v1/preview_ai.mp4) | Sleep | [0:15](tutorials/v1/preview_sleep.mp4) |
 | Notes | [0:12](tutorials/v1/preview_notes.mp4) | | |
 
 Replay a tour from **Settings → About → Take a tour**. Tap the time and topic below or beside the video to jump to a chapter. Open feature previews in **Tools**. The first viewing needs an internet connection. Game Twin saves each video on your device for offline playback and checks for updates when you open it again.

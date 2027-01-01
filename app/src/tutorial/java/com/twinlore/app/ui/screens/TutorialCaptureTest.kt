@@ -41,6 +41,9 @@ import com.twinlore.app.ui.fold.PinTopBarButtonContent
 import com.twinlore.app.ui.navigation.BottomBarItem
 import com.twinlore.app.ui.navigation.CompactBottomBar
 import com.twinlore.app.ui.screens.ai.*
+import com.twinlore.app.ui.screens.guide.SingleGuideTocEntry
+import com.twinlore.app.ui.screens.guide.SingleGuideTocViewScreen
+import com.twinlore.app.ui.screens.guide.SingleGuideTopBar
 import com.twinlore.app.ui.screens.stats.*
 import com.twinlore.app.ui.fold.guide.FoldGuideTopBar
 import com.twinlore.app.ui.fold.guide.FoldGuideBottomBar
@@ -72,7 +75,7 @@ import org.robolectric.annotation.GraphicsMode
 class TutorialCaptureTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val game = "Metro-Droid"
-    private val accent = Color(0xfff55367)
+    private val accent = Color(0xffb8a1ff)
     private val owner =
         object : ViewModelStoreOwner {
             override val viewModelStore = ViewModelStore()
@@ -89,7 +92,7 @@ class TutorialCaptureTest {
     }
     private val docs =
         listOf(
-                "txt" to "Blue lock walkthrough",
+                "txt" to "Metro-Droid FAQ",
                 "pdf" to "Metro-Droid field manual",
                 "cbz" to "Sector maps",
             )
@@ -119,6 +122,7 @@ class TutorialCaptureTest {
                     }
             )
         whenever(settings.appIcon).thenReturn(MutableStateFlow(AppIcon.entries.first()))
+        whenever(settings.focusColor).thenReturn(flowOf(FocusColor.SOFT_LAVENDER))
         whenever(settings.ledEnabled).thenReturn(flowOf(false))
         whenever(settings.ledBrightness).thenReturn(flowOf(0))
         whenever(settings.ledSaturationBoost).thenReturn(flowOf(0f))
@@ -175,6 +179,7 @@ class TutorialCaptureTest {
             com.twinlore.app.data.gamefaqs.GameFaqsEntry(game, "SNES", "sample")
         )
         provider[SteamGuideMatchViewModel::class.java]
+        provider[NeoseekerMatchViewModel::class.java]
     }
 
     @Test
@@ -294,19 +299,30 @@ class TutorialCaptureTest {
         val picker = mock<VgmapsPickerViewModel>()
         val entry = VgmapsEntry(game, "SNES", "sample")
         val url = File(dir, "doc2.png").toURI().toString()
-        val maps = listOf(VgmapsMap("Flooded Line", url))
+        val maps = listOf("Flooded Line", "Lost Property", "Depot", "Pump Room", "North Lift", "Blue Gate").mapIndexed { i, title ->
+            VgmapsMap(title, if (i == 0) url else File(dir, "map$i.png").toURI().toString())
+        }
         whenever(model.forGame(game)).thenReturn(picker)
-        whenever(picker.state).thenReturn(MutableStateFlow(
-            VgmapsPickerState.Ready(listOf(entry), entry, maps, setOf(url))
-        ))
-        capture("downloads", 3) { step ->
-            VaultFrame(1) { Document(0) }
+        capture("downloads", 7) { step ->
+            VaultFrame(3, essentials = true) {
+                Column {
+                    BrowserToolbar("https://nova.example/field-guide")
+                    Document(if (step == 2) 2 else 0)
+                }
+            }
             when (step) {
-                0 -> SaveTypeBottomSheet(
-                    List(3) { com.twinlore.app.data.library.TocEntry("Chapter ${it + 1}", "chapter$it.html", null) },
+                0, 3, 4 -> SaveTypeBottomSheet(
+                    List(3) { com.twinlore.app.data.library.TocEntry(listOf("01  The Depot", "02  Lost Property", "03  The Blue Door")[it], "chapter$it.html", null) },
                     3, {}, {}, {}, {}
                 )
-                1 -> VgmapsPickerScreen(game, {}, {}, {})
+                1, 5, 6 -> key(step) {
+                    val count = if (step == 1) 2 else step - 5
+                    val selection = maps.take(count).map { it.imageUrl }.toSet()
+                    whenever(picker.state).thenReturn(MutableStateFlow(
+                        VgmapsPickerState.Ready(listOf(entry), entry, maps, selection)
+                    ))
+                    VgmapsPickerScreen(game, {}, {}, {})
+                }
                 else -> BrowserImageContextMenu(android.net.Uri.fromFile(File(dir, "doc2.png")).toString(), {}, {}, {})
             }
         }
@@ -359,38 +375,26 @@ class TutorialCaptureTest {
     fun notes() {
         var note by mutableStateOf(VaultNote("preview"))
         var zoom by mutableFloatStateOf(1f)
-        capture("notes", 48) { step ->
+        capture("notes", 31) { _ ->
             val editor: @Composable () -> Unit = {
                 NotesContent(note, false, { note = it }, Modifier, {}, null, zoom) { zoom = it }
             }
-            if (step < 47) {
-                VaultFrame(3, essentials = true, notes = true, body = editor)
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    FoldGuideTopBar(game, true, {}, StatusBarMode.PERFORMANCE, {}, {}, previewMetrics)
-                    Box(Modifier.weight(1f)) { editor() }
-                    FoldGuideBottomBar(
-                        0.dp, FoldPanelSurface.NOTES, false, true, {}, {}, {},
-                        visibleSurfaces = listOf(FoldPanelSurface.GUIDE, FoldPanelSurface.IMAGE,
-                            FoldPanelSurface.NOTES, FoldPanelSurface.SETTINGS),
-                    )
-                }
-            }
+            VaultFrame(3, essentials = true, notes = true, body = editor)
         }
-        check(zoom in 1.2f..1.3f)
+        check(zoom > 1f)
     }
 
     private fun notesInput(step: Int) {
         val editor = compose.onNodeWithContentDescription("Vault notes")
         val top = editor.fetchSemanticsNode().boundsInRoot.top
-        val chunks = listOf("West ", "gate", "   7", " 3", " 1", " 9", "\n\nReturn ", "after ", "sunset.", "\nBring ", "the silver ", "key.")
+        val chunks = listOf("Blue ", "door", "   7", " 3", " 1", " 9", "\n\nReturn ", "to Lost ", "Property.", "\nCheck ", "under the ", "bench.")
         when (step) {
             1 -> editor.performTouchInput { click() }
             in 2..13 -> editor.performTextInput(chunks[step - 2])
             14 -> compose.onNodeWithText("Done").performClick()
-            in 15..46 -> editor.performTouchInput {
-                val n = (step - 15) % 16
-                val reach = if (step < 31) 150f + 10f * n else 300f - 7.5f * n
+            in 15..30 -> editor.performTouchInput {
+                val n = step - 15
+                val reach = 150f + 10f * n
                 val left = Offset(600f - reach, 550f - top)
                 val right = Offset(600f + reach, 550f - top)
                 if (n == 0) {
@@ -416,10 +420,10 @@ class TutorialCaptureTest {
         compose.setContent {
             CompositionLocalProvider(
                 LocalViewModelStoreOwner provides owner,
+                com.twinlore.app.ui.LocalCachedFocusColor provides remember { mutableStateOf<Color?>(accent) },
                 com.twinlore.app.ui.LocalImageLoader provides coil.Coil.imageLoader(compose.activity),
             ) {
-                val icon = if (name == "notes" && step == 47) AppIcon.PIXEL else AppIcon.DEFAULT
-                ThemedContent(ThemePalette.OBSIDIAN, AppFont.DEFAULT, appIcon = icon) {
+                ThemedContent(ThemePalette.MIDNIGHT_CHARCOAL, AppFont.DEFAULT) {
                     Surface(Modifier.fillMaxSize()) { content(step) }
                 }
             }
@@ -437,6 +441,11 @@ class TutorialCaptureTest {
                 compose.onNodeWithText(label).performClick()
                 compose.mainClock.advanceTimeBy(400)
             }
+            if (name == "downloads" && index in 3..4) {
+                if (index == 3) compose.onNodeWithText("Choose chapters").performClick()
+                else compose.onNodeWithText("01  The Depot").performClick()
+                compose.mainClock.advanceTimeBy(600)
+            }
             if (name == "notes") notesInput(index)
             if (name == "settings") navigateSettings(index)
             if (name == "browser" && index > 0) {
@@ -448,9 +457,16 @@ class TutorialCaptureTest {
                 }
                 compose.mainClock.advanceTimeBy(400)
             }
+            val options = name == "shortcuts" && index == 2
+            if (options) {
+                compose.onNodeWithContentDescription("Browser options").performClick()
+                compose.mainClock.advanceTimeBy(500)
+                compose.waitForIdle()
+                compose.mainClock.advanceTimeBy(500)
+            }
             val guideMenu = name == "guides" && index == 4
             if (guideMenu) {
-                compose.onNodeWithText("Browse Guide").performClick()
+                compose.onNodeWithText("Browse guides").performClick()
                 compose.mainClock.advanceTimeBy(500)
                 // The popup is a separate window. Let it measure before advancing its fade-in.
                 compose.waitForIdle()
@@ -467,17 +483,24 @@ class TutorialCaptureTest {
                 val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                 val canvas = android.graphics.Canvas(bmp)
                 view.draw(canvas)
-                if (guideMenu || name == "downloads" || (name == "history" && index > 0) || name == "tools" || (name == "images" && index == 2)) {
+                val markerMenu = name == "images" && index == 2
+                val hasPanel = guideMenu || options || markerMenu ||
+                    (name == "shortcuts" && index == 3) || (name == "pick" && index == 2) ||
+                    name == "downloads" || (name == "history" && index > 0) || name == "tools"
+                if (hasPanel) {
                     val panel =
                         android.view.inspector.WindowInspector.getGlobalWindowViews().last {
                             it != compose.activity.window.decorView
                         }
-                    if (guideMenu) {
+                    if (markerMenu) {
+                        // The pin is on the right, so the picker opens on the left.
+                        canvas.translate(0f, (view.height - panel.height) / 2f)
+                    } else if (options) {
                         check(panel.width > 0 && panel.height > 0)
                         val position = IntArray(2)
                         panel.getLocationOnScreen(position)
                         // Robolectric can position the popup above the simulated display.
-                        // Anchor its visible rows below Browse Guide in that case.
+                        // Anchor it below the browser toolbar in that case.
                         val top = if (position[1] < 0) 206 else position[1]
                         canvas.translate(position[0].toFloat(), top.toFloat())
                     } else {
@@ -508,6 +531,8 @@ class TutorialCaptureTest {
         notes: Boolean = false,
         body: @Composable () -> Unit,
     ) {
+        val portrait = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp <
+            androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
         val buttons =
             listOf(
                     Icons.Default.Home to "Library",
@@ -527,7 +552,7 @@ class TutorialCaptureTest {
         Column(Modifier.fillMaxSize()) {
             VaultSessionTopBarRow(
                 if (notes) StatusBarMode.PERFORMANCE else StatusBarMode.OFF,
-                true,
+                !portrait,
                 title = {
                     if (!notes) Text(
                         title,
@@ -542,7 +567,7 @@ class TutorialCaptureTest {
                 cluster = { modifier ->
                     if (notes) com.twinlore.app.ui.components.PerfMeters(previewMetrics, modifier)
                 },
-                fold = {},
+                fold = { com.twinlore.app.ui.fold.FoldButtonContent(!portrait, {}) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             )
             Box(Modifier.fillMaxWidth().weight(1f)) { body() }
@@ -556,7 +581,23 @@ class TutorialCaptureTest {
     }
 
     @Composable
-    private fun Toolbar(browser: Boolean, url: String, bookmark: SavedTab? = null) {
+    private fun GuideToolbar(index: Int) {
+        SingleGuideTopBar(
+            bookmarkTitle = docs.first().title,
+            activeChapterLabel = chapters[index],
+            activeChapterIndex = index,
+            totalChapters = chapters.size,
+            canPrev = index > 0,
+            canNext = index < chapters.lastIndex,
+            onBack = {}, onPrev = {}, onNext = {}, onTocClicked = {},
+            onFindClicked = {}, onDisplayClicked = {},
+        )
+    }
+
+    private val chapters = listOf("The Depot", "Lost Property", "The Blue Door", "The Last Train")
+
+    @Composable
+    private fun BrowserToolbar(url: String) {
         var input by remember(url) { mutableStateOf(url) }
         GuideBrowserTopBar(
             currentUrl = url,
@@ -575,16 +616,71 @@ class TutorialCaptureTest {
             hasFavorite = true,
             gameName = game,
             vaultId = "v",
-            currentBookmark = bookmark,
+            currentBookmark = null,
             onOpenToc = {},
-            vaultSessionMode = if (browser) VaultSessionMode.Browser else VaultSessionMode.Guide,
-            browserTabCount = if (browser) 2 else null,
+            vaultSessionMode = VaultSessionMode.Browser,
+            browserTabCount = 2,
             onOpenBrowserTabSwitcher = {},
             onBrowserBack = {},
             onBrowserForward = {},
             onGoToLandingPage = {},
             onAddNewGuide = {},
         )
+    }
+
+    @Test
+    fun firstSteps() =
+        capture("pick", 3) { step ->
+            val images = step != 0
+            VaultFrame(if (images) 2 else 1, essentials = true) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    VaultPickerHeader(
+                        images, true, remember { FocusRequester() }, null, {}, {},
+                        screenshot = if (images) ({}) else null,
+                    )
+                }
+                if (step == 2) MapBrowseMenu(true, game, SearchEngine.GOOGLE, { _, s -> s }, {}, {}, {})
+            }
+        }
+
+    @Test
+    fun shortcuts() =
+        capture("shortcuts", 4) { step ->
+            VaultFrame(if (step == 0) 1 else 3, essentials = true) {
+                Box {
+                    Column {
+                        if (step != 0) BrowserToolbar("https://nova.example/field-guide")
+                        Document(0)
+                    }
+                    if (step == 0) {
+                        SingleGuideTocViewScreen(
+                            chapters.mapIndexed { i, label -> SingleGuideTocEntry(label, "sec-$i", i * 800) },
+                            "sec-0", emptyList(), accent, 0, {}, {}, {}, {}, {}, topSpacing = 0.dp,
+                        )
+                    }
+                    if (step == 3) com.twinlore.app.ui.components.LandingEntryEditDialog(
+                        0, LandingEntry("Upgrades", "missile locations", false), {}, {},
+                        accent, MaterialTheme.colorScheme.surface,
+                    )
+                    if (step == 1) com.twinlore.app.ui.screens.browser.BrowserTabSwitcher(
+                        listOf("Metro-Droid FAQ", "Missile locations").mapIndexed { i, title ->
+                            BrowserTab("$i", "v", "https://nova.example/$i", title, null, lastAccessed = 0, createdAt = 0)
+                        },
+                        "1", accent, {}, {}, {}, {}, {},
+                    )
+                }
+            }
+        }
+
+    @Test
+    @Config(qualifiers = "w360dp-h760dp-port-night-xhdpi")
+    fun phone() = capture("phone", 1) {
+        VaultFrame(1, essentials = true) {
+            Column {
+                Document(0)
+                Document(2)
+            }
+        }
     }
 
     private var submittedQuery by mutableStateOf("")
@@ -594,7 +690,7 @@ class TutorialCaptureTest {
         capture("browser", 5) {
             VaultFrame(3, essentials = true) {
                 Column {
-                    Toolbar(true, "https://nova.example/field-guide")
+                    BrowserToolbar("https://nova.example/field-guide")
                     Document(if (submittedQuery.isEmpty()) 0 else 3)
                 }
             }
@@ -620,8 +716,12 @@ class TutorialCaptureTest {
 
     @Test
     fun guides() =
-        capture("guides", 5) { index ->
-            val step = if (index == 4) 0 else index % 3
+        capture("guides", 6) { index ->
+            val step = when (index) {
+                4 -> 0
+                5 -> 1
+                else -> index % 3
+            }
             VaultFrame(1, if (step == 0) game else docs[step - 1].title, essentials = index != 3) {
                 if (step == 0)
                     GuidePickerContent(
@@ -637,7 +737,7 @@ class TutorialCaptureTest {
                             lastOpened = null,
                             createdAt = Date(),
                         ),
-                        docs,
+                        if (index == 4) emptyList() else docs,
                         remember { mock<SavedTabRepository>() },
                         main,
                         emptyList(),
@@ -659,7 +759,7 @@ class TutorialCaptureTest {
                     )
                 else if (step == 1)
                     Column {
-                        Toolbar(false, "", docs[0])
+                        GuideToolbar(if (index == 5) 1 else 0)
                         Document(0)
                     }
                 else Document(1)
@@ -670,11 +770,11 @@ class TutorialCaptureTest {
     fun ai() {
         val chat = mock<AiAssistantViewModel>()
         val question =
-            AiMessage(AiRole.USER, "How do I open the blue door?", File(dir, "shot.png").path)
+            AiMessage(AiRole.USER, "Blue door hint? No boss spoilers.", File(dir, "shot.png").path)
         val reply =
             AiMessage(
                 AiRole.MODEL,
-                "Jump to the upper ledge and fire one missile at the blue lock.",
+                "Backtrack to Lost Property. Someone left Mega Ultra Missiles under the bench.",
             )
         capture("ai", 4) { step ->
             val state =
@@ -709,31 +809,36 @@ class TutorialCaptureTest {
                         whenever(tabs)
                             .thenReturn(
                                 MutableStateFlow(
-                                    listOf(ChecklistTab("t", "v", if (n == 4) "Notes" else "Quests", 3, 0, 0, 0))
+                                    listOf(
+                                        ChecklistTab("t", "v", "Quests", 3, 0, 0, 0),
+                                        ChecklistTab("codes", "v", "Codes", 5, 1, 0, 0),
+                                        ChecklistTab("gear", "v", "Upgrades", 1, 2, 0, 0),
+                                    )
                                 )
                             )
-                        whenever(activeTabId).thenReturn(MutableStateFlow("t"))
+                        val tab = if (n == 4) "codes" else "t"
+                        whenever(activeTabId).thenReturn(MutableStateFlow(tab))
                         whenever(searchQuery).thenReturn(MutableStateFlow(""))
                         whenever(pasteSheetOpen).thenReturn(MutableStateFlow(false))
                         whenever(hideCompleted).thenReturn(MutableStateFlow(false))
                         whenever(tapGameHighScore).thenReturn(MutableStateFlow(0))
                         whenever(events).thenReturn(emptyFlow())
                         whenever(completionByTabId)
-                            .thenReturn(MutableStateFlow(mapOf("t" to (if (n == 4) (0 to 3) else (n to 3)))))
+                            .thenReturn(MutableStateFlow(mapOf("t" to ((if (n == 4) 1 else n) to 3), "codes" to (0 to 3))))
                         val section =
-                            ChecklistSection("s", "v", "t", "Flooded Line", true, 0, 0, 0)
+                            ChecklistSection("s", "v", tab, "Flooded Line", true, 0, 0, 0)
                         val items =
                             (if (n == 4) listOf(
-                                "Door code: 0451",
-                                "Shop opens at dusk",
-                                "Spare key under the east stairs",
+                                "Blue door   7319",
+                                "Staff lift   0451",
+                                "Snack machine   0000",
                             ) else listOf(
-                                    "Collect a missile",
-                                    "Cross the acid pool",
+                                    "Find Mega Ultra Missiles",
+                                    "Save the door code",
                                     "Open the blue door",
                                 ))
                                 .mapIndexed { i, title ->
-                                    ChecklistItem("$i", "v", "t", "s", title, n < 4 && i < n, i, 0, 0)
+                                    ChecklistItem("$i", "v", tab, "s", title, n < 4 && i < n, i, 0, 0)
                                 }
                         whenever(sectionsWithItems)
                             .thenReturn(
@@ -807,7 +912,7 @@ class TutorialCaptureTest {
                     val w = constraints.maxWidth.toFloat()
                     val h = constraints.maxHeight.toFloat()
                     MapMarkerOverlay(marks, w, h, w, h, 1f, 0f, 0f, {})
-                    if (step == 2) MarkerStyleSelectionDialog({}, {})
+                    if (step == 2) MarkerStyleSelectionDialog({}, {}, Offset(.717f * w, .56f * h), w, h)
                     MapSheetTopBar(
                         visible = true,
                         inVaultSessionMapTab = true,
@@ -861,6 +966,7 @@ class TutorialCaptureTest {
             }
         }
         val settings = ViewModelProvider(owner)[SettingsViewModel::class.java]
+        whenever(settings.licenseUiState).thenReturn(MutableStateFlow(com.twinlore.app.data.license.LicenseUiState.Free))
         whenever(settings.metricsSnapshot).thenReturn(MutableStateFlow(SystemMetricsSnapshot()))
         val library = ViewModelProvider(owner)[LibraryViewModel::class.java]
         val vaults = listOf(game, "Astral Vow", "Duskkeep").mapIndexed { index, name ->
@@ -876,11 +982,10 @@ class TutorialCaptureTest {
                     achievementInfoById = emptyMap(),
                     showAchievementBars = false,
                     focusedVaultId = vaults.first().id,
-                    displayFocusColor = FocusColor.CRIMSON,
+                    displayFocusColor = FocusColor.SOFT_LAVENDER,
                     displayAccentColorRaw = accent,
                     accentColorProvider = { accent },
                     scrapingVaultIds = emptySet(),
-                    detectionTransitionInProgress = false,
                     focusSoundEnabled = false,
                     hapticFeedbackIntensity = HapticFeedbackIntensity.NONE,
                     artDisplayMode = ArtDisplayMode.FIT,
@@ -902,7 +1007,6 @@ class TutorialCaptureTest {
                     libraryViewModel = library,
                     mainViewModel = main,
                     onSelectVaultForContextMenu = {},
-                    onRefreshTransition = {},
                     onShowCreateVault = {},
                     onShowSearch = {},
                     onRequestGridFocus = {},
@@ -924,7 +1028,7 @@ class TutorialCaptureTest {
             val visible =
                 if (step == 2) AppFeature.fullExperience
                 else AppFeature.fullExperience - AppFeature.SLEEP
-            VaultTabDrawer(visible, {}, { _, _ -> }, {})
+            VaultTabDrawer(visible, {}, {}, { _, _ -> }, {})
         }
 
     @Test
@@ -934,7 +1038,7 @@ class TutorialCaptureTest {
             else
                 VaultFrame(1, docs[0].title, includeSleep = step != 3) {
                     Column {
-                        Toolbar(false, "", docs[0])
+                        GuideToolbar(1)
                         Document(0)
                     }
                 }

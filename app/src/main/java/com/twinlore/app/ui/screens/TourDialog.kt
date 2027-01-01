@@ -167,7 +167,6 @@ private fun TourPlayer(tour: Tour, onBack: () -> Unit, onDismiss: () -> Unit, on
                             }
                             videoPlayer.addListener(listener)
                             videoPlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)), position.toLong())
-                            videoPlayer.setPlaybackSpeed(1.5f)
                             videoPlayer.prepare()
                             player = videoPlayer
                             onDispose {
