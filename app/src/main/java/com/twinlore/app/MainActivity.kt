@@ -32,6 +32,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.toArgb
 import com.twinlore.app.data.AppFont
 import com.twinlore.app.data.HapticFeedbackIntensity
 import com.twinlore.app.data.LedTurnOffTime
@@ -160,7 +161,7 @@ class MainActivity : ComponentActivity() {
         // Poll perf meters only while the status-cluster mode is Performance;
         // lifecycleScope ties the 1 Hz poll to this activity's lifetime.
         statusBarMetricsController.observe(lifecycleScope)
-        // The OS starting-window splash is a system-neutral bg + default logo
+        // The OS starting window uses the launcher icon and system light/dark mode
         // (it can't be themed per app-icon — the launched activity's manifest
         // theme paints it before app code runs). Instead of letting it snap to
         // the themed in-Compose splash, cross-fade it out: the first Compose
@@ -208,7 +209,7 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.d("PERF_DEBUG", "WebView pre-warm ${System.currentTimeMillis() - t0}ms")
             } catch (_: Throwable) { }
         }
-        cachedFocusColorState = mutableStateOf(null)
+        cachedFocusColorState = mutableStateOf<ComposeColor?>(splashIconCache.accent()?.let { ComposeColor(it) })
         lifecycleScope.launch {
             cachedHapticIntensity = settingsRepository.hapticFeedbackIntensity.first()
             FeedbackManager.hapticIntensity = cachedHapticIntensity
@@ -251,6 +252,7 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.d("PERF_DEBUG", "COLOR MainActivity combine flow emit: $color t=${System.currentTimeMillis()}")
                 cachedFocusColor = color
                 cachedFocusColorState?.value = color
+                splashIconCache.saveAccent(color.toArgb())
             }
         }
         // Coalesce the three LED settings into a single combine collector
@@ -282,6 +284,7 @@ class MainActivity : ComponentActivity() {
         // Read synchronously (SharedPreferences, in-memory after first load) so
         // the first composition already has the right icon — no DataStore await.
         val seedAppIcon = splashIconCache.read()
+        val seedPalette = splashIconCache.palette()
 
         PerfLog.mark("MainActivity.setContent")
         setContent {
@@ -311,12 +314,15 @@ class MainActivity : ComponentActivity() {
             // a ~20-singleton graph). SettingsViewModel still gets built later
             // by whatever composable actually needs it (bottom bar, settings
             // screen, etc.) — but that happens after first frame.
-            val paletteSelection by settingsRepository.themePalette.collectAsState(initial = null)
+            val paletteSelection by settingsRepository.themePalette.collectAsState(initial = seedPalette)
+            androidx.compose.runtime.LaunchedEffect(paletteSelection) {
+                splashIconCache.savePalette(paletteSelection)
+            }
             val appFont by settingsRepository.appFont.collectAsState(initial = AppFont.DEFAULT)
             // Seed with the synchronously-cached selection so the very first
             // splash frame is already the user's themed icon. Reading the async
             // DataStore flow with an AppIcon.DEFAULT initial would flash the
-            // default purple splash + logo before the real selection arrives.
+            // default splash + logo before the real selection arrives.
             val appIcon by com.twinlore.app.data.effectiveAppIconFlow(settingsRepository, licenseManager)
                 .collectAsState(initial = seedAppIcon)
             // One Random pool for the whole app, so excluding an effect hides it everywhere it
@@ -451,8 +457,6 @@ class MainActivity : ComponentActivity() {
                                 // splash and the LibraryScreen preload splash.
                                 com.twinlore.app.ui.components.LibraryPreloadSplash(
                                     preloadOverlayAlpha = 1f,
-                                    logoRes = appIcon.splashLogoRes,
-                                    bgColor = appIcon.splashBgColor,
                                     backdropIcon = appIcon,
                                 )
                             }
@@ -797,6 +801,7 @@ class MainActivity : ComponentActivity() {
                 // --- Start button: context actions ---
                 KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> {
                     if (isLibrary) {
+                        if (event.repeatCount > 0) return true
                         triggerFeedback(FeedbackEvent.REFRESH)
                         wakeUpLedIfNeeded()
                         mainViewModel?.requestRefreshLibrary()

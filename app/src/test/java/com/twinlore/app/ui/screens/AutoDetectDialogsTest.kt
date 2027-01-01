@@ -130,4 +130,47 @@ class AutoDetectDialogsTest {
             assertEquals(listOf(LastPlayedSource.NEOSTATION, LastPlayedSource.RETROARCH), choices)
         }
     }
+
+    @Test
+    @Config(qualifiers = "w640dp-h320dp-land-night")
+    fun `compact permission dialog keeps limited scan available and ignores a stray release`() {
+        val scanning = MutableStateFlow(false)
+        val failed = MutableStateFlow(false)
+        val viewModel = mock<SettingsViewModel> {
+            on { hasPlayHistoryStorageAccess() } doReturn false
+            on { historyScanning } doReturn scanning
+            on { historyScan } doReturn MutableStateFlow<PlayHistoryScan?>(null)
+            on { historyScanFailed } doReturn failed
+        }
+        compose.setContent {
+            MaterialTheme {
+                val detect = rememberAutoDetectAction(viewModel)
+                Button(onClick = detect) { Text("Detect") }
+            }
+        }
+        compose.onNodeWithText("Detect").performClick()
+        compose.onNodeWithText("Open Android settings").assertIsDisplayed().assertHasClickAction()
+        val limited = compose.onNodeWithText("Continue without access").assertIsDisplayed()
+        limited.performSemanticsAction(SemanticsActions.RequestFocus)
+        fun send(action: Int) {
+            limited.performKeyPress(androidx.compose.ui.input.key.KeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BUTTON_A)))
+        }
+        send(KeyEvent.ACTION_UP)
+        limited.assertIsDisplayed()
+        send(KeyEvent.ACTION_DOWN)
+        send(KeyEvent.ACTION_UP)
+        compose.runOnIdle {
+            verify(viewModel).scanPlayHistory()
+            scanning.value = true
+        }
+        compose.onNodeWithText("Checking for play history…").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertIsDisplayed()
+        compose.runOnIdle {
+            scanning.value = false
+            failed.value = true
+        }
+        compose.onNodeWithText("Couldn’t check play history").assertIsDisplayed()
+        compose.onNodeWithText("Scan again").assertIsDisplayed().performClick()
+        compose.runOnIdle { verify(viewModel, org.mockito.kotlin.times(2)).scanPlayHistory() }
+    }
 }

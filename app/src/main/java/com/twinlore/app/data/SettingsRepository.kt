@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -113,6 +114,7 @@ class SettingsRepository @Inject constructor(
         private val HOME_FOLDER_URI_KEY = stringPreferencesKey("home_folder_uri")
         private val INTERNAL_LIBRARY_KEY = booleanPreferencesKey("internal_library")
         private val TOUR_PENDING_KEY = booleanPreferencesKey("tour_pending")
+        private val CUSTOM_FEATURES_KEY = stringSetPreferencesKey("custom_vault_features")
         private val VISIBLE_FEATURES_KEY = stringSetPreferencesKey("visible_features")
         internal const val INTERNAL_LIBRARY_DIRECTORY = "game-twin-library"
         // The Achievement Journey's presentation choices. They describe how a replay looks rather
@@ -1000,11 +1002,11 @@ class SettingsRepository @Inject constructor(
      * Get focus color setting
      */
     val focusColor: Flow<FocusColor> = dataStore.data.map { preferences ->
-        val colorValue = preferences[FOCUS_COLOR_KEY] ?: FocusColor.CRIMSON.name
+        val colorValue = preferences[FOCUS_COLOR_KEY] ?: FocusColor.SOFT_LAVENDER.name
         try {
             FocusColor.valueOf(colorValue)
         } catch (e: IllegalArgumentException) {
-            FocusColor.CRIMSON // Default fallback
+            FocusColor.SOFT_LAVENDER // Default fallback
         }
     }
     
@@ -1043,11 +1045,11 @@ class SettingsRepository @Inject constructor(
      * pairing at the combine site briefly mixes commits.
      */
     val accentColors: Flow<Pair<FocusColor, Int?>> = dataStore.data.map { preferences ->
-        val colorValue = preferences[FOCUS_COLOR_KEY] ?: FocusColor.CRIMSON.name
+        val colorValue = preferences[FOCUS_COLOR_KEY] ?: FocusColor.SOFT_LAVENDER.name
         val quantized = try {
             FocusColor.valueOf(colorValue)
         } catch (e: IllegalArgumentException) {
-            FocusColor.CRIMSON
+            FocusColor.SOFT_LAVENDER
         }
         quantized to preferences[RAW_ACCENT_COLOR_ARGB_KEY]
     }
@@ -1481,19 +1483,33 @@ class SettingsRepository @Inject constructor(
 
     val visibleFeatures: Flow<Set<AppFeature>> = dataStore.data.map(::readFeatures).distinctUntilChanged()
 
-    suspend fun setVisibleFeatures(features: Set<AppFeature>) {
-        dataStore.edit { preferences ->
-            preferences[notesConfigured] = true
-            preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(features).map { it.name }.toSet()
+    private fun MutablePreferences.saveFeatures(features: Set<AppFeature>) {
+        val updated = AppFeature.withDependencies(features)
+        val current = readFeatures(this)
+        // Capture existing custom installations before their first preset change.
+        val custom = listOf(updated, current).firstOrNull {
+            it != AppFeature.essentials && it != AppFeature.fullExperience
         }
+        if (custom != null) this[CUSTOM_FEATURES_KEY] = custom.map { it.name }.toSet()
+        this[notesConfigured] = true
+        this[VISIBLE_FEATURES_KEY] = updated.map { it.name }.toSet()
+    }
+
+    suspend fun restoreCustomFeatures() {
+        dataStore.edit { preferences ->
+            val names = preferences[CUSTOM_FEATURES_KEY] ?: return@edit
+            preferences.saveFeatures(AppFeature.entries.filterTo(mutableSetOf()) { it.name in names })
+        }
+    }
+
+    suspend fun setVisibleFeatures(features: Set<AppFeature>) {
+        dataStore.edit { it.saveFeatures(features) }
     }
 
     suspend fun setFeatureVisible(feature: AppFeature, visible: Boolean) {
         dataStore.edit { preferences ->
             val current = readFeatures(preferences)
-            val updated = if (visible) current + feature else current - feature
-            preferences[notesConfigured] = true
-            preferences[VISIBLE_FEATURES_KEY] = AppFeature.withDependencies(updated).map { it.name }.toSet()
+            preferences.saveFeatures(if (visible) current + feature else current - feature)
         }
     }
 
@@ -2289,6 +2305,8 @@ enum class ThemePalette(
     LOBBY(Color.White, Color.Black, false, "Lobby"),
     OBSIDIAN(Color.Black, Color.White, true, "Obsidian"),
 
+    MIDNIGHT_CHARCOAL(Color(0xFF0B0B10), Color(0xFFF5F4FA), true, "Midnight Charcoal"),
+
     // --- Dark — darkest to lightest background ---
     CONSOLE(Color(0xFF000000), Color(0xFF00FF41), true, "Console"),
     NEXUS(Color(0xFF0A0020), Color(0xFF7C4DFF), true, "Nexus"),
@@ -2433,7 +2451,8 @@ enum class FocusColor(val color: Color, val displayName: String) {
     
     // Neutral colors
     WHITE(Color(0xFFFFFFFF), "White"),
-    BLACK(Color(0xFF000000), "Black");
+    BLACK(Color(0xFF000000), "Black"),
+    SOFT_LAVENDER(Color(0xFFB8A1FF), "Soft Lavender");
     
     /**
      * Find the closest FocusColor to a given Color using Euclidean distance in RGB space
@@ -2449,7 +2468,7 @@ enum class FocusColor(val color: Color, val displayName: String) {
          * so the row isn't a wall of near-duplicate colors.
          */
         val SELECTABLE: List<FocusColor> = listOf(
-            CRIMSON, SUNSET_ORANGE, GOLD, ELECTRIC_YELLOW,
+            SOFT_LAVENDER, CRIMSON, SUNSET_ORANGE, GOLD, ELECTRIC_YELLOW,
             NEON_GREEN, EMERALD, TURQUOISE, ELECTRIC_BLUE,
             SKY_BLUE, DARK_BLUE, VIBRANT_PURPLE, INDIGO,
             CYBER_PINK, MAGENTA, WHITE, BLACK,

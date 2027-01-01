@@ -38,9 +38,10 @@ enum class AppIcon(
         aliasClass = "com.twinlore.app.MainActivityDefault",
         launcherMipmap = R.mipmap.ic_launcher,
         emblemRes = R.drawable.app_emblem_default, emblemTinted = true,
-        splashLogoRes = R.mipmap.ic_launcher_foreground, splashBgColor = 0xFF3A096EL,
+        // The default splash follows the active library palette. Charcoal is the fallback.
+        splashLogoRes = R.drawable.compass_laurel, splashBgColor = 0xFF0B0B10L,
         previewRes = R.drawable.preview_default,
-        handleAccent = 0xFF9BE8B0L,
+        handleAccent = 0xFFB8A1FFL,
     ),
     PIXEL(
         id = "pixel", displayName = "Pixel", requiredTier = LicenseTier.NONE,

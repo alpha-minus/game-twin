@@ -11,7 +11,7 @@ import javax.inject.Singleton
  *
  * The authoritative selection lives in DataStore ([SettingsRepository.appIcon]),
  * which is read asynchronously — so the first composition always falls back to
- * [AppIcon.DEFAULT] until DataStore emits, flashing the default purple splash +
+ * [AppIcon.DEFAULT] until DataStore emits, flashing the default splash +
  * default logo before flipping to the themed icon. Both splash surfaces
  * (MainActivity's startup gate and LibraryScreen's preload overlay) hit this,
  * producing a double flicker.
@@ -33,6 +33,20 @@ class SplashIconCache @Inject constructor(
     /** Persist [icon] so the next cold start seeds the splash without a flicker. */
     fun write(icon: AppIcon) {
         prefs.edit().putString(KEY_ICON_ID, icon.id).apply()
+    }
+
+    fun palette(): ThemePalette? = prefs.getString("palette", null)?.let { name ->
+        ThemePalette.values().firstOrNull { it.name == name }
+    }
+
+    fun savePalette(palette: ThemePalette?) {
+        prefs.edit().putString("palette", palette?.name).apply()
+    }
+
+    fun accent(): Int? = if (prefs.contains("accent")) prefs.getInt("accent", 0) else null
+
+    fun saveAccent(argb: Int) {
+        prefs.edit().putInt("accent", argb).apply()
     }
 
     private companion object {

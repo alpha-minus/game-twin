@@ -2,77 +2,76 @@ package com.twinlore.app.ui.screens
 
 import android.content.Intent
 import android.view.KeyEvent
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.runtime.remember
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.semantics.Role
-import com.twinlore.app.data.LastPlayedSource
-import com.twinlore.app.data.PlayHistoryFolder
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.twinlore.app.data.LastPlayedSource
 import com.twinlore.app.data.PlayHistoryConnection
+import com.twinlore.app.data.PlayHistoryFolder
 import com.twinlore.app.data.PlayHistoryScan
 import com.twinlore.app.data.PlayHistorySourceStatus
 import com.twinlore.app.data.historyLabel
 import com.twinlore.app.data.localHistorySources
 import com.twinlore.app.ui.navigation.NavigableMenuItem
+import com.twinlore.app.ui.theme.launchColor
+import com.twinlore.app.ui.utils.gamepadFocusable
 import com.twinlore.app.ui.utils.openAllFilesAccessSettings
 
 @Composable
@@ -166,46 +165,43 @@ private fun rememberAutoDetectActions(
     }
 
     if (presenting) when {
-        askForAccess -> AlertDialog(
-            onDismissRequest = ::dismiss,
-            title = { Text("Find play history on this device") },
-            text = { Text("Allow All files access in Android settings so Game Twin can find launcher logs and RetroArch history on internal storage and SD cards. Game Twin reads these files to identify games.") },
-            confirmButton = {
-                Button(onClick = {
+        askForAccess -> SetupDialog(
+            title = "Find play history on this device",
+            description = "All files access lets Game Twin check launcher logs and RetroArch history on your device and SD cards. You can also scan just the folders Game Twin can already read.",
+            onDismiss = ::dismiss,
+            symbol = { Icon(Icons.Filled.History, null, Modifier.size(40.dp)) },
+        ) {
+            SetupAction(
+                label = "Open Android settings",
+                style = SetupStyle.Primary,
+                icon = Icons.Filled.Settings,
+                onClick = {
                     askForAccess = false
                     awaitingAndroid = true
                     if (!openAllFilesAccessSettings(context)) {
                         awaitingAndroid = false
                         viewModel.scanPlayHistory()
                     }
-                }) {
-                    Icon(
-                        Icons.Filled.Settings,
-                        contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize),
-                    )
-                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text("Open Android settings")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
+                },
+            )
+            SetupAction(
+                label = "Continue without access",
+                style = SetupStyle.Outline,
+                initialFocus = true,
+                onClick = {
                     askForAccess = false
                     viewModel.scanPlayHistory()
-                }) { Text("Continue without access") }
-            },
-        )
-        scanning -> AlertDialog(
-            onDismissRequest = ::dismiss,
-            title = { Text("Checking for play history…") },
-            text = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    Text("Checking saved folders and readable storage.")
-                }
-            },
-            confirmButton = { TextButton(onClick = ::dismiss) { Text("Cancel") } },
-        )
+                },
+            )
+        }
+        scanning -> SetupDialog(
+            title = "Checking for play history…",
+            description = "Looking for launcher logs and RetroArch history in accessible folders.",
+            onDismiss = ::dismiss,
+            symbol = { CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp) },
+        ) {
+            SetupAction("Cancel", ::dismiss, SetupStyle.Outline, initialFocus = true)
+        }
         result != null || failed -> AutoDetectResultDialog(
             report = result,
             failed = failed,
@@ -248,85 +244,70 @@ private fun AutoDetectResultDialog(
         needsLaunch -> DetectionStatus.Info
         else -> DetectionStatus.Success
     }
-    val bodyHeight = (LocalConfiguration.current.screenHeightDp * 0.53f).dp
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp).fillMaxWidth(),
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        title = {
+    SetupSurface(onDismiss, wide = false) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(
+                Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DetectionStatusIcon(status, size = 40.dp)
-                Text(title, style = MaterialTheme.typography.titleLarge)
+                DetectionStatusIcon(status, size = 38.dp)
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             }
-        },
-        text = {
+            // Only the report scrolls. Leave confirmation and retry within reach on short screens.
             Column(
-                Modifier.fillMaxWidth().heightIn(max = bodyHeight).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = when {
-                        failed -> "Check storage access and try again."
-                        needsLaunch -> "Launch a game to confirm which title to use."
-                        ready -> "Launch a game from a connected source."
-                        else -> "Launch a game from ES-DE, Cocoon, NeoStation, or RetroArch, then scan again."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                val guidance = when {
+                    failed -> "Check storage access and try again."
+                    needsLaunch -> "Launch a game to confirm which title to use."
+                    ready && report?.lastPlayed != null -> null
+                    ready -> "Launch a game from a connected source."
+                    else -> "Launch a game in ES-DE, Cocoon, NeoStation or RetroArch, then scan again."
+                }
+                if (guidance != null) {
+                    Text(guidance, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 report?.lastPlayed?.let { LastPlayedSummary(it) }
                 if (report?.limitedStorage == true) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        DetectionStatusIcon(DetectionStatus.Info)
-                        Text("Checked folders Game Twin can already access.", style = MaterialTheme.typography.bodySmall)
-                    }
+                    Text("Only folders Game Twin can already access were checked.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val sources = report?.sources.orEmpty().ifEmpty {
                     localHistorySources.map { PlayHistorySourceStatus(it, PlayHistoryConnection.Unavailable) }
                 }
                 if (sources.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Sources", style = MaterialTheme.typography.titleSmall)
-                        PlayHistoryStatuses(sources, onChooseFolder)
-                    }
+                    Text("Sources", style = MaterialTheme.typography.titleSmall)
+                    PlayHistoryStatuses(sources, onChooseFolder)
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = if (ready) onDone else onRetry) {
-                Text(if (ready) "Done" else "Scan again")
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!ready) {
+                    SetupAction("Cancel", onDismiss, SetupStyle.Outline, modifier = Modifier.weight(1f))
+                }
+                SetupAction(
+                    label = if (ready) "Done" else "Scan again",
+                    onClick = if (ready) onDone else onRetry,
+                    style = SetupStyle.Primary,
+                    icon = if (ready) Icons.Filled.Check else Icons.Filled.Refresh,
+                    modifier = Modifier.weight(if (ready) 1f else 1.4f),
+                    initialFocus = true,
+                )
             }
-        },
-        dismissButton = { if (!ready) TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+        }
+    }
 }
 
 @Composable
 private fun LastPlayedSummary(title: String) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = colors.primary.copy(alpha = 0.09f),
-        contentColor = colors.onSurface,
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Row(
-            Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.History, contentDescription = null, tint = colors.primary)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Last played", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                Text(title, style = MaterialTheme.typography.titleMedium)
-            }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("Last played", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+        Text(title, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -338,9 +319,10 @@ internal fun PlayHistoryStatuses(
 ) {
     if (sources.isEmpty()) return
     val colors = MaterialTheme.colorScheme
+    val rowBackground = colors.onSurface.copy(alpha = 0.06f).compositeOver(colors.surface)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = colors.onSurface.copy(alpha = 0.06f),
+        color = rowBackground,
         contentColor = colors.onSurface,
         shape = MaterialTheme.shapes.medium,
     ) {
@@ -365,7 +347,7 @@ internal fun PlayHistoryStatuses(
                     var focused by remember(source.source) { mutableStateOf(false) }
                     val outline = if (focused) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.small)
                         else Modifier
-                    outline.onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
+                    outline.gamepadFocusable().onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent { event ->
                         val key = event.nativeKeyEvent
                         if (key.keyCode != KeyEvent.KEYCODE_BUTTON_A) return@onPreviewKeyEvent false
                         if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) onChooseFolder(source.source)
@@ -382,9 +364,11 @@ internal fun PlayHistoryStatuses(
                     DetectionStatusIcon(status)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(source.source.historyLabel(), style = MaterialTheme.typography.titleSmall)
-                        Text(source.state.label, style = MaterialTheme.typography.labelMedium, color = status.tint())
+                        Text(source.state.label, style = MaterialTheme.typography.labelMedium,
+                            color = launchColor(status.tint(), rowBackground))
                         if (canChoose) {
-                            Text("$label ›", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                            Text("$label ›", style = MaterialTheme.typography.labelLarge,
+                                color = launchColor(colors.primary, rowBackground))
                         }
                         source.detail?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

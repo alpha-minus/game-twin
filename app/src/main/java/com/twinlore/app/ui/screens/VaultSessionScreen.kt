@@ -279,6 +279,7 @@ fun VaultSessionScreen(
         VaultTabDrawer(
             features = features,
             onApplyPreset = settingsViewModel::setVisibleFeatures,
+            onRestoreCustom = settingsViewModel::restoreCustomFeatures,
             onSetVisible = settingsViewModel::setFeatureVisible,
             onDismiss = {
                 showVaultMenu = false

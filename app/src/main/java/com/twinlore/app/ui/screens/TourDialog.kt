@@ -5,7 +5,6 @@ import android.view.SurfaceView
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
@@ -13,8 +12,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -27,8 +29,12 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.twinlore.app.R
+import com.twinlore.app.thor.led.ThorLedManager
 import com.twinlore.app.ui.LocalThemePalette
 import com.twinlore.app.ui.navigation.NavigableButton
+import com.twinlore.app.ui.rememberAppUiSettings
+import com.twinlore.app.ui.utils.FeedbackEvent
+import com.twinlore.app.ui.utils.FeedbackManager
 import kotlinx.coroutines.delay
 
 private enum class Tour(val video: String, val title: Int) {
@@ -41,46 +47,55 @@ internal fun TourDialog(onDismiss: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf<Tour?>(null) }
     val tour = selected
     val onBack = { selected = null }
+    if (tour == null) {
+        SetupDialog(
+            title = stringResource(R.string.tour_welcome),
+            description = stringResource(R.string.tour_intro),
+            onDismiss = onDismiss,
+            symbol = {
+                Icon(painterResource(R.drawable.compass_laurel), null, modifier = Modifier.size(56.dp))
+            },
+        ) {
+            val settings = rememberAppUiSettings()
+            val leds by settings.ledEnabled.collectAsState(initial = false)
+            val brightness by settings.ledBrightness.collectAsState(initial = 127)
+            val boost by settings.ledSaturationBoost.collectAsState(initial = 0.75f)
+            val accent = setupAccent()
+            val view = LocalView.current
+            Tour.entries.forEach { choice ->
+                val essentials = choice == Tour.ESSENTIALS
+                SetupAction(
+                    label = stringResource(choice.title),
+                    onClick = { selected = choice },
+                    style = if (essentials) SetupStyle.Primary else SetupStyle.Outline,
+                    icon = Icons.Filled.PlayArrow,
+                    initialFocus = essentials,
+                    modifier = Modifier.fillMaxWidth().onFocusChanged {
+                        if (it.isFocused) {
+                            FeedbackManager.play(view, FeedbackEvent.FOCUS)
+                            if (leds) ThorLedManager.setColor(accent, true, brightness, boost, null)
+                        }
+                    },
+                )
+            }
+            SetupAction(stringResource(R.string.tour_skip), onDismiss, SetupStyle.Quiet)
+        }
+        return
+    }
+
     Dialog(
-        onDismissRequest = if (tour == null) onDismiss else onBack,
+        onDismissRequest = onBack,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
-            modifier = Modifier.widthIn(max = if (tour == null) 440.dp else 1100.dp).fillMaxWidth(0.96f),
+            modifier = Modifier.widthIn(max = 1100.dp).fillMaxWidth(0.96f),
             shape = MaterialTheme.shapes.large,
             color = LocalThemePalette.current.background,
         ) {
-            if (tour == null) {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(stringResource(R.string.tour_welcome), style = MaterialTheme.typography.headlineSmall)
-                    Text(stringResource(R.string.tour_intro))
-                    Tour.entries.forEach { choice ->
-                        NavigableButton(
-                            text = stringResource(choice.title),
-                            onClick = { selected = choice },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            icon = Icons.Filled.PlayArrow,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                    ) {
-                        Text(stringResource(R.string.tour_skip))
-                    }
-                }
-            } else {
-                // Each clip owns its player, playback position and download state.
-                key(tour) {
-                    TourPlayer(tour, onBack, onDismiss) {
-                        if (tour == Tour.ESSENTIALS) selected = Tour.FULL_FEATURES else onDismiss()
-                    }
+            // Each clip owns its player, playback position and download state.
+            key(tour) {
+                TourPlayer(tour, onBack, onDismiss) {
+                    if (tour == Tour.ESSENTIALS) selected = Tour.FULL_FEATURES else onDismiss()
                 }
             }
         }

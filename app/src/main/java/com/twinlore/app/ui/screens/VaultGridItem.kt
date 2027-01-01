@@ -202,10 +202,10 @@ fun VaultGridItem(
     // animated value in composition recomposes this whole tile on every frame of it. Called
     // in the draw phase instead, where a change costs one layer's repaint.
     borderColorWhenSettled: (() -> Color)? = null,
-    focusColor: () -> Color = { FocusColor.CRIMSON.color },
+    focusColor: () -> Color = { FocusColor.SOFT_LAVENDER.color },
     // Plain settled target, not the live tween: for composition reads that cannot be moved into
     // a draw phase (e.g. Text color). Reading this creates no per-frame animation subscription.
-    settledAccentColor: Color = FocusColor.CRIMSON.color,
+    settledAccentColor: Color = FocusColor.SOFT_LAVENDER.color,
     hapticFeedbackIntensity: HapticFeedbackIntensity = HapticFeedbackIntensity.MEDIUM,
     ledEnabled: Boolean = true,
     ledBrightness: Int = 127,

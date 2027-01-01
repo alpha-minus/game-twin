@@ -31,12 +31,32 @@ class SettingsRepositoryOnboardingTest {
             it.remove(booleanPreferencesKey("notes_configured"))
             it.remove(androidx.datastore.preferences.core.floatPreferencesKey("notes_text_zoom"))
             it.remove(stringSetPreferencesKey("visible_features"))
+            it.remove(stringSetPreferencesKey("custom_vault_features"))
             it.remove(booleanPreferencesKey("internal_library"))
             it.remove(stringPreferencesKey("home_folder_uri"))
             it.remove(booleanPreferencesKey("achievements_tab_visible"))
             it.remove(booleanPreferencesKey("ai_bottom_tab_visible"))
         }
         Unit
+    }
+
+    @Test
+    fun customToolsSurvivePresetChangesAndRestart() = runTest {
+        val settings = SettingsRepository(context)
+        settings.setVisibleFeatures(AppFeature.essentials)
+        settings.restoreCustomFeatures()
+        assertEquals(AppFeature.essentials, settings.visibleFeatures.first())
+        settings.setFeatureVisible(AppFeature.ACHIEVEMENTS, true)
+        settings.setVisibleFeatures(AppFeature.fullExperience)
+        settings.setVisibleFeatures(AppFeature.essentials)
+        val reopened = SettingsRepository(context)
+        reopened.restoreCustomFeatures()
+        assertEquals(AppFeature.essentials + AppFeature.ACHIEVEMENTS, reopened.visibleFeatures.first())
+
+        reopened.setVisibleFeatures(emptySet())
+        reopened.setVisibleFeatures(AppFeature.fullExperience)
+        reopened.restoreCustomFeatures()
+        assertTrue(reopened.visibleFeatures.first().isEmpty())
     }
 
     @Test

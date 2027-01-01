@@ -10,7 +10,7 @@ import org.robolectric.RuntimeEnvironment
 /**
  * The splash-icon cache is read synchronously on the first frame of cold start
  * to seed the splash with the user's selected icon, so the splash never renders
- * the default (purple + default logo) before the async DataStore selection
+ * the default logo before the async DataStore selection
  * arrives. It must default to [AppIcon.DEFAULT] and survive across instances
  * (i.e. across process restarts).
  */
@@ -21,6 +21,18 @@ class SplashIconCacheTest {
     fun read_returns_DEFAULT_when_never_written() = runTest {
         val cache = SplashIconCache(RuntimeEnvironment.getApplication())
         assertEquals(AppIcon.DEFAULT, cache.read())
+    }
+
+    @Test
+    fun selectedIconAndPaletteSurviveRestart() {
+        val cache = SplashIconCache(RuntimeEnvironment.getApplication())
+        cache.write(AppIcon.GOLD)
+        cache.savePalette(ThemePalette.MIDNIGHT)
+        cache.saveAccent(0xffdc143c.toInt())
+        val next = SplashIconCache(RuntimeEnvironment.getApplication())
+        assertEquals(AppIcon.GOLD, next.read())
+        assertEquals(ThemePalette.MIDNIGHT, next.palette())
+        assertEquals(0xffdc143c.toInt(), next.accent())
     }
 
     @Test

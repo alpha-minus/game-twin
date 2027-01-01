@@ -73,12 +73,8 @@ private val METER_GAP_PIXEL = 8.dp
  * metric — CPU pink, GPU blue, RAM green, PWR orange — and temperature is
  * coloured by thermal band (green → red) so a hot device reads at a glance.
  *
- * The colour is the only thing naming the metric on screen: the CPU/GPU/RAM
- * labels are gone, which is four characters each back in a bar that is 336dp
- * wide on the second screen. The unit tells the two frequencies apart, and the
- * name is still spoken to a screen reader, which cannot see a colour anyway.
- *
- * What is drawn depends on the width this is given: see [metricsThatFit].
+ * Use spare horizontal room for labels. Never drop a metric to make room
+ * for its label, and keep the same slots when a reading changes.
  */
 @Composable
 fun PerfMeters(
@@ -102,6 +98,11 @@ fun PerfMeters(
             with(density) { measured.size.width.toDp() }
         }
     }
+    val labels = remember(style, density, measurer) {
+        PerfMetric.entries.associateWith { metric ->
+            with(density) { measurer.measure(metric.label + " ", style = style).size.width.toDp() }
+        }
+    }
     val slotOf: (PerfMetric) -> Dp = { slots.getValue(it) }
     val gap = if (pixelFont) METER_GAP_PIXEL else METER_GAP
     // What the bar can afford, decided against the width it actually has.
@@ -112,13 +113,18 @@ fun PerfMeters(
             widthOf = { METER_LEDS_WIDTH + slotOf(it) },
             gap = gap,
         )
+        val labeledWidth = shown.fold(0.dp) { total, metric ->
+            total + METER_LEDS_WIDTH + slotOf(metric) + labels.getValue(metric)
+        } + gap * (shown.size - 1)
+        val showLabels = labeledWidth + 2.dp <= maxWidth
         Row(
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             shown.forEach { metric ->
                 val sample = snapshot[metric]
-                Meter(metric, sample, colourFor(metric, sample), textColor, style, slotOf(metric))
+                val width = slotOf(metric) + if (showLabels) labels.getValue(metric) else 0.dp
+                Meter(metric, sample, colourFor(metric, sample), textColor, style, width, showLabels)
             }
         }
     }
@@ -233,11 +239,10 @@ private fun Meter(
     textColor: Color?,
     style: TextStyle,
     slot: Dp,
+    showLabel: Boolean,
 ) {
     val palette = LocalThemePalette.current
     val valueColor = textColor ?: palette.foreground
-    // The name is still said, just not drawn: the LED's colour is what names
-    // the metric on screen now, and a screen reader cannot see a colour.
     val description = if (sample.available) {
         "${metric.displayName} ${sample.display}${metric.unit}"
     } else {
@@ -251,11 +256,17 @@ private fun Meter(
         Spacer(Modifier.width(4.dp))
         Text(
             text = buildAnnotatedString {
+                if (showLabel) {
+                    withStyle(SpanStyle(color = valueColor.copy(alpha = 0.78f))) {
+                        append(metric.label)
+                        append(' ')
+                    }
+                }
                 if (sample.available) {
                     withStyle(SpanStyle(color = valueColor)) {
                         if (sample.estimated) append('~')
                         append(sample.display)
-                        append(metric.unit)
+                        withStyle(SpanStyle(color = valueColor.copy(alpha = 0.82f))) { append(metric.unit) }
                     }
                 } else {
                     withStyle(SpanStyle(color = valueColor.copy(alpha = 0.5f))) { append("—") }

@@ -305,8 +305,6 @@ internal fun ThemePreviewContent(
                 ) {
                     LibraryPreloadSplash(
                         preloadOverlayAlpha = 1f,
-                        logoRes = icon.splashLogoRes,
-                        bgColor = icon.splashBgColor,
                         backdropIcon = icon,
                     )
                 }

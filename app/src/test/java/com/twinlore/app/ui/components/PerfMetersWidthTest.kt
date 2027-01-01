@@ -1,6 +1,8 @@
 package com.twinlore.app.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -59,6 +61,26 @@ class PerfMetersWidthTest {
             (busy.right - busy.left).value,
             0.5f,
         )
+    }
+
+    @Test
+    fun labelsUseSpareWidthWithoutChangingHeight() {
+        compose.setContent {
+            CompositionLocalProvider(LocalThemePalette provides ThemePalette.OBSIDIAN) {
+                MaterialTheme {
+                    Column {
+                        PerfMeters(busy(), Modifier.width(600.dp).testTag("cluster"))
+                        PerfMeters(busy(), Modifier.width(54.dp).testTag("cluster"))
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("CPU 3.2GHz").assertExists()
+        compose.onNodeWithText("3.2GHz").assertExists()
+        val nodes = compose.onAllNodesWithTag("cluster", useUnmergedTree = true)
+        val wide = nodes[0].getUnclippedBoundsInRoot()
+        val compact = nodes[1].getUnclippedBoundsInRoot()
+        assertEquals((wide.bottom - wide.top).value, (compact.bottom - compact.top).value, 0.5f)
     }
 
     /** Nothing readable yet, which is what a cold poll looks like. */
