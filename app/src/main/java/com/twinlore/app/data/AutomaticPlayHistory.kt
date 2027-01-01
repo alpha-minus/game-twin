@@ -67,6 +67,7 @@ internal data class PlayHistoryCandidate(
     val intent: ESDELogParser.ParsedLaunchIntent?,
     val playedAt: Long? = null,
     val observedAt: Long = System.currentTimeMillis(),
+    val raGameId: String? = null,
 )
 
 internal fun LastPlayedSource.historyLabel(): String = when (this) {
@@ -78,10 +79,28 @@ internal fun LastPlayedSource.historyLabel(): String = when (this) {
     LastPlayedSource.NOT_CONFIGURED -> "Play history"
 }
 
+/** Shared identity for Android filesystem and document paths. */
+internal fun playHistoryRomIdentity(path: String): String {
+    val documentPath = if (path.startsWith("content://com.android.externalstorage.documents/")) {
+        runCatching {
+            val encodedId = java.net.URI(path).rawPath.substringAfter("/document/", "")
+            val id = java.net.URLDecoder.decode(encodedId.replace("+", "%2B"), "UTF-8")
+            EsdeFsAccess.docIdToFsPath(id)
+        }.getOrNull()
+    } else null
+    val normalized = (documentPath ?: path).replace('\\', '/')
+    return when {
+        normalized.startsWith("/sdcard/") -> "/storage/emulated/0/" + normalized.removePrefix("/sdcard/")
+        normalized.startsWith("/storage/self/primary/") ->
+            "/storage/emulated/0/" + normalized.removePrefix("/storage/self/primary/")
+        else -> normalized
+    }
+}
+
 internal object PlayHistoryArbitration {
     fun choose(candidates: List<PlayHistoryCandidate>): PlayHistoryCandidate? {
         val games = candidates.groupBy { candidate ->
-            candidate.romPath?.replace('\\', '/')
+            candidate.romPath?.let(::playHistoryRomIdentity)
                 ?: Triple(candidate.source, candidate.platform, candidate.name)
         }.values.map { reports ->
             reports.maxWith(compareBy<PlayHistoryCandidate> { it.playedAt ?: Long.MIN_VALUE }
@@ -238,7 +257,12 @@ class AutomaticPlayHistory @Inject constructor(
                     // Rescanning an already monitored location must not erase a fresh, unseen update.
                     baselines.putIfAbsent(location.key(), reading.checkpoint())
                 }
-                val canUseHistory = previous.checkpoints.isEmpty() || previous.pending == latest?.record
+                val selectedNeoHistory = folder?.source == LastPlayedSource.NEOSTATION &&
+                    latest?.source == LastPlayedSource.NEOSTATION && origins.any {
+                        it.kind() == LastPlayedSource.NEOSTATION && it.key() !in previous.checkpoints
+                    }
+                val canUseHistory = previous.checkpoints.isEmpty() || selectedNeoHistory ||
+                    previous.pending?.let { latest?.matchesPendingRecord(it) } == true
                 currentCoroutineContext().ensureActive()
                 settings.saveAutomaticPlayHistory(
                     gson.toJson(previous.copy(
@@ -289,6 +313,7 @@ class AutomaticPlayHistory @Inject constructor(
     internal suspend fun <T> resolve(
         explicitRefresh: Boolean,
         consume: Boolean,
+        localOnly: Boolean = false,
         local: suspend (PlayHistoryCandidate) -> T?,
         cloud: suspend (shouldUse: suspend (Long) -> Boolean) -> T?,
     ): T? = mutex.withLock {
@@ -308,21 +333,23 @@ class AutomaticPlayHistory @Inject constructor(
             val olderThanLast = candidate.playedAt != null && previous.previousPlayedAt != null &&
                 candidate.playedAt < previous.previousPlayedAt
             val duplicateHistory = candidate.source == LastPlayedSource.RETROARCH &&
-                candidate.romPath != null && candidate.romPath == previous.previousRom &&
+                candidate.romPath != null &&
+                playHistoryRomIdentity(candidate.romPath) == previous.previousRom?.let(::playHistoryRomIdentity) &&
                 previous.previousAt?.let { candidate.observedAt - it in 0..15_000 } == true
             olderThanLast || duplicateHistory
         }
         val all = byLocation.values.mapNotNull { it.candidate }
+        val pending = previous.pending?.let { record -> all.firstOrNull { it.matchesPendingRecord(record) } }
         val candidate = when {
             fresh.isNotEmpty() -> PlayHistoryArbitration.choose(fresh)
-            previous.pending != null -> all.firstOrNull { it.record == previous.pending }
+            pending != null -> pending
             explicitRefresh -> PlayHistoryArbitration.choose(all)
             else -> null
         }
         var cloudPlayedAt = previous.cloudPlayedAt
         val result = when {
             candidate != null -> local(candidate)
-            byLocation.values.none { it.usable } && hasCloudAccount() -> cloud { playedAt ->
+            !localOnly && byLocation.values.none { it.usable } && hasCloudAccount() -> cloud { playedAt ->
                 val newer = playedAt > maxOf(previous.cloudPlayedAt, previous.previousAt ?: 0L)
                 val noLocalSource = newer && isEnabled() && withContext(Dispatchers.IO) {
                     previous.locations.none { read(it).usable }
@@ -543,10 +570,10 @@ class AutomaticPlayHistory @Inject constructor(
         }
 
         // Try common shared folders before spending the bounded breadth-first budget.
-        val usual = listOf("ES-DE", "Cocoon", "RetroArch", "Emulation")
+        val usual = listOf("ES-DE", "Cocoon", "RetroArch", "Emulation", "NeoStation", "NeoStation/user-data")
         for (root in volumes) for (name in usual) {
             val dir = File(root, name)
-            if (!Files.isSymbolicLink(dir.toPath())) isolated { collect(dir) }
+            isolated { if (dir.canonicalFile == dir.absoluteFile) collect(dir) }
         }
         for (volume in volumes) {
             val queue = ArrayDeque<Pair<File, Int>>()

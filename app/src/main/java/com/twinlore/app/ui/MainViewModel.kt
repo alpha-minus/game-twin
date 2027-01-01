@@ -1106,7 +1106,7 @@ class MainViewModel @Inject constructor(
         autoRefreshSyncMutex.withLock {
             val state = stateManager.getCurrentState()
             if (state is AppState.Settings || state is AppState.AppCatalog) return
-            if (fromWatcher && (_backPressNavigating.value ||
+            if (fromWatcher && (settingsRepository.overlayMode.first() || _backPressNavigating.value ||
                     System.currentTimeMillis() - backPressNavigatingTimestamp < 5000)) return
 
             val vaultId = syncLatestPlayedGameUseCase.executeAutomatic()

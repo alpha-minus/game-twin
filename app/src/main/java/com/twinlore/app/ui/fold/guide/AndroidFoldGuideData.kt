@@ -161,14 +161,18 @@ class AndroidFoldGuideData @Inject constructor(
      * detection only runs when it has changed: detection resolves, creates and
      * scrapes, and this is happening over a running game.
      *
-     * The marker is NOT recorded here. The app's pass marks at attempt time so
-     * a broken log cannot retry forever; this one marks when the user answers,
-     * so folding away without answering leaves the launch for the app.
+     * A manual source stays pending until the user answers. Automatic detection
+     * saves its shared checkpoint when it resolves the game.
      */
     override suspend fun detectNewlyPlayedGame(currentVaultId: String?): FoldDetectedGame? {
         if (!settingsRepository.openLastPlayedOnLaunch.first()) return null
-        // Automatic history is settled by the main activity once it returns to the foreground.
-        if (syncLatestPlayedGameUseCase.isAutomatic()) return null
+        if (syncLatestPlayedGameUseCase.isAutomatic()) {
+            val candidate = syncLatestPlayedGameUseCase.executeAutomatic(localOnly = true) ?: return null
+            if (candidate == currentVaultId || syncLatestPlayedGameUseCase.pendingFuzzyMatch.value != null) return null
+            val vault = vaultRepository.getVaultById(candidate)?.takeIf { it.name.isNotBlank() } ?: return null
+            // Automatic history records its own checkpoint when it resolves a vault.
+            return FoldDetectedGame(vault = vault, launchMarker = null)
+        }
         val source = settingsRepository.lastPlayedSource.first()
         if (source == LastPlayedSource.NOT_CONFIGURED) return null
 

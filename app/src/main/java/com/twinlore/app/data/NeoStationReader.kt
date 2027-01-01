@@ -2,6 +2,7 @@ package com.twinlore.app.data
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.nio.file.Files
@@ -25,18 +26,34 @@ internal class NeoStationReader(private val context: Context) {
                 copy(source.database, db, 512L shl 20)
                 source.wal?.let { copy(it, File(dir, "data.sqlite-wal"), 64L shl 20) }
                 if (files().signature() != signature) return@repeat
-                return SQLiteDatabase.openDatabase(db.path, null, SQLiteDatabase.OPEN_READONLY).use {
-                    it.rawQuery(QUERY, null).use { rows ->
+                return SQLiteDatabase.openDatabase(db.path, null, SQLiteDatabase.OPEN_READONLY).use { snapshot ->
+                    val game = snapshot.rawQuery(QUERY, null).use { rows ->
                         if (!rows.moveToFirst()) return null
                         neoLaunch(rows.getString(0), rows.getString(1), rows.getString(2),
                             rows.getString(3), rows.getString(4), rows.getLong(5))
                     }
+                    game.copy(raGameId = achievementId(snapshot, requireNotNull(game.romPath)))
                 }
             } finally {
                 dir.deleteRecursively()
             }
         }
         error("NeoStation database changed during both reads")
+    }
+
+    private fun achievementId(snapshot: SQLiteDatabase, path: String): String? {
+        fun uniqueId(query: String): String? = try {
+            snapshot.rawQuery(query, arrayOf(path)).use { rows ->
+                if (!rows.moveToFirst()) return@use null
+                val id = rows.getString(0)?.toIntOrNull()?.takeIf { it > 0 }
+                if (rows.moveToNext()) null else id?.toString()
+            }
+        } catch (_: SQLiteException) {
+            // Achievement metadata is optional in older NeoStation databases.
+            null
+        }
+        return uniqueId("SELECT id_ra FROM user_roms WHERE rom_path = ? AND id_ra > 0")
+            ?: uniqueId(CATALOG_MATCH)
     }
 
     private fun copy(source: DocumentFile, target: File, limit: Long) {
@@ -65,6 +82,18 @@ internal class NeoStationReader(private val context: Context) {
             WHERE r.last_played IS NOT NULL AND r.last_played <> ''
               AND r.rom_path <> '' AND r.filename <> ''
             ORDER BY r.last_played DESC LIMIT 1
+        """
+
+        // The catalog has one row per ROM hash, so a game may appear many times.
+        // Match a known title on the same console and reject ambiguous game IDs.
+        const val CATALOG_MATCH = """
+            SELECT DISTINCT games.game_id
+            FROM user_roms r JOIN app_systems s ON s.id = r.app_system_id
+            LEFT JOIN user_screenscraper_metadata m ON m.app_system_id = r.app_system_id AND m.filename = r.filename
+            JOIN app_ra_game_list games ON games.console_id = s.ra_id
+              AND games.title = COALESCE(NULLIF(TRIM(r.title_name), ''), NULLIF(TRIM(m.real_name), '')) COLLATE NOCASE
+            WHERE r.rom_path = ? AND games.game_id > 0
+            LIMIT 2
         """
     }
 }
