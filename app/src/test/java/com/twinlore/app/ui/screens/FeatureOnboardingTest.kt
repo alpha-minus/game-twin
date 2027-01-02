@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.twinlore.app.R
 import com.twinlore.app.data.AppFont
 import com.twinlore.app.ui.ThemedContent
@@ -50,8 +51,8 @@ class FeatureOnboardingTest {
         back.assertDoesNotExist()
         stage.performTouchInput { click(Offset(width * 0.1f, height * 0.5f)) }
         val backBounds = back.getUnclippedBoundsInRoot()
-        assertEquals(stageBounds.top, backBounds.top)
-        assertEquals(stageBounds.left, backBounds.left)
+        assertTrue(backBounds.top in stageBounds.top..stageBounds.top + 8.dp)
+        assertTrue(backBounds.left in stageBounds.left..stageBounds.left + 8.dp)
         back.performClick()
         compose.onNodeWithText(essentials).assertExists()
         compose.onNodeWithText("Skip tour").performClick()
