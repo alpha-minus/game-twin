@@ -21,11 +21,45 @@ class NeoStationLaunchTest {
 
     @Test
     fun playtimeFlushIsIgnoredButAnotherRomAndRelaunchAreAllowed() {
-        val initial = launch(10)
-        val before = initial.record.replace(initial.playedAt.toString(), "1000")
-        assertFalse(isNeoLaunch(before, launch(20)))
-        assertTrue(isNeoLaunch(before, launch(20, "/roms/B.gba")))
-        assertTrue(isNeoLaunch(before, initial))
+        val game = launch(68_125)
+        val playedAt = requireNotNull(game.playedAt)
+        val before = "neo:${playedAt - 10_000}:68115:content://roms/a:b"
+        assertFalse(isNeoLaunch(before, game))
+        assertTrue(isNeoLaunch(before, launch(68_125, "/roms/B.gba")))
+        assertTrue(isNeoLaunch(before, launch(68_115)))
+        assertFalse(isNeoLaunch(game.record, game))
+    }
+
+    @Test
+    fun detectsRelaunchWhenFirstPollSeesAnotherPlaytimeFlush() {
+        val game = launch(120)
+        val playedAt = requireNotNull(game.playedAt)
+        val before = "neo:${playedAt - 90_000}:112:content://roms/a:b"
+        assertTrue(isNeoLaunch(before, game))
+        assertFalse(isNeoLaunch(before, launch(200)))
+        assertFalse(isNeoLaunch(before, launch(100)))
+    }
+
+    @Test
+    fun longSessionWithTimerDriftDoesNotCountAsARelaunch() {
+        val game = launch(69_976)
+        val playedAt = requireNotNull(game.playedAt)
+        val before = "neo:${playedAt - 1_956_000}:68115:content://roms/a:b"
+        assertFalse(isNeoLaunch(before, game))
+    }
+
+    @Test
+    fun playtimeFlushKeepsPendingGameFromSetup() {
+        val scanned = launch(68_115)
+        assertTrue(launch(68_125).matchesPendingRecord(scanned.record))
+        assertFalse(launch(68_125, "/roms/B.gba").matchesPendingRecord(scanned.record))
+    }
+
+    @Test
+    fun offsetTimestampDoesNotUseDeviceZone() {
+        val game = neoLaunch("Quartz.gba", "/roms/Quartz.gba", null, "gba",
+            "2026-03-01 02:00:00.123456+01:00", 0, ZoneOffset.ofHours(2))
+        assertEquals(java.time.Instant.parse("2026-03-01T01:00:00.123Z").toEpochMilli(), game.playedAt)
     }
 
     @Test

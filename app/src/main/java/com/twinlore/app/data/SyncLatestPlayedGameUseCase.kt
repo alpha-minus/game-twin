@@ -112,6 +112,9 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
         val pending = _pendingFuzzyMatch.value ?: return
         _pendingFuzzyMatch.value = null
         vaultRepository.renameVault(pending.existingVault.id, pending.newName)
+        if (pending.raGameId != null && pending.existingVault.raGameId == null) {
+            vaultRepository.updateRaGameId(pending.existingVault.id, pending.raGameId)
+        }
         pending.launchIntentJson?.let {
             vaultRepository.updateLaunchIntent(pending.existingVault.id, it, pending.romPath, pending.romFilename)
         }
@@ -174,8 +177,8 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
 
     private var lastAutomaticCloudCheck: Long? = null
 
-    suspend fun executeAutomatic(explicitRefresh: Boolean = false): String? = try {
-        detectAutomatic(allowCreate = true, explicitRefresh = explicitRefresh)
+    suspend fun executeAutomatic(explicitRefresh: Boolean = false, localOnly: Boolean = false): String? = try {
+        detectAutomatic(allowCreate = true, explicitRefresh = explicitRefresh, localOnly = localOnly)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -183,11 +186,16 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
         null
     }
 
-    private suspend fun detectAutomatic(allowCreate: Boolean, explicitRefresh: Boolean = false): String? {
+    private suspend fun detectAutomatic(
+        allowCreate: Boolean,
+        explicitRefresh: Boolean = false,
+        localOnly: Boolean = false,
+    ): String? {
         val create = allowCreate && settingsRepository.createVaultIfNotFound.first()
         return automaticPlayHistory.resolve(
             explicitRefresh = explicitRefresh,
             consume = allowCreate,
+            localOnly = localOnly,
             local = { candidate ->
                 applyAutomaticCandidate(candidate, create)?.also { settingsRepository.setNowPlayingVaultId(it) }
             },
@@ -213,7 +221,10 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
         _pendingFuzzyMatch.value = null
         val vaults = vaultRepository.getAllVaults()
         val byPath = candidate.romPath?.let { path ->
-            vaults.singleOrNull { it.romPath == path }
+            val identity = playHistoryRomIdentity(path)
+            vaults.singleOrNull { it.romPath == path } ?: vaults.singleOrNull { vault ->
+                vault.romPath?.let(::playHistoryRomIdentity) == identity
+            }
         }
         val eligibleByName = vaults.filter {
             it.romPath.isNullOrBlank() &&
@@ -222,6 +233,10 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
         val byName = eligibleByName.singleOrNull { gameNameSanitizer.normalize(it.displayName) == normalized }
         val existing = byPath ?: byName
         if (existing != null) {
+            if (candidate.raGameId != null && existing.raGameId == null) {
+                vaultRepository.updateRaGameId(existing.id, candidate.raGameId)
+            }
+            if (!existing.hasArtwork) loadDetectedArtwork(existing)
             candidate.intent?.let {
                 vaultRepository.updateLaunchIntent(existing.id, it.toJson(), candidate.romPath, candidate.romFilename)
             }
@@ -237,6 +252,7 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
                 source = candidate.source.historyLabel(),
                 romPath = candidate.romPath,
                 romFilename = candidate.romFilename,
+                raGameId = candidate.raGameId,
                 automaticCandidate = true,
                 launchIntentJson = candidate.intent?.toJson(),
             )
@@ -257,11 +273,16 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
             romPath = candidate.romPath,
             romFilename = candidate.romFilename,
             source = candidate.source.historyLabel(),
+            raGameId = candidate.raGameId,
             launchIntentJson = candidate.intent?.toJson(),
             matchRomFilename = false,
         )
         if (result !is Result.Success) return null
-        val vault = result.data
+        loadDetectedArtwork(result.data)
+        return result.data.id
+    }
+
+    private fun loadDetectedArtwork(vault: Vault) {
         applicationScope.launch {
             try {
                 val report = localMediaBinder.bindForVault(vault)
@@ -272,7 +293,6 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
                 Log.w(TAG, "Detected vault media could not be updated", e)
             }
         }
-        return vault.id
     }
 
     private suspend fun detect(uriOverride: String?, allowCreate: Boolean): String? {
