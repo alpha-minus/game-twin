@@ -2,12 +2,17 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="vaults/" />
+        <exclude domain="file" path="game-twin-library/" />
         <!-- Artwork thumbnails are regenerated from source artwork on demand. Both cache
              generations are listed: the -v2 directory is the live one, and the unsuffixed
              one still exists on installs that have not yet regenerated. -->
         <exclude domain="file" path="carousel-thumbs/" />
         <exclude domain="file" path="carousel-thumbs-v2/" />
+        <exclude domain="sharedpref" path="play_history_diagnostics.xml" />
     </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="play_history_diagnostics.xml" />
+    </device-transfer>
 </data-extraction-rules>
 
 

@@ -145,7 +145,7 @@ fun MultiDeleteVaultsDialog(
                     .sumOf { if (guidesOnly) it.guideImageBytes else it.totalBytes }
                 Text(
                     text = "${selected.size} of ${rows.size} selected" +
-                        if (selected.isNotEmpty()) " · ${formatVaultSize(selectedBytes)}" else "",
+                        if (selected.isNotEmpty()) " · ${formatVaultSize(selectedBytes)} in library" else "",
                     style = MaterialTheme.typography.bodyMedium,
                     color = secondaryText,
                 )
@@ -156,7 +156,7 @@ fun MultiDeleteVaultsDialog(
                         Column(Modifier.weight(1f)) {
                             Text("Guides and images only", style = MaterialTheme.typography.bodyLarge, color = textColor)
                             Text(
-                                text = "Keeps vaults and artwork, frees space",
+                                text = "Keeps vaults and artwork",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall,
@@ -312,14 +312,11 @@ fun MultiDeleteVaultsDialog(
             text = {
                 Text(
                     text = if (guidesOnly) {
-                        "Every guide and image (screenshots, added images and maps) in the selected vaults " +
-                            "is removed, including its file in your library folder. The vaults stay, with " +
-                            "their checklists and artwork. Linked files in other folders are not affected. " +
-                            "This cannot be undone."
+                        "Remove guides and images, keeping vaults, checklists and artwork. " +
+                            "Only verified Game Twin files on this device can be deleted. This cannot be undone."
                     } else {
-                        "This also removes their files from your library folder, including guides, maps, " +
-                            "checklists and artwork. Linked files in other folders are not affected. " +
-                            "This cannot be undone."
+                        "Delete these vaults and their verified Game Twin files on this device. " +
+                            "Originals and folders are kept. This cannot be undone."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )

@@ -422,6 +422,7 @@ class VaultRepositoryTest {
         runBlocking {
             doAnswer { }.whenever(vaultDao).deleteVaultById("vault-1")
             whenever(settingsRepository.getOrCreateDeviceId()).thenReturn("test-device-id")
+            whenever(resourceFileDao.getForVaultOnce("vault-1")).thenReturn(emptyList())
             whenever(resourceFileDao.getForVaultAndKindOnce(eq("vault-1"), any()))
                 .thenReturn(emptyList())
 
@@ -434,21 +435,20 @@ class VaultRepositoryTest {
     }
 
     @Test
-    fun `deleteVault removes the vault's on-disk folder`() {
+    fun `deleteVault submits only tracked rows for cleanup`() {
         runBlocking {
             val entity = createTestEntity("vault-1", "Super Metroid")
             whenever(vaultDao.getVaultById("vault-1")).thenReturn(entity)
             doAnswer { }.whenever(vaultDao).deleteVaultById("vault-1")
             whenever(settingsRepository.getOrCreateDeviceId()).thenReturn("test-device-id")
+            whenever(resourceFileDao.getForVaultOnce("vault-1")).thenReturn(emptyList())
             whenever(resourceFileDao.getForVaultAndKindOnce(eq("vault-1"), any()))
                 .thenReturn(emptyList())
 
             val result = repository.deleteVault("vault-1")
 
             assertTrue(result.isSuccess())
-            // The dedicated folder (resolveFolderName -> sanitized name) is deleted;
-            // linked files in other folders are outside this dir and untouched.
-            verify(libraryFolderManager).deleteChildDir("Super Metroid")
+            verify(libraryFolderManager).removeOwned(emptyList(), resourceFileDao)
         }
     }
 

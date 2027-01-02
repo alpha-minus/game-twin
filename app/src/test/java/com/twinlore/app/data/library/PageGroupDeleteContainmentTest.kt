@@ -62,13 +62,13 @@ class PageGroupDeleteContainmentTest {
         val victim = tempFolder.newFolder("outside")
         File(victim, "important.txt").writeText("do not delete me")
 
-        PageGroupSaveTargets.deleteGroupFolder(ctx, fm, "MyVault", "../../outside")
+        assertTrue(PageGroupSaveTargets.resolveDirUnderHome(home, "MyVault", "../../outside") == null)
 
         assertTrue("a snapshot-supplied parent reference deleted a directory outside home", victim.exists())
         assertTrue(File(victim, "important.txt").exists())
 
-        PageGroupSaveTargets.deleteGroupFolder(ctx, fm, "MyVault", "Zelda Walkthrough")
-        assertFalse("a legitimate group folder must still be deleted", legit.exists())
+        assertFalse(fm.deleteFileUnderHome(android.net.Uri.fromFile(legit), "group"))
+        assertTrue(File(legit, "page-1.mht").exists())
     }
 
     @Test
@@ -79,7 +79,7 @@ class PageGroupDeleteContainmentTest {
         val victim = tempFolder.newFolder("groups", "escape")
         File(victim, "important.txt").writeText("do not delete me")
 
-        PageGroupSaveTargets.legacyDeleteGroupFolder(ctx, fm, "..", "escape")
+        assertTrue(PageGroupSaveTargets.resolveDirUnderHome(home, "..", "groups", "escape") == null)
 
         assertTrue("a snapshot-supplied vault folder name escaped the home folder", victim.exists())
         assertTrue(File(victim, "important.txt").exists())

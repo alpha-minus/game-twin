@@ -1594,8 +1594,7 @@ fun SingleGuideViewerScreen(
 
                                 // External http(s) link → Browser tab.
                                 Handler(Looper.getMainLooper()).post {
-                                    mainViewModel?.setPendingUrlForBrowserTab(vaultId, urlStr)
-                                    mainViewModel?.setVaultSessionTab(vaultId, VaultTab.Browser)
+                                    mainViewModel?.openVaultUrl(vaultId, urlStr)
                                 }
                                 return true
                             }
@@ -1860,8 +1859,7 @@ fun SingleGuideViewerScreen(
                                 if (text.isNotBlank()) {
                                     val q = text.trim()
                                     val url = "https://www.youtube.com/results?search_query=" + android.net.Uri.encode(q)
-                                    mainViewModel?.setPendingUrlForBrowserTab(vaultId, url)
-                                    mainViewModel?.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                                    mainViewModel?.openVaultUrl(vaultId, url)
                                 }
                             },
                             onSearchOnline = { text ->
@@ -1869,8 +1867,7 @@ fun SingleGuideViewerScreen(
                                 if (text.isNotBlank()) {
                                     val q = text.trim()
                                     val url = "https://www.google.com/search?q=" + android.net.Uri.encode(q)
-                                    mainViewModel?.setPendingUrlForBrowserTab(vaultId, url)
-                                    mainViewModel?.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                                    mainViewModel?.openVaultUrl(vaultId, url)
                                 }
                             },
                             copyAndMarkerOnly = !capabilities.subWindows,
@@ -2271,22 +2268,19 @@ fun SingleGuideViewerScreen(
                         pendingLinkLongPressUrl = null
                     }) { Text("Copy link") }
                     TextButton(onClick = {
-                        mainViewModel?.setPendingUrlForBrowserTab(vaultId, linkUrl)
-                        mainViewModel?.setVaultSessionTab(vaultId, VaultTab.Browser)
+                        mainViewModel?.openVaultUrl(vaultId, linkUrl)
                         pendingLinkLongPressUrl = null
                     }) { Text("Open in Browser") }
                     TextButton(onClick = {
                         val url = "https://www.youtube.com/results?search_query=" +
                             android.net.Uri.encode(linkUrl.trim())
-                        mainViewModel?.setPendingUrlForBrowserTab(vaultId, url)
-                        mainViewModel?.setVaultSessionTab(vaultId, VaultTab.Browser)
+                        mainViewModel?.openVaultUrl(vaultId, url)
                         pendingLinkLongPressUrl = null
                     }) { Text("Search YouTube") }
                     TextButton(onClick = {
                         val url = "https://www.google.com/search?q=" +
                             android.net.Uri.encode(linkUrl.trim())
-                        mainViewModel?.setPendingUrlForBrowserTab(vaultId, url)
-                        mainViewModel?.setVaultSessionTab(vaultId, VaultTab.Browser)
+                        mainViewModel?.openVaultUrl(vaultId, url)
                         pendingLinkLongPressUrl = null
                     }) { Text("Search online") }
                 }

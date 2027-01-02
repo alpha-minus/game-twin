@@ -32,6 +32,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.toArgb
 import com.twinlore.app.data.AppFont
 import com.twinlore.app.data.HapticFeedbackIntensity
 import com.twinlore.app.data.LedTurnOffTime
@@ -160,7 +161,7 @@ class MainActivity : ComponentActivity() {
         // Poll perf meters only while the status-cluster mode is Performance;
         // lifecycleScope ties the 1 Hz poll to this activity's lifetime.
         statusBarMetricsController.observe(lifecycleScope)
-        // The OS starting-window splash is a system-neutral bg + default logo
+        // The OS starting window uses the launcher icon and system light/dark mode
         // (it can't be themed per app-icon — the launched activity's manifest
         // theme paints it before app code runs). Instead of letting it snap to
         // the themed in-Compose splash, cross-fade it out: the first Compose
@@ -208,7 +209,7 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.d("PERF_DEBUG", "WebView pre-warm ${System.currentTimeMillis() - t0}ms")
             } catch (_: Throwable) { }
         }
-        cachedFocusColorState = mutableStateOf(null)
+        cachedFocusColorState = mutableStateOf<ComposeColor?>(splashIconCache.accent()?.let { ComposeColor(it) })
         lifecycleScope.launch {
             cachedHapticIntensity = settingsRepository.hapticFeedbackIntensity.first()
             FeedbackManager.hapticIntensity = cachedHapticIntensity
@@ -251,6 +252,7 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.d("PERF_DEBUG", "COLOR MainActivity combine flow emit: $color t=${System.currentTimeMillis()}")
                 cachedFocusColor = color
                 cachedFocusColorState?.value = color
+                splashIconCache.saveAccent(color.toArgb())
             }
         }
         // Coalesce the three LED settings into a single combine collector
@@ -282,6 +284,7 @@ class MainActivity : ComponentActivity() {
         // Read synchronously (SharedPreferences, in-memory after first load) so
         // the first composition already has the right icon — no DataStore await.
         val seedAppIcon = splashIconCache.read()
+        val seedPalette = splashIconCache.palette()
 
         PerfLog.mark("MainActivity.setContent")
         setContent {
@@ -311,12 +314,15 @@ class MainActivity : ComponentActivity() {
             // a ~20-singleton graph). SettingsViewModel still gets built later
             // by whatever composable actually needs it (bottom bar, settings
             // screen, etc.) — but that happens after first frame.
-            val paletteSelection by settingsRepository.themePalette.collectAsState(initial = null)
+            val paletteSelection by settingsRepository.themePalette.collectAsState(initial = seedPalette)
+            androidx.compose.runtime.LaunchedEffect(paletteSelection) {
+                splashIconCache.savePalette(paletteSelection)
+            }
             val appFont by settingsRepository.appFont.collectAsState(initial = AppFont.DEFAULT)
             // Seed with the synchronously-cached selection so the very first
             // splash frame is already the user's themed icon. Reading the async
             // DataStore flow with an AppIcon.DEFAULT initial would flash the
-            // default purple splash + logo before the real selection arrives.
+            // default splash + logo before the real selection arrives.
             val appIcon by com.twinlore.app.data.effectiveAppIconFlow(settingsRepository, licenseManager)
                 .collectAsState(initial = seedAppIcon)
             // One Random pool for the whole app, so excluding an effect hides it everywhere it
@@ -329,7 +335,7 @@ class MainActivity : ComponentActivity() {
                 com.twinlore.app.ui.LocalRandomAnimationPool provides
                     com.twinlore.app.data.ambience.randomPool(randomExcluded),
             ) {
-                ThemedContent(paletteSelection = paletteSelection, appFont = appFont) {
+                ThemedContent(paletteSelection = paletteSelection, appFont = appFont, appIcon = appIcon) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = androidx.compose.material3.MaterialTheme.colorScheme.background
@@ -412,8 +418,15 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        // Collect unconditionally so the following prompt states keep stable Compose slots.
+                        val appState by viewModel.currentState.collectAsState()
+                        val tourPending by viewModel.tourPending.collectAsState(initial = false)
+                        val tourDismissed = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        val showTour = tourPending && !tourDismissed.value &&
+                            appState is com.twinlore.app.domain.AppState.Library &&
+                            pending?.anyLost != true && tooNew == null
                         val syncPrompt by viewModel.syncPrompt.collectAsState()
-                        syncPrompt?.let { prompt ->
+                        if (!showTour) syncPrompt?.let { prompt ->
                             SyncPromptDialog(
                                 prompt = prompt,
                                 onSync = { viewModel.onSyncAccepted() },
@@ -422,7 +435,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         val allFilesPrompt by viewModel.allFilesAccessPrompt.collectAsState()
-                        if (allFilesPrompt) {
+                        if (allFilesPrompt && !showTour) {
                             com.twinlore.app.ui.screens.AllFilesAccessPromptDialog(
                                 onGrant = {
                                     viewModel.onAllFilesPromptOpened()
@@ -444,8 +457,6 @@ class MainActivity : ComponentActivity() {
                                 // splash and the LibraryScreen preload splash.
                                 com.twinlore.app.ui.components.LibraryPreloadSplash(
                                     preloadOverlayAlpha = 1f,
-                                    logoRes = appIcon.splashLogoRes,
-                                    bgColor = appIcon.splashBgColor,
                                     backdropIcon = appIcon,
                                 )
                             }
@@ -465,14 +476,23 @@ class MainActivity : ComponentActivity() {
                                 androidx.compose.runtime.LaunchedEffect(Unit) {
                                     PerfLog.mark("StartupGate Ready (NavigationHost mounting)")
                                 }
-                                NavigationHost(viewModel = viewModel)
+                                val libraryReady = remember { mutableStateOf(false) }
+                                NavigationHost(
+                                    viewModel = viewModel,
+                                    onLibraryReady = { libraryReady.value = it },
+                                )
                                 // The Always on Top panel's Support button lands
                                 // here: its window cannot host a dialog, so it
                                 // hands over with a note and the app answers.
                                 // Dialog first and the store only from its own
                                 // button, as everywhere else the app asks.
                                 val supportRequested = viewModel.supportPromptRequested.collectAsState().value
-                                if (supportRequested) {
+                                if (showTour && libraryReady.value) {
+                                    com.twinlore.app.ui.screens.TourDialog {
+                                        tourDismissed.value = true
+                                        viewModel.dismissTour()
+                                    }
+                                } else if (!showTour && supportRequested) {
                                     SupportDevDialog(
                                         onSupport = {
                                             viewModel.dismissSupportPrompt()
@@ -697,7 +717,7 @@ class MainActivity : ComponentActivity() {
                 com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.vaultSessionBrowserChromeVisible?.value == false
                 com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.vaultSessionAchievementsChromeVisible?.value == false
                 com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.vaultSessionChecklistChromeVisible?.value == false
-                com.twinlore.app.domain.VaultTab.Ai -> false
+                com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> false
                 null -> false
             }
             if (chromeHidden) {
@@ -707,7 +727,7 @@ class MainActivity : ComponentActivity() {
                     com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.setVaultSessionBrowserChromeVisible(true)
                     com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.setVaultSessionAchievementsChromeVisible(true)
                     com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.setVaultSessionChecklistChromeVisible(true)
-                    com.twinlore.app.domain.VaultTab.Ai -> {}
+                    com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> {}
                     null -> {}
                 }
                 mainViewModel?.notifyChromeInteraction()
@@ -781,6 +801,7 @@ class MainActivity : ComponentActivity() {
                 // --- Start button: context actions ---
                 KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> {
                     if (isLibrary) {
+                        if (event.repeatCount > 0) return true
                         triggerFeedback(FeedbackEvent.REFRESH)
                         wakeUpLedIfNeeded()
                         mainViewModel?.requestRefreshLibrary()
@@ -1056,7 +1077,7 @@ class MainActivity : ComponentActivity() {
                         com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.vaultSessionBrowserChromeVisible?.value == false
                         com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.vaultSessionAchievementsChromeVisible?.value == false
                         com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.vaultSessionChecklistChromeVisible?.value == false
-                        com.twinlore.app.domain.VaultTab.Ai -> false
+                        com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> false
                         null -> false
                     }
                     if (chromeHidden) {
@@ -1066,7 +1087,7 @@ class MainActivity : ComponentActivity() {
                             com.twinlore.app.domain.VaultTab.Browser -> mainViewModel?.setVaultSessionBrowserChromeVisible(true)
                             com.twinlore.app.domain.VaultTab.Achievements -> mainViewModel?.setVaultSessionAchievementsChromeVisible(true)
                             com.twinlore.app.domain.VaultTab.Checklist -> mainViewModel?.setVaultSessionChecklistChromeVisible(true)
-                            com.twinlore.app.domain.VaultTab.Ai -> {}
+                            com.twinlore.app.domain.VaultTab.Notes, com.twinlore.app.domain.VaultTab.Ai -> {}
                             null -> {}
                         }
                         mainViewModel?.notifyChromeInteraction()

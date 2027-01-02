@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ShortText
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -346,10 +345,10 @@ internal fun GuideBrowserTopBar(
                 if (showFoldButton) {
                     com.twinlore.app.ui.fold.FoldButton()
                 }
-                // First icon on the left (Guide mode only): folder/guide picker
+                // First icon on the left (Guide mode only): return to the guide picker
                 if (vaultSessionMode != VaultSessionMode.Browser) {
                 NavigableIconButton(
-                    imageVector = Icons.Default.FolderOpen,
+                    imageVector = Icons.Default.ArrowBack,
                     contentDescription = "Guides – add or choose a guide",
                     onClick = onFavoriteClick,
                     focusId = "guide_favorite",
@@ -388,7 +387,7 @@ internal fun GuideBrowserTopBar(
                 // Back to Library - only when NOT in vault session (session uses bottom bar for back)
                 if (vaultSessionMode == null) {
                 NavigableIconButton(
-                    imageVector = Icons.Default.ArrowBack,
+                    imageVector = Icons.Default.Home,
                     contentDescription = "Back to Library",
                     onClick = onBack,
                     enabled = true,

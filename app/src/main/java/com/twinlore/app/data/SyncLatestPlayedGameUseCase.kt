@@ -16,6 +16,11 @@ import com.twinlore.app.data.steam.SteamApiClient
 import com.twinlore.app.data.steam.SteamCredentialsRepository
 import com.twinlore.app.domain.Result
 import com.twinlore.app.domain.Vault
+import com.twinlore.app.di.ApplicationScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,7 +58,9 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
     private val raProfileRepository: RaProfileRepository,
     private val steamCredentialsRepository: SteamCredentialsRepository,
     private val steamApiClient: SteamApiClient,
-    private val fuzzyNameMatcher: FuzzyNameMatcher
+    private val fuzzyNameMatcher: FuzzyNameMatcher,
+    private val automaticPlayHistory: AutomaticPlayHistory,
+    @ApplicationScope private val applicationScope: CoroutineScope,
 ) {
     companion object {
         private const val TAG = "SyncLatestPlayedGame"
@@ -69,7 +76,9 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
         val romPath: String? = null,
         val romFilename: String? = null,
         val raGameId: String? = null,
-        val steamAppId: String? = null
+        val steamAppId: String? = null,
+        val automaticCandidate: Boolean = false,
+        val launchIntentJson: String? = null,
     )
 
     private val _pendingFuzzyMatch = MutableStateFlow<PendingFuzzyMatch?>(null)
@@ -103,6 +112,12 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
         val pending = _pendingFuzzyMatch.value ?: return
         _pendingFuzzyMatch.value = null
         vaultRepository.renameVault(pending.existingVault.id, pending.newName)
+        if (pending.raGameId != null && pending.existingVault.raGameId == null) {
+            vaultRepository.updateRaGameId(pending.existingVault.id, pending.raGameId)
+        }
+        pending.launchIntentJson?.let {
+            vaultRepository.updateLaunchIntent(pending.existingVault.id, it, pending.romPath, pending.romFilename)
+        }
         // The vault id is settled now that the user confirmed it; execute() held off
         // writing the now-playing record while this was still a pending candidate.
         settingsRepository.setNowPlayingVaultId(pending.existingVault.id)
@@ -118,7 +133,9 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
             romFilename = pending.romFilename,
             source = pending.source,
             raGameId = pending.raGameId,
-            steamAppId = pending.steamAppId
+            steamAppId = pending.steamAppId,
+            launchIntentJson = pending.launchIntentJson,
+            matchRomFilename = !pending.automaticCandidate,
         )
         return when (createResult) {
             is Result.Success -> {
@@ -156,7 +173,154 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
     suspend fun resolveExisting(uriOverride: String? = null): String? =
         detect(uriOverride, allowCreate = false)
 
+    suspend fun isAutomatic(): Boolean = automaticPlayHistory.isEnabled()
+
+    internal fun recordAutomaticDiagnostic(stage: String, detail: String) =
+        automaticPlayHistory.recordDiagnostic(stage, detail)
+
+    private var lastAutomaticCloudCheck: Long? = null
+
+    suspend fun executeAutomatic(explicitRefresh: Boolean = false, localOnly: Boolean = false): String? = try {
+        detectAutomatic(allowCreate = true, explicitRefresh = explicitRefresh, localOnly = localOnly)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        recordAutomaticDiagnostic("resolve error", e.javaClass.simpleName)
+        Log.w(TAG, "Automatic play history could not be resolved", e)
+        null
+    }
+
+    private suspend fun detectAutomatic(
+        allowCreate: Boolean,
+        explicitRefresh: Boolean = false,
+        localOnly: Boolean = false,
+    ): String? {
+        val create = allowCreate && settingsRepository.createVaultIfNotFound.first()
+        return automaticPlayHistory.resolve(
+            explicitRefresh = explicitRefresh,
+            consume = allowCreate,
+            localOnly = localOnly,
+            local = { candidate ->
+                applyAutomaticCandidate(candidate, create)?.also { settingsRepository.setNowPlayingVaultId(it) }
+            },
+            cloud = { shouldUse ->
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (lastAutomaticCloudCheck?.let { now - it < 60_000 } == true) {
+                    null
+                } else {
+                    lastAutomaticCloudCheck = now
+                    withTimeoutOrNull(8_000) {
+                        executeAchievements(create, shouldUse)?.also {
+                            if (_pendingFuzzyMatch.value == null) settingsRepository.setNowPlayingVaultId(it)
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    private suspend fun applyAutomaticCandidate(candidate: PlayHistoryCandidate, create: Boolean): String? {
+        val name = gameNameSanitizer.sanitize(candidate.name)
+        if (name.isBlank()) {
+            recordAutomaticDiagnostic("vault", "Detected title is empty after cleanup")
+            return null
+        }
+        val normalized = gameNameSanitizer.normalize(name)
+        _pendingFuzzyMatch.value = null
+        val vaults = vaultRepository.getAllVaults()
+        val byPath = candidate.romPath?.let { path ->
+            val identity = playHistoryRomIdentity(path)
+            vaults.singleOrNull { it.romPath == path } ?: vaults.singleOrNull { vault ->
+                vault.romPath?.let(::playHistoryRomIdentity) == identity
+            }
+        }
+        val eligibleByName = vaults.filter {
+            it.romPath.isNullOrBlank() &&
+                (it.romFilename.isNullOrBlank() || it.romFilename == candidate.romFilename)
+        }
+        val byName = eligibleByName.singleOrNull { gameNameSanitizer.normalize(it.displayName) == normalized }
+        val existing = byPath ?: byName
+        if (existing != null) {
+            recordAutomaticDiagnostic("vault", "Matched an existing vault")
+            if (candidate.raGameId != null && existing.raGameId == null) {
+                vaultRepository.updateRaGameId(existing.id, candidate.raGameId)
+            }
+            if (!existing.hasArtwork) loadDetectedArtwork(existing)
+            candidate.intent?.let {
+                vaultRepository.updateLaunchIntent(existing.id, it.toJson(), candidate.romPath, candidate.romFilename)
+            }
+            return existing.id
+        }
+        val fuzzy = fuzzyNameMatcher.findBestMatch(name, eligibleByName)
+        if (fuzzy != null && fuzzy.similarity < 1.0) {
+            _pendingFuzzyMatch.value = PendingFuzzyMatch(
+                existingVault = fuzzy.vault,
+                newName = name,
+                similarity = fuzzy.similarity,
+                createIfNotFound = create,
+                source = candidate.source.historyLabel(),
+                romPath = candidate.romPath,
+                romFilename = candidate.romFilename,
+                raGameId = candidate.raGameId,
+                automaticCandidate = true,
+                launchIntentJson = candidate.intent?.toJson(),
+            )
+            recordAutomaticDiagnostic("vault", "Waiting for title match confirmation")
+            return null
+        }
+        if (!create) {
+            recordAutomaticDiagnostic("vault", "No matching vault and vault creation is off")
+            return null
+        }
+        if (candidate.romPath.isNullOrBlank() && vaults.any {
+                gameNameSanitizer.normalize(it.displayName) == normalized
+            }) {
+            recordAutomaticDiagnostic("vault", "Title is ambiguous without a ROM path")
+            return null
+        }
+
+        val matchingName = vaults.any { gameNameSanitizer.normalize(it.displayName) == normalized }
+        val displayName = if (matchingName) {
+            val platform = candidate.platform ?: candidate.romPath?.substringBeforeLast('/')?.substringAfterLast('/')
+            platform?.takeIf { it.isNotBlank() }?.let { "$name ($it)" } ?: run {
+                recordAutomaticDiagnostic("vault", "Title is ambiguous without a platform")
+                return null
+            }
+        } else name
+        val result = vaultRepository.createVault(
+            name = displayName,
+            romPath = candidate.romPath,
+            romFilename = candidate.romFilename,
+            source = candidate.source.historyLabel(),
+            raGameId = candidate.raGameId,
+            launchIntentJson = candidate.intent?.toJson(),
+            matchRomFilename = false,
+        )
+        if (result !is Result.Success) {
+            val failure = (result as? Result.Failure)?.error?.javaClass?.simpleName ?: result.javaClass.simpleName
+            recordAutomaticDiagnostic("vault", "Vault creation returned $failure")
+            return null
+        }
+        recordAutomaticDiagnostic("vault", "Created a vault")
+        loadDetectedArtwork(result.data)
+        return result.data.id
+    }
+
+    private fun loadDetectedArtwork(vault: Vault) {
+        applicationScope.launch {
+            try {
+                val report = localMediaBinder.bindForVault(vault)
+                if (report.artworkBound == null) vaultScrapeCoordinator.scrapeVault(vault.id).collect {}
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Detected vault media could not be updated", e)
+            }
+        }
+    }
+
     private suspend fun detect(uriOverride: String?, allowCreate: Boolean): String? {
+        if (uriOverride == null && isAutomatic()) return detectAutomatic(allowCreate)
         // Reset the per-run accumulators before every run.
         _lastRunSkippedByCap.value = emptyList()
         _lastRunLocalBindReports.value = emptyList()
@@ -178,7 +342,7 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
                 createIfNotFound
             )
             LastPlayedSource.ACHIEVEMENTS -> executeAchievements(createIfNotFound)
-            LastPlayedSource.NOT_CONFIGURED -> {
+            LastPlayedSource.NEOSTATION, LastPlayedSource.NOT_CONFIGURED -> {
                 Log.w(TAG, "Last played source not configured")
                 null
             }
@@ -199,7 +363,10 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
      * Unified achievements detection: queries both RA and Steam APIs (whichever have credentials),
      * compares timestamps, and returns vault ID for the most recently played game.
      */
-    private suspend fun executeAchievements(createIfNotFound: Boolean): String? {
+    private suspend fun executeAchievements(
+        createIfNotFound: Boolean,
+        shouldUse: suspend (Long) -> Boolean = { true },
+    ): String? {
         val raCreds = raCredentialsRepository.getCredentials()
         val steamCreds = steamCredentialsRepository.getCredentials()
 
@@ -239,6 +406,8 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
                                 val title = game.title?.trim() ?: return@async null
                                 Triple(title, game.gameId.toString(), parseRaLastPlayed(game.lastPlayed))
                             }
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             Log.e(TAG, "RA API call failed", e)
                             null
@@ -266,6 +435,8 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
                             }
                             val mostRecent = SteamLastPlayed.pick(games, recent, System.currentTimeMillis()) ?: return@async null
                             Triple(mostRecent.name, mostRecent.appId, mostRecent.epochMillis)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             Log.e(TAG, "Steam API call failed", e)
                             null
@@ -275,6 +446,7 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
 
                 val raResult = raDeferred?.await()
                 val steamResult = steamDeferred?.await()
+                if (!shouldUse(maxOf(raResult?.third ?: 0L, steamResult?.third ?: 0L))) return@coroutineScope null
 
                 when {
                     raResult != null && steamResult != null -> {
@@ -294,6 +466,8 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Achievements sync failed", e)
             null

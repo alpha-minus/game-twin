@@ -88,6 +88,7 @@ class TextGuideSplitter @Inject constructor(
                 ) ?: run { android.util.Log.w(TAG, "abort: moveIntoGroupFolder null at chunk ${plan.index}"); return@withContext null }
                 tmpMht.delete()
                 val rid = UUID.randomUUID().toString()
+                folder.recordCreated(outcome.uri, rid)
                 val now = System.currentTimeMillis()
                 resourceDao.insert(
                     ResourceFileEntity(

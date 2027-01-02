@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.screens.browser
 
+import com.twinlore.app.domain.AppFeature
 import androidx.compose.ui.graphics.toArgb
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -517,7 +518,9 @@ fun BrowserScreen(
                 IMAGE_DOWNLOAD_EXTENSIONS.any { dispoLower.contains(it) }
             )
         val isBundle = !isPdf && !isImage && (
-            mimetype.equals("application/zip", ignoreCase = true) ||
+            com.twinlore.app.data.CbzArchive.matches(urlPathLower, mimetype) ||
+                dispoLower.contains(".cbz") ||
+                mimetype.equals("application/zip", ignoreCase = true) ||
                 mimetype.equals("application/x-zip-compressed", ignoreCase = true) ||
                 urlPathLower.endsWith(".zip") ||
                 dispoLower.contains(".zip")
@@ -871,7 +874,7 @@ fun BrowserScreen(
             if (landingPageUrl != null) {
                 vm.setLoading(true)
                 if (landingPageUrl.startsWith("file://")) {
-                    loadFileUrl(state.webView.value!!, landingPageUrl)
+                    state.webView.value?.let { loadFileUrl(it, landingPageUrl) }
                 } else {
                     state.webView.value?.loadUrl(landingPageUrl)
                 }
@@ -1045,11 +1048,36 @@ fun BrowserScreen(
                 }
             }
             else -> {
-                // WebView content
-                key(vaultId) {
+                // Android requires replacing a WebView whose renderer has exited.
+                // Re-keying releases the old view and the tab effect restores the URL.
+                var rendererGeneration by remember(vaultId) { mutableIntStateOf(0) }
+                var needsReload by remember(vaultId) { mutableStateOf(false) }
+                if (needsReload) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Button(onClick = { needsReload = false }) { Text("Reload browser") }
+                    }
+                } else key(vaultId, rendererGeneration) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         WebViewContent(
                             initialUrl = initialUrl,
+                            onBrowserRendererGone = { lost ->
+                                if (state.webView.value === lost) {
+                                    val saving = state.isSavingBookmark.value
+                                    state.saveBookmarkJob.value?.cancel()
+                                    state.saveBookmarkJob.value = null
+                                    state.isSavingBookmark.value = false
+                                    state.saveProgress.value = null
+                                    state.webView.value = null
+                                    // Only auto-reload after a save. A page that crashes on
+                                    // load must not put the browser in a restart loop.
+                                    needsReload = !saving
+                                    vm.setLoading(false)
+                                    state.toastMessage.value = if (saving) {
+                                        "Guide save interrupted. Reloading browser."
+                                    } else "Browser stopped."
+                                    rendererGeneration++
+                                }
+                            },
                             webView = { wv ->
                                 state.webView.value = wv
                                 wv.setDownloadListener { url, _, contentDisposition, mimetype, _ ->
@@ -1715,10 +1743,10 @@ fun BrowserScreen(
 
         // Save Type Bottom Sheet (offline copy vs. link)
         if (state.showSaveTypeSheet.value) {
+            val detection = state.bulkSaveDetection.value
             SaveTypeBottomSheet(
-                saveAllAvailable = (state.bulkSaveDetection.value?.entries?.distinctBy { it.savedHref }?.size ?: 0) >= 2,
+                entries = detection?.entries.orEmpty(),
                 saveAllChapterCount = state.bulkSaveChapterCount.value,
-                saveAllPageCount = state.bulkSaveDetection.value?.entries?.distinctBy { it.savedHref }?.size ?: 0,
                 onSaveOffline = {
                     state.showSaveTypeSheet.value = false
                     val wv = state.webView.value
@@ -1732,9 +1760,9 @@ fun BrowserScreen(
                         startMhtSave()
                     }
                 },
-                onSaveAllPages = {
+                onSavePages = { pages ->
                     state.showSaveTypeSheet.value = false
-                    val detection = state.bulkSaveDetection.value ?: return@SaveTypeBottomSheet
+                    if (detection == null) return@SaveTypeBottomSheet
                     val foregroundWebView = state.webView.value ?: return@SaveTypeBottomSheet
                     val originalUrl = foregroundWebView.url
                     state.showBulkSaveProgressSheet.value = true
@@ -1742,7 +1770,7 @@ fun BrowserScreen(
                         vaultId = vaultId,
                         indexUrl = detection.pageUrl,
                         indexPageTitle = detection.pageTitle,
-                        toc = detection.entries,
+                        toc = pages,
                         driverFactory = {
                             com.twinlore.app.data.library.AndroidPageGroupSaveDriver(
                                 webView = foregroundWebView,
@@ -1821,12 +1849,24 @@ fun BrowserScreen(
             )
         }
 
+        val features by mainViewModel.visibleFeatures.collectAsState()
+        val guidesVisible = AppFeature.GUIDES in features.orEmpty()
+        val imagesVisible = AppFeature.IMAGES in features.orEmpty()
+
         // Bulk-save progress sheet: cancellable while running; offers "Open vault"
         // + "Done" buttons on completion.
         if (state.showBulkSaveProgressSheet.value) {
             BulkSaveProgressBanner(
                 coordinator = pageGroupSaveCoordinator,
-                onOpenVault = {
+                onRetry = {
+                    state.webView.value?.let { webView ->
+                        val originalUrl = webView.url
+                        pageGroupSaveCoordinator.retryFailed {
+                            com.twinlore.app.data.library.AndroidPageGroupSaveDriver(webView, originalUrl)
+                        }
+                    }
+                },
+                onOpenVault = if (guidesVisible) ({
                     state.showBulkSaveProgressSheet.value = false
                     // Route to the new page-group's saved_tabs row (one group
                     // per run). lastGroupTabId is @Volatile so this UI-thread
@@ -1845,7 +1885,7 @@ fun BrowserScreen(
                             tab = com.twinlore.app.domain.VaultTab.Guide
                         )
                     }
-                },
+                }) else null,
                 onComplete = {
                     // Only fires from the Done or Cancelled row buttons — at this
                     // point the run is already finished, so we just hide the banner.
@@ -1884,7 +1924,7 @@ fun BrowserScreen(
                 state.toastMessage.value = "Guide save cancelled"
             },
             doneBookmark = state.savedBookmarkForOverlay.value,
-            onOpen = {
+            onOpen = if (guidesVisible) ({
                 val bookmark = state.savedBookmarkForOverlay.value
                 state.savedBookmarkForOverlay.value = null
                 if (bookmark != null) {
@@ -1894,7 +1934,7 @@ fun BrowserScreen(
                         tab = com.twinlore.app.domain.VaultTab.Guide
                     )
                 }
-            },
+            }) else null,
             onCloseDone = {
                 state.savedBookmarkForOverlay.value = null
             },
@@ -1906,6 +1946,7 @@ fun BrowserScreen(
             focusColor = focusColorBrowser,
             downloadingLabel = if (state.downloadIsBundle.value) "Downloading…" else "Downloading PDF…",
             savedLabel = when (state.pdfDownloadDoneBookmark.value?.fileType) {
+                "cbz" -> "CBZ saved"
                 "wheel" -> "Code wheel saved"
                 "htmlzip" -> "HTML page saved"
                 else -> "PDF saved"
@@ -1917,14 +1958,14 @@ fun BrowserScreen(
                 state.toastMessage.value = "Download cancelled"
             },
             doneBookmarkTitle = state.pdfDownloadDoneBookmark.value?.displayTitle,
-            onOpenDone = {
-                val tab = state.pdfDownloadDoneBookmark.value ?: return@PdfDownloadOverlay
+            onOpenDone = if (guidesVisible) (open@{
+                val tab = state.pdfDownloadDoneBookmark.value ?: return@open
                 state.pdfDownloadDoneBookmark.value = null
                 // HTML-bundle guides (code wheels / htmlzip) render through
                 // GuideScreen.activeWheelGuide, not the PDF viewer.
-                if (tab.fileType == "wheel" || tab.fileType == "htmlzip") {
+                if (tab.fileType in listOf("wheel", "htmlzip", "cbz")) {
                     mainViewModel.openWheelForVault(vaultId, tab)
-                    return@PdfDownloadOverlay
+                    return@open
                 }
                 // PDFs render through GuideScreen.activePdfGuide, not the
                 // MHT-only SingleGuideViewerScreen. openPdfForVault clears the
@@ -1933,7 +1974,7 @@ fun BrowserScreen(
                 // consumer polls the file, sets activePdfGuide, and flips the
                 // tab once the PDF is ready.
                 mainViewModel.openPdfForVault(vaultId, tab)
-            },
+            }) else null,
             onCloseDone = {
                 state.pdfDownloadDoneBookmark.value = null
             }
@@ -1948,10 +1989,10 @@ fun BrowserScreen(
                 state.toastMessage.value = "Image download cancelled"
             },
             doneMapName = state.imageDownloadDoneMapName.value,
-            onOpenDone = {
+            onOpenDone = if (imagesVisible) ({
                 state.imageDownloadDoneMapName.value = null
                 mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Map)
-            },
+            }) else null,
             onCloseDone = {
                 state.imageDownloadDoneMapName.value = null
             }

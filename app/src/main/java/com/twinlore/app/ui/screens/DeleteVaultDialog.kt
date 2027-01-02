@@ -54,7 +54,7 @@ fun DeleteVaultDialog(
         title = { Text("Delete") },
         text = {
             Text(
-                text = "Are you sure you want to delete \"${vault.displayName}\"?\n\nThis also removes its files from your library folder. Linked files in other folders are not affected. This cannot be undone.",
+                text = "Are you sure you want to delete \"${vault.displayName}\"?\n\nOnly verified Game Twin downloads and copies on this device can be removed. Originals and folders are kept. This cannot be undone.",
                 style = MaterialTheme.typography.bodyMedium
             )
         },

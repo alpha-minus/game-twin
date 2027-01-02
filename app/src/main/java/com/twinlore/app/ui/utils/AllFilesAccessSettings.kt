@@ -10,19 +10,23 @@ import android.provider.Settings
  * global list when the app-specific screen is unavailable. Shared by the ES-DE Live
  * setup screen and the library's All-Files prompt.
  */
-fun openAllFilesAccessSettings(context: Context) {
+fun openAllFilesAccessSettings(context: Context): Boolean {
     val pkgUri = Uri.parse("package:${context.packageName}")
     val appSpecific = Intent(
         Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkgUri
     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
         context.startActivity(appSpecific)
+        return true
     } catch (_: Exception) {
         try {
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
-        } catch (_: Exception) { /* no settings activity available */ }
+            return true
+        } catch (_: Exception) {
+            return false
+        }
     }
 }

@@ -1,59 +1,31 @@
 package com.twinlore.app.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.twinlore.app.data.ContentSources
 import com.twinlore.app.data.FocusColor
 import com.twinlore.app.data.GuideSeries
 import com.twinlore.app.data.SeriesMatchResult
+import com.twinlore.app.data.curatedIgnGuideUrl
 import com.twinlore.app.data.ignGuideUrl
-import com.twinlore.app.data.matchSeries
 import com.twinlore.app.data.neoseekerSearchUrl
 import com.twinlore.app.data.sanitiseSiteSearchName
 import com.twinlore.app.ui.LocalCachedFocusColor
-import com.twinlore.app.ui.components.SupportChip
-import com.twinlore.app.ui.theme.getFocusContainer
-import kotlinx.coroutines.delay
 
 /**
- * Dropdown menu shown when the user taps **Browse Guide** on the Guide tab picker.
+ * Source panel shown when the user taps **Browse Guide** on the Guide tab picker.
  *
  * Default rows (in order): GameFAQs, Neoseeker, IGN, Steam, Game manual (PDF).
  * Auto-detected rows are prepended when the vault name matches a curated source,
@@ -61,8 +33,9 @@ import kotlinx.coroutines.delay
  * the subtitle) to signal the curated recommendation: a [GuideSeries] match
  * (Direct → "Go to <title> walkthrough"; Hub → "Browse <series> walkthroughs"),
  * a StrategyWiki match, a GameFAQs featured-FAQ match, then a Steam Community
- * curated guide match. The GameFAQs and Steam auto rows open their specific
- * curated entry; the generic search rows below stay as fallbacks.
+ * curated guide match. Direct IGN and Neoseeker matches open the game wiki
+ * from a highlighted row. The menu uses the default source row when no direct
+ * IGN or Neoseeker match is available.
  *
  * On open, focus shifts to the first row so D-pad UP/DOWN works immediately.
  *
@@ -85,15 +58,19 @@ fun GuideFindMenu(
     onOpenSupportUrl: (String) -> Unit = {},
     onDownloadCodeWheel: (com.twinlore.app.data.codewheel.CodeWheelEntry) -> Unit = {},
 ) {
-    val seriesMatch = remember(gameName) { matchSeries(gameName) }
+    val seriesVm: GuideSeriesMatchViewModel = hiltViewModel()
+    val catalogRevision by seriesVm.catalogRevision.collectAsState()
+    val seriesMatch = remember(gameName, catalogRevision) { seriesVm.match(gameName) }
     val strategyWikiVm: StrategyWikiMatchViewModel = hiltViewModel()
-    val strategyWikiMatch = remember(gameName) { strategyWikiVm.match(gameName) }
+    val strategyWikiMatch = remember(gameName, catalogRevision) { strategyWikiVm.match(gameName) }
     val codeWheelVm: CodeWheelMatchViewModel = hiltViewModel()
-    val codeWheelMatch = remember(gameName) { codeWheelVm.match(gameName) }
+    val codeWheelMatch = remember(gameName, catalogRevision) { codeWheelVm.match(gameName) }
     val gameFaqsVm: GameFaqsMatchViewModel = hiltViewModel()
-    val gameFaqsMatch = remember(gameName) { gameFaqsVm.match(gameName) }
+    val gameFaqsMatch = remember(gameName, catalogRevision) { gameFaqsVm.match(gameName) }
     val steamGuideVm: SteamGuideMatchViewModel = hiltViewModel()
-    val steamGuideMatch = remember(gameName) { steamGuideVm.match(gameName) }
+    val steamGuideMatch = remember(gameName, catalogRevision) { steamGuideVm.match(gameName) }
+    val neoseekerVm: NeoseekerMatchViewModel = hiltViewModel()
+    val neoseekerMatch = remember(gameName) { neoseekerVm.match(gameName) }
 
     // Not a ViewModel: this is composed inside the fold panel's overlay
     // window too, where there is no activity for hiltViewModel() to scope
@@ -101,25 +78,19 @@ fun GuideFindMenu(
     val uiSettings = com.twinlore.app.ui.rememberAppUiSettings()
     val focusColorState by uiSettings.focusColor.collectAsState(initial = FocusColor.CRIMSON)
     val cachedFocusColor = LocalCachedFocusColor.current?.value
-    val focusColor = cachedFocusColor ?: focusColorState.color
+    val focusColor = com.twinlore.app.ui.theme.launchColor(cachedFocusColor ?: focusColorState.color, MaterialTheme.colorScheme.surface)
 
     // First row gets a dedicated requester so we can hand it focus when the menu opens.
     val firstRowFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            // DropdownMenu renders into a Popup; the row isn't attached until the next frame.
-            delay(50)
-            try { firstRowFocusRequester.requestFocus() } catch (_: Exception) {}
-        }
-    }
-
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(min = 280.dp, max = 380.dp),
-    ) {
+    if (!expanded) return
+    SourcePanel("Browse guides", onDismiss) {
         val safeName = gameName.trim()
+        val directIgnUrl = remember(safeName) { curatedIgnGuideUrl(safeName) }
         var firstRowConsumed = false
+        if (seriesMatch != null || strategyWikiMatch != null || codeWheelMatch != null ||
+            gameFaqsMatch != null || steamGuideMatch != null || directIgnUrl != null || neoseekerMatch != null) {
+            SourceHeading("Matches for this game")
+        }
 
         // Series row (optional, top) — highlighted with focus color to mark the curated match.
         if (seriesMatch != null) {
@@ -145,7 +116,7 @@ fun GuideFindMenu(
                 )
             }
             val seriesFaviconHost = hostOf(seriesMatch.series.hubUrl)
-            FindMenuRow(
+            VaultSourceRow(
                 label = label,
                 subtitle = subtitle,
                 onClick = { onPickUrl(url) },
@@ -171,7 +142,7 @@ fun GuideFindMenu(
                 }
                 append(" walkthrough")
             }
-            FindMenuRow(
+            VaultSourceRow(
                 label = AnnotatedString("StrategyWiki"),
                 subtitle = swSubtitle,
                 onClick = { onPickUrl(strategyWikiMatch.walkthroughUrl) },
@@ -194,7 +165,7 @@ fun GuideFindMenu(
                     append(codeWheelMatch.title)
                 }
             }
-            FindMenuRow(
+            VaultSourceRow(
                 label = AnnotatedString("Code Wheel"),
                 subtitle = cwSubtitle,
                 onClick = {
@@ -222,7 +193,7 @@ fun GuideFindMenu(
                 }
                 append(" walkthrough")
             }
-            FindMenuRow(
+            VaultSourceRow(
                 label = AnnotatedString("GameFAQs"),
                 subtitle = gfSubtitle,
                 onClick = { onPickUrl(gameFaqsMatch.faqUrl) },
@@ -246,7 +217,7 @@ fun GuideFindMenu(
                     append(steamGuideMatch.title)
                 }
             }
-            FindMenuRow(
+            VaultSourceRow(
                 label = AnnotatedString("Steam Community"),
                 subtitle = scSubtitle,
                 onClick = { onPickUrl(steamGuideMatch.guideUrl) },
@@ -260,7 +231,38 @@ fun GuideFindMenu(
             firstRowConsumed = true
         }
 
-        FindMenuRow(
+        if (directIgnUrl != null) {
+            VaultSourceRow(
+                label = AnnotatedString("IGN"),
+                subtitle = AnnotatedString("Go to walkthrough"),
+                onClick = { onPickUrl(directIgnUrl) },
+                focusColor = focusColor,
+                externalFocusRequester = if (!firstRowConsumed) firstRowFocusRequester else null,
+                highlighted = true,
+                faviconHost = "ign.com",
+                supportUrl = ContentSources.byFaviconHost("ign.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+            firstRowConsumed = true
+        }
+
+        if (neoseekerMatch != null) {
+            VaultSourceRow(
+                label = AnnotatedString("Neoseeker"),
+                subtitle = AnnotatedString("Go to ${neoseekerMatch.title} walkthrough"),
+                onClick = { onPickUrl(neoseekerMatch.url) },
+                focusColor = focusColor,
+                externalFocusRequester = if (!firstRowConsumed) firstRowFocusRequester else null,
+                highlighted = true,
+                faviconHost = "neoseeker.com",
+                supportUrl = ContentSources.byFaviconHost("neoseeker.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+            firstRowConsumed = true
+        }
+
+        SourceHeading("Search by game title")
+        VaultSourceRow(
             label = AnnotatedString("GameFAQs"),
             subtitle = AnnotatedString("Recommended for retro games"),
             onClick = { onPickUrl(gameFaqsSearchUrl(safeName)) },
@@ -270,32 +272,36 @@ fun GuideFindMenu(
             supportUrl = ContentSources.byFaviconHost("gamefaqs.gamespot.com")?.supportUrl,
             onOpenSupport = onOpenSupportUrl,
         )
-        FindMenuRow(
-            label = AnnotatedString("Neoseeker"),
-            subtitle = AnnotatedString("Recommended for retro games"),
-            onClick = { onPickUrl(neoseekerSearchUrl(safeName)) },
-            focusColor = focusColor,
-            faviconHost = "neoseeker.com",
-            supportUrl = ContentSources.byFaviconHost("neoseeker.com")?.supportUrl,
-            onOpenSupport = onOpenSupportUrl,
-        )
-        FindMenuRow(
-            label = AnnotatedString("IGN"),
-            subtitle = AnnotatedString("Game wiki & walkthrough"),
-            onClick = { onPickUrl(ignGuideUrl(safeName)) },
-            focusColor = focusColor,
-            faviconHost = "ign.com",
-            supportUrl = ContentSources.byFaviconHost("ign.com")?.supportUrl,
-            onOpenSupport = onOpenSupportUrl,
-        )
-        FindMenuRow(
+        if (neoseekerMatch == null) {
+            VaultSourceRow(
+                label = AnnotatedString("Neoseeker"),
+                subtitle = AnnotatedString("Recommended for retro games"),
+                onClick = { onPickUrl(neoseekerSearchUrl(safeName)) },
+                focusColor = focusColor,
+                faviconHost = "neoseeker.com",
+                supportUrl = ContentSources.byFaviconHost("neoseeker.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+        }
+        if (directIgnUrl == null) {
+            VaultSourceRow(
+                label = AnnotatedString("IGN"),
+                subtitle = AnnotatedString("Game wiki & walkthrough"),
+                onClick = { onPickUrl(ignGuideUrl(safeName)) },
+                focusColor = focusColor,
+                faviconHost = "ign.com",
+                supportUrl = ContentSources.byFaviconHost("ign.com")?.supportUrl,
+                onOpenSupport = onOpenSupportUrl,
+            )
+        }
+        VaultSourceRow(
             label = AnnotatedString("Steam Community Guides"),
             subtitle = AnnotatedString("Recommended for modern games"),
             onClick = { onPickUrl(buildSearchUrlForEngine(steamGuidesQuery(safeName))) },
             focusColor = focusColor,
             faviconHost = "steamcommunity.com",
         )
-        FindMenuRow(
+        VaultSourceRow(
             label = AnnotatedString("Game manual (PDF)"),
             subtitle = AnnotatedString("Search for an official PDF manual"),
             onClick = { onPickUrl(buildSearchUrlForEngine(gameManualPdfQuery(safeName))) },
@@ -303,99 +309,6 @@ fun GuideFindMenu(
             fallbackIcon = Icons.Filled.PictureAsPdf,
         )
     }
-}
-
-@Composable
-private fun FindMenuRow(
-    label: AnnotatedString,
-    subtitle: AnnotatedString,
-    onClick: () -> Unit,
-    focusColor: Color,
-    externalFocusRequester: FocusRequester? = null,
-    highlighted: Boolean = false,
-    faviconHost: String? = null,
-    fallbackIcon: ImageVector? = null,
-    supportUrl: String? = null,
-    onOpenSupport: (String) -> Unit = {},
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-
-    val rowBg = when {
-        isFocused -> focusColor.getFocusContainer()
-        highlighted -> focusColor.copy(alpha = 0.10f)
-        else -> Color.Transparent
-    }
-    // Titles always use the default theme color, including auto-detected
-    // (highlighted) rows — those are signalled by the tinted background and the
-    // accented game name in the subtitle, not an accent-colored title.
-    val labelColor = MaterialTheme.colorScheme.onSurface
-    val rowShape = RoundedCornerShape(8.dp)
-
-    val baseModifier = Modifier
-        .background(rowBg, rowShape)
-        .then(
-            if (isFocused) Modifier.border(2.dp, focusColor, rowShape) else Modifier
-        )
-        .then(
-            if (externalFocusRequester != null) Modifier.focusRequester(externalFocusRequester) else Modifier
-        )
-        .focusable(interactionSource = interactionSource)
-
-    DropdownMenuItem(
-        modifier = baseModifier,
-        leadingIcon = if (faviconHost != null || fallbackIcon != null) {
-            {
-                Box(
-                    modifier = Modifier.size(36.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (faviconHost != null) {
-                        com.twinlore.app.ui.components.SourceIcon(
-                            host = faviconHost,
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(6.dp)),
-                        )
-                    } else if (fallbackIcon != null) {
-                        Icon(
-                            imageVector = fallbackIcon,
-                            contentDescription = null,
-                            tint = if (highlighted && !isFocused) focusColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
-            }
-        } else null,
-        trailingIcon = if (supportUrl != null) {
-            {
-                SupportChip(
-                    onTap = { onOpenSupport(supportUrl) },
-                    contentDescription = "Support",
-                )
-            }
-        } else null,
-        text = {
-            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = labelColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-        onClick = onClick,
-    )
 }
 
 /** GameFAQs direct site search — the user explicitly requested this URL shape. */

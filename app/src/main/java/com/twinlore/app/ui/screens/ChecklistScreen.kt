@@ -1399,7 +1399,7 @@ private fun CreateTabSheet(
 }
 
 /** Compute visible sections/items applying hideCompleted + search filters. */
-private fun computeShownSections(
+internal fun computeShownSections(
     sectionsWithItems: List<ChecklistViewModel.SectionWithItems>,
     hideCompleted: Boolean,
     searchQuery: String,

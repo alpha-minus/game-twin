@@ -228,3 +228,64 @@ device sleeps. Re-pair via Developer options. The harness's cleanup trap
 (`dumpsys battery reset` on exit) won't run if the connection is fully
 dead; reset manually with `adb shell dumpsys battery reset` after
 reconnect.
+
+## Game Twin tutorial videos
+
+Start with the [visual direction and editing guide](tour/README.md) and [reference frames](tour/reference.jpg).
+
+The nine Tools previews and two tours use the same local sample game and captures.
+`TutorialCaptureTest` mounts Compose components in Robolectric with fixture data.
+The WebView pages, system prompts, game and hardware are illustrated examples.
+The portrait shot uses the phone configuration. No account, API key, ROM or player data is needed.
+
+Use JDK 17, the Android SDK, Python 3.10+ with Pillow, Inkscape, Noto Sans and
+Noto Sans Mono (Regular and Bold), FFmpeg with libx264 and ffprobe. Run from the repository root.
+
+```sh
+python3 scripts/render-previews.py app/build/tutorials
+./gradlew -PcaptureTutorials=true -PciTestGroup=remaining :app:testDebugUnitTest --tests '*TutorialCaptureTest.*'
+python3 scripts/tour/render.py app/build/tour-media --sheet
+python3 scripts/tour/render.py app/build/tour-media
+```
+
+Check the contact sheets for clipped labels, readable captions and alignment of touch
+indicators. Play the MP4s at normal speed to review timing. To render a subset, pass
+one or more clip names after the output directory, for example `preview_guides tour_essentials`.
+
+Each section in `scripts/tour/lessons.tsv` names a video. A line starting with
+`@` starts a chapter. The tab-separated cue fields are duration in whole seconds,
+scene name, caption, optional gesture (`x,y` or `hold:x,y`) and optional camera
+focus (`x,y,scale`). Coordinates use the 1200 × 960 capture, before scaling or
+adding captions. The renderer sets a keyframe on each chapter boundary and writes
+the chapter files alongside the videos. Use the same times for in-app playback and
+the README links.
+
+`promo-handheld.svg` defines the clamshell and its screen apertures. `scenes.py` places
+the game, overlays, phone and lighting and draws the shared caption band. `story.py`
+animates the sample documents and connects the captures. For Essentials,
+`essentials.py` combines the timeline with the camera moves, sample achievements,
+tool switches and guide styles. The animated
+intro, overlay, screenshot and device shots carry timed captions in that module.
+Keep the two tours independently paced when editing previews.
+
+After review, copy the MP4s to `tutorials/v1/` and both tour TSVs to
+`app/src/main/assets/`. Update the two duration labels in `strings.xml` and the
+preview durations in the README. Check the release after generating the index.
+
+```sh
+python3 scripts/tour/verify.py
+```
+
+
+### Updating tutorial videos without an APK release
+
+Commit the replacement MP4s in `tutorials/v1/` using the existing names. Run
+`python3 scripts/tutorial-manifest.py` from the repository root in a full checkout.
+Commit the generated `app/src/main/assets/tutorials-v1.json` separately. Publish both
+commits to the public Game Twin repository, preserving the media commit SHA
+(no squash or rebase after generating the index). Verify the pinned URLs before
+merging the index into `main`. Clients check that index on playback and fall back
+to their verified local copy or the index packaged in the app. Keep v1 compatible
+with older clients. Tours refresh only when the chapter file matches the one
+shipped with the app. Ship updated chapter files and durations with the next
+APK when changing the timeline. Use a new index version for incompatible changes.

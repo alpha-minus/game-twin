@@ -40,7 +40,6 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_DATA = "data"
         const val EXTRA_SAVE_DIR = "saveDir"
-        const val EXTRA_DISPLAY_ID = "displayId"
         // Identifies which caller requested the capture (e.g. "map", "ai") so the
         // result broadcast — which is sent package-wide and reaches every registered
         // receiver — is only consumed by the tab that asked for it.
@@ -85,7 +84,6 @@ class ScreenCaptureService : Service() {
     private var handlerThread: HandlerThread? = null
     private var handler: Handler? = null
     private var lastSaveDir: String? = null
-    private var lastDisplayId: Int = Display.DEFAULT_DISPLAY
     private var lastRequestTag: String? = null
 
     /**
@@ -131,11 +129,9 @@ class ScreenCaptureService : Service() {
         }
 
         val saveDir = intent.getStringExtra(EXTRA_SAVE_DIR)
-        val targetDisplayId = intent.getIntExtra(EXTRA_DISPLAY_ID, Display.DEFAULT_DISPLAY)
 
         if (saveDir != null) {
             lastSaveDir = saveDir
-            lastDisplayId = targetDisplayId
             lastRequestTag = intent.getStringExtra(EXTRA_REQUEST_TAG)
         }
 
@@ -217,12 +213,12 @@ class ScreenCaptureService : Service() {
 
     private fun captureFrame() {
         val saveDir = lastSaveDir ?: return
+        val requestTag = lastRequestTag
         val projection = mediaProjection ?: return
         val captureHandler = handler ?: return
 
         val displayManager = getSystemService(DisplayManager::class.java)
-        val targetDisplay = displayManager.getDisplay(lastDisplayId)
-            ?: displayManager.getDisplay(Display.DEFAULT_DISPLAY)
+        val targetDisplay = displayManager.getDisplay(Display.DEFAULT_DISPLAY)
 
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
@@ -283,7 +279,7 @@ class ScreenCaptureService : Service() {
 
                 sendBroadcast(Intent(ACTION_SCREENSHOT_TAKEN).apply {
                     putExtra(EXTRA_FILE_PATH, file.absolutePath)
-                    putExtra(EXTRA_REQUEST_TAG, lastRequestTag)
+                    putExtra(EXTRA_REQUEST_TAG, requestTag)
                     setPackage(packageName)
                 })
             } catch (e: Exception) {

@@ -15,7 +15,13 @@ import com.twinlore.app.data.LibraryViewMode
 import com.twinlore.app.data.LibraryBackgroundStyle
 import com.twinlore.app.data.HapticFeedbackIntensity
 import com.twinlore.app.data.CocoonLogParser
+import com.twinlore.app.data.AutomaticPlayHistory
 import com.twinlore.app.data.LastPlayedSource
+import com.twinlore.app.data.PlayHistoryFolder
+import com.twinlore.app.data.PlayHistoryScan
+import com.twinlore.app.data.PlayHistorySourceStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import com.twinlore.app.data.LandingEntry
 import com.twinlore.app.data.SearchEngine
 import com.twinlore.app.data.LedTurnOffTime
@@ -38,6 +44,7 @@ import com.twinlore.app.data.steam.SteamCredentials
 import com.twinlore.app.data.steam.SteamCredentialsRepository
 import com.twinlore.app.data.update.UpdateManager
 import com.twinlore.app.data.update.UpdateState
+import com.twinlore.app.domain.AppFeature
 import com.twinlore.app.domain.FilePickerViewMode
 import com.twinlore.app.domain.FilePickerSortField
 import com.twinlore.app.domain.LibrarySortField
@@ -100,6 +107,7 @@ class SettingsViewModel @Inject constructor(
     private val splashIconCache: com.twinlore.app.data.SplashIconCache,
     private val systemMetrics: SystemMetrics,
     private val journeyDataSource: com.twinlore.app.journey.data.JourneyDataSource,
+    private val automaticPlayHistory: AutomaticPlayHistory,
 ) : BaseViewModel() {
 
     /** Live integrity audit state. Idle until the user taps Rescan. */
@@ -455,7 +463,22 @@ class SettingsViewModel @Inject constructor(
      */
     fun setRaApiKeyOverride(value: String) {
         viewModelScope.launch {
-            raCredentialsRepository.setApiKeyOverride(value.ifBlank { null })
+            val key = value.trim().ifEmpty { null }
+            val account = raCredentialsRepository.getCredentials()
+            if (key != null && account != null && key != raCredentialsRepository.getCustomApiKey()) {
+                _raValidationState.value = RaValidationState.Loading
+                try {
+                    retroAchievementsApiClient.api.getUserSummary(account.username, key)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _raValidationState.value = RaValidationState.Error(classifyRaValidationError(e))
+                    return@launch
+                }
+                _raValidationState.value = RaValidationState.Success()
+            }
+            raCredentialsRepository.setApiKeyOverride(key)
+            if (key == null) _raValidationState.value = RaValidationState.Idle
         }
     }
 
@@ -480,6 +503,10 @@ class SettingsViewModel @Inject constructor(
                 k.isNotBlank() -> k
                 else -> raCredentialsRepository.getCustomApiKey()
                     ?: RetroAchievementsCredentialsRepository.BUNDLED_API_KEY
+            }
+            if (effectiveKey.isBlank()) {
+                _raValidationState.value = RaValidationState.Error("Save your API key before connecting")
+                return@launch
             }
             _raValidationState.value = RaValidationState.Loading
             // Username before this save, to detect an actual account change below.
@@ -696,6 +723,94 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    val automaticHistory = settingsRepository.automaticPlayHistory
+    val automaticHistoryWatch = settingsRepository.automaticPlayHistoryWatch
+    private val _playHistoryStatus = MutableStateFlow<List<PlayHistorySourceStatus>>(emptyList())
+    val playHistoryStatus = _playHistoryStatus.asStateFlow()
+    private val _historyScan = MutableStateFlow<PlayHistoryScan?>(null)
+    val historyScan = _historyScan.asStateFlow()
+    private val _historyScanning = MutableStateFlow(false)
+    val historyScanning = _historyScanning.asStateFlow()
+    private val _historyScanFailed = MutableStateFlow(false)
+    val historyScanFailed = _historyScanFailed.asStateFlow()
+    private var historyScanJob: Job? = null
+    private var playHistoryMediaJob: Job? = null
+
+    internal suspend fun exportPlayHistoryDiagnostics(uri: Uri) = automaticPlayHistory.exportDiagnostics(uri)
+
+    fun updatePlayHistoryStatus() {
+        viewModelScope.launch {
+            if (automaticPlayHistory.isEnabled()) _playHistoryStatus.value = automaticPlayHistory.status()
+        }
+    }
+
+    fun hasPlayHistoryStorageAccess(): Boolean =
+        com.twinlore.app.data.esde.EsdeFsAccess.isGranted()
+
+    fun scanPlayHistory(folder: PlayHistoryFolder? = null) {
+        if (historyScanJob?.isActive == true) return
+        _historyScan.value = null
+        _historyScanFailed.value = false
+        _historyScanning.value = true
+        historyScanJob = viewModelScope.launch {
+            try {
+                if (!hasPlayHistoryStorageAccess()) {
+                    settingsRepository.setAllFilesPromptDeclined(true)
+                }
+                val result = automaticPlayHistory.scan(folder)
+                _playHistoryStatus.value = result.sources
+                _historyScan.value = result
+                if (result.ready) reconcilePlayHistoryMedia()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                automaticPlayHistory.recordDiagnostic("scan error", e.javaClass.simpleName)
+                android.util.Log.w("SettingsViewModel", "Play history scan failed", e)
+                _historyScanFailed.value = true
+            } finally {
+                _historyScanning.value = false
+            }
+        }
+    }
+
+    fun dismissPlayHistoryScan() {
+        historyScanJob?.cancel()
+        _historyScanning.value = false
+        _historyScan.value = null
+        _historyScanFailed.value = false
+    }
+
+    fun useManualPlayHistory() {
+        dismissPlayHistoryScan()
+        viewModelScope.launch {
+            automaticPlayHistory.stop()
+            reconcilePlayHistoryMedia()
+        }
+    }
+
+    fun setAutomaticHistoryWatch(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutomaticPlayHistoryWatch(enabled) }
+    }
+
+    private fun reconcilePlayHistoryMedia() {
+        playHistoryMediaJob?.cancel()
+        playHistoryMediaJob = viewModelScope.launch {
+            try {
+                mediaSearchPathRepository.syncAutoFromSettings()
+                mediaSearchPathRepository.getAll().filter {
+                    it.origin in setOf(
+                        com.twinlore.app.domain.MediaSearchPath.Origin.AUTO_ESDE,
+                        com.twinlore.app.domain.MediaSearchPath.Origin.AUTO_COCOON,
+                    ) && !it.disabled && it.lastScannedAt == null
+                }.forEach { mediaIndexer.rebuildOne(it.id) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("SettingsViewModel", "Play history media paths could not be indexed", e)
+            }
+        }
+    }
+
     fun setLastPlayedSource(source: LastPlayedSource) {
         viewModelScope.launch { settingsRepository.selectLastPlayedSource(source) }
     }
@@ -902,29 +1017,19 @@ class SettingsViewModel @Inject constructor(
     }
 
     // --- AI assistant ---
-    val aiBottomTabVisible: StateFlow<Boolean> = settingsRepository.aiBottomTabVisible
-        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
-
-    fun setAiBottomTabVisible(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setAiBottomTabVisible(enabled) }
-    }
-
-    val achievementsTabVisible: StateFlow<Boolean> = settingsRepository.achievementsTabVisible
-        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
-
-    /**
-     * The same setting, null until the stored value actually arrives.
-     *
-     * [achievementsTabVisible] starts on the default (true) while DataStore is still being read,
-     * which is right for a toggle row (it shows the default it would apply) and wrong for anything
-     * that hides itself when the feature is off: a user who had turned it off saw the control flash
-     * on at every cold start. Null lets such a caller tell "off" from "not known yet".
-     */
-    val achievementsTabVisibleOrNull: StateFlow<Boolean?> = settingsRepository.achievementsTabVisible
+    val visibleFeatures = settingsRepository.visibleFeatures
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    fun setAchievementsTabVisible(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setAchievementsTabVisible(enabled) }
+    fun restoreCustomFeatures() {
+        viewModelScope.launch { settingsRepository.restoreCustomFeatures() }
+    }
+
+    fun setVisibleFeatures(features: Set<AppFeature>) {
+        viewModelScope.launch { settingsRepository.setVisibleFeatures(features) }
+    }
+
+    fun setFeatureVisible(feature: AppFeature, enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setFeatureVisible(feature, enabled) }
     }
 
     val appWallpaperImage: StateFlow<String?> = settingsRepository.appWallpaperImage
@@ -940,9 +1045,7 @@ class SettingsViewModel @Inject constructor(
 
     fun setGeminiApiKey(value: String) {
         viewModelScope.launch {
-            settingsRepository.setGeminiApiKey(if (value.isBlank()) null else value)
-            // Entering a key implies the user wants the assistant — surface the tab.
-            if (value.isNotBlank()) settingsRepository.setAiBottomTabVisible(true)
+            settingsRepository.setGeminiApiKey(value.trim().ifEmpty { null })
         }
     }
 
@@ -1125,31 +1228,61 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    suspend fun customHome(parent: Uri) = homeFolderSetupCoordinator.customHome(parent)
+
+    suspend fun useDefaultHome(): Boolean {
+        if (settingsRepository.homeFolderUri.first() != null ||
+            storageFolderMigrationCoordinator.countMigratableFiles() != 0
+        ) return false
+        val home = homeFolderSetupCoordinator.defaultHome()
+        if (findLibrarySnapshot(home) != 0) return false
+        switchStorageWithoutMigration(home)
+        return true
+    }
+
     /** Persist a SAF tree URI as the storage folder and take persistable permission. */
     suspend fun pickHomeFolder(uri: Uri) = homeFolderSetupCoordinator.useSafTree(uri)
 
-    /** Number of resource_files rows that would be migrated (homeRelativePath set). */
-    suspend fun countMigratableFiles(): Int = storageFolderMigrationCoordinator.countMigratableFiles()
+    val internalLibraryUri: Uri get() = settingsRepository.internalLibraryUri
 
-    /**
-     * Copy every storage-rooted file from [oldTreeUri] to [newTreeUri], updating
-     * `resource_files` rows to point at their new location, and persist [newTreeUri]
-     * as the active storage folder. The caller must have already taken persistable
-     * permission for [newTreeUri] (the SAF picker callback does this).
-     */
+    fun isDefaultHome(uri: Uri) = libraryFolderManager.isDefaultHome(uri)
+
+    suspend fun prepareInternalLibrary(): Uri = withContext(Dispatchers.IO) {
+        settingsRepository.ensureInternalLibraryDirectory()
+        internalLibraryUri
+    }
+
+    /** Serialize the storage switch with automatic snapshot saves. */
     suspend fun migrateStorageFolder(
         oldTreeUri: Uri,
         newTreeUri: Uri,
         progress: (com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress) -> Unit
-    ): Int = storageFolderMigrationCoordinator.migrate(oldTreeUri, newTreeUri, progress)
+    ): Int = libraryAutoSaveObserver.exclusive {
+        val migrated = storageFolderMigrationCoordinator.migrate(oldTreeUri, newTreeUri,
+            persist = { libraryAutoSaveObserver.saveLocked(newTreeUri) }, progress = progress)
+        refreshLibraryMediaSearchPaths()
+        migrated
+    }
 
     /**
      * Switch the active storage folder to [newTreeUri] without copying any files.
      * Existing rows pinned to the old tree will fail to resolve until the user
      * moves them manually. Caller must have warned the user.
      */
-    suspend fun switchStorageWithoutMigration(newTreeUri: Uri) =
+    suspend fun switchStorageWithoutMigration(newTreeUri: Uri) {
         storageFolderMigrationCoordinator.switchWithoutMigration(newTreeUri)
+        refreshLibraryMediaSearchPaths()
+    }
+
+    private suspend fun refreshLibraryMediaSearchPaths() {
+        try {
+            mediaSearchPathRepository.syncAutoFromSettings()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("Storage", "Could not refresh library media paths", e)
+        }
+    }
 
     /**
      * Wipe all library metadata: vaults, saved tabs, markers, bookmarks, etc.
@@ -1157,10 +1290,13 @@ class SettingsViewModel @Inject constructor(
      * snapshot from the library folder so the storage folder reflects the
      * cleared state immediately. Other devices' snapshots in the same folder
      * are not ours to touch. Per-vault file folders are NOT touched — call
-     * [deleteAllFilesInStorageFolder] separately if the user also asked to
+     * [deleteResetDownloads] separately if the user also asked to
      * delete the on-disk content.
      */
+    private var resetCandidates = emptyList<com.twinlore.app.data.local.ResourceFileEntity>()
+
     suspend fun resetLibraryMetadata() {
+        resetCandidates = vaultRepository.storageResources()
         vaultRepository.deleteAllVaults()
         runCatching {
             val deviceId = settingsRepository.getOrCreateDeviceId()
@@ -1169,15 +1305,10 @@ class SettingsViewModel @Inject constructor(
         com.twinlore.app.ui.utils.ImagePathUtils.invalidateAllCache()
     }
 
-    /**
-     * Delete every immediate child of the current storage folder (file://
-     * tree or content:// SAF tree). The folder itself is preserved so the
-     * persistable SAF permission survives. Returns the number of children
-     * deleted. Returns 0 silently if no storage folder is configured.
-     */
-    suspend fun deleteAllFilesInStorageFolder(): Int {
-        val uri = settingsRepository.homeFolderUri.first()?.let(Uri::parse) ?: return 0
-        return libraryFolderManager.deleteAllChildrenIn(uri)
+    suspend fun deleteResetDownloads(): Int {
+        val candidates = resetCandidates
+        resetCandidates = emptyList()
+        return vaultRepository.removeResetFiles(candidates)
     }
 
     /**

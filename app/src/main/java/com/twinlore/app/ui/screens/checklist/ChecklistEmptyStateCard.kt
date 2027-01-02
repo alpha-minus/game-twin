@@ -1,6 +1,14 @@
 package com.twinlore.app.ui.screens.checklist
 
+import androidx.compose.ui.res.stringResource
+import com.twinlore.app.R
+import com.twinlore.app.domain.AppFeature
+import com.twinlore.app.ui.screens.FeaturePreviewButton
+
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,22 +51,23 @@ fun ChecklistEmptyStateCard(
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Primary action: prominent filled button so first-timers know
-            // where to start. The three alternates are stacked full-width
-            // text buttons that read as a quiet menu of "other ways" rather
-            // than a competing row of equal-weight controls.
-            Button(
-                onClick = onAddSection,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onAddSection,
+                    modifier = Modifier.weight(1f).then(
                         if (primaryButtonFocusRequester != null) Modifier.focusRequester(primaryButtonFocusRequester)
                         else Modifier
                     ),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Add section")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add section")
+                }
+                FeaturePreviewButton(AppFeature.CHECKLISTS)
             }
             Spacer(Modifier.height(8.dp))
             EmptyStateAltAction(
@@ -75,7 +84,7 @@ fun ChecklistEmptyStateCard(
             )
             EmptyStateAltAction(
                 icon = Icons.Default.AutoAwesome,
-                label = "Generate with AI",
+                label = stringResource(R.string.feature_checklist_external_ai),
                 onClick = onAiPrompt,
             )
         }

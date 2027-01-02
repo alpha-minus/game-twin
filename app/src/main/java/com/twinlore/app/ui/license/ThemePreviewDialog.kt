@@ -75,158 +75,7 @@ fun ThemePreviewDialog(
         onDismissRequest = onDismiss,
         title = { Text("${icon.displayName} theme") },
         text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            ) {
-                val captionStyle = MaterialTheme.typography.bodySmall
-                val captionColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                // App icon + emblem side by side: the icon as the launcher shows
-                // it, the emblem leading a mock of the library top bar (its real
-                // action glyphs, dimmed) so it is obvious WHERE the emblem lives.
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Image(
-                            painter = painterResource(icon.previewRes),
-                            contentDescription = "${icon.displayName} app icon",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(RoundedCornerShape(16.dp)),
-                        )
-                        Text(
-                            "App icon",
-                            style = captionStyle,
-                            color = captionColor,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.Black),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Image(
-                                painter = painterResource(icon.emblemRes),
-                                contentDescription = "${icon.displayName} library emblem",
-                                colorFilter = if (icon.emblemTinted) {
-                                    ColorFilter.tint(MaterialTheme.colorScheme.primary)
-                                } else {
-                                    null
-                                },
-                                modifier = Modifier
-                                    .padding(start = 10.dp)
-                                    .size(32.dp),
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .padding(end = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                            ) {
-                                listOf(
-                                    Icons.Default.Search,
-                                    Icons.Default.Add,
-                                    Icons.Default.Timeline,
-                                    Icons.Default.Settings,
-                                ).forEach { glyph ->
-                                    Icon(
-                                        imageVector = glyph,
-                                        contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.45f),
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            "Library top bar",
-                            style = captionStyle,
-                            color = captionColor,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                }
-                // The splash, as it really opens: the live LibraryPreloadSplash
-                // (animated backdrop, glowing logo, themed loading line) laid out
-                // at phone size and scaled down into a little bezel-framed screen.
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 108.dp, height = 192.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(
-                                width = 2.dp,
-                                color = Color.White.copy(alpha = 0.15f),
-                                shape = RoundedCornerShape(14.dp),
-                            )
-                            .background(Color(icon.splashBgColor)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .requiredSize(width = 360.dp, height = 640.dp)
-                                .graphicsLayer(scaleX = 0.3f, scaleY = 0.3f),
-                        ) {
-                            LibraryPreloadSplash(
-                                preloadOverlayAlpha = 1f,
-                                logoRes = icon.splashLogoRes,
-                                bgColor = icon.splashBgColor,
-                                backdropIcon = icon,
-                            )
-                        }
-                    }
-                    Text(
-                        "Splash screen",
-                        style = captionStyle,
-                        color = captionColor,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                when {
-                    pixelLocked -> Text(
-                        "The Pixel theme is free, but you have to earn it: reach a " +
-                            "high score of $PIXEL_UNLOCK_TAP_SCORE in the tapping game " +
-                            "(in the download guide view) to unlock it.",
-                        modifier = Modifier.testTag("theme_preview_pixel_hint"),
-                    )
-                    premiumLocked -> Text(
-                        "Part of the ${icon.requiredTier.tierDisplayName()}. It changes the app " +
-                            "icon, the library emblem and the splash screen, and it is a " +
-                            "thank-you to everyone who supports Game Twin.",
-                    )
-                    onApply != null -> Text(
-                        "Changes the app icon, the library emblem and the splash screen. " +
-                            "Applying will close Game Twin; reopen it to see the new look.",
-                    )
-                    else -> Text(
-                        "Changes the app icon, the library emblem and the splash screen.",
-                    )
-                }
-                if (!pixelLocked && !premiumLocked) {
-                    Text(
-                        "To display the icon in the dock in Cocoon go to " +
-                            "Settings->Personalization->Dock Style->Icon Pack->Game Twin",
-                        style = captionStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                    )
-                }
-            }
+            ThemePreviewContent(icon, pixelLocked, premiumLocked, onApply != null)
         },
         confirmButton = {
             when {
@@ -338,5 +187,165 @@ internal fun ThemePreviewHost(
             settingsViewModel = settingsViewModel,
             onDismiss = { showActivate = false },
         )
+    }
+}
+
+@Composable
+internal fun ThemePreviewContent(
+    icon: AppIcon,
+    pixelLocked: Boolean,
+    premiumLocked: Boolean,
+    canApply: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.verticalScroll(rememberScrollState()),
+    ) {
+        val captionStyle = MaterialTheme.typography.bodySmall
+        val captionColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+        // App icon + emblem side by side: the icon as the launcher shows
+        // it, the emblem leading a mock of the library top bar (its real
+        // action glyphs, dimmed) so it is obvious WHERE the emblem lives.
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(
+                    painter = painterResource(icon.previewRes),
+                    contentDescription = "${icon.displayName} app icon",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(16.dp)),
+                )
+                Text(
+                    "App icon",
+                    style = captionStyle,
+                    color = captionColor,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.weight(1f),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Image(
+                        painter = painterResource(icon.emblemRes),
+                        contentDescription = "${icon.displayName} library emblem",
+                        colorFilter = if (icon.emblemTinted) {
+                            ColorFilter.tint(MaterialTheme.colorScheme.primary)
+                        } else {
+                            null
+                        },
+                        modifier = Modifier
+                            .padding(start = 10.dp)
+                            .size(32.dp),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        listOf(
+                            Icons.Default.Search,
+                            Icons.Default.Add,
+                            Icons.Default.Timeline,
+                            Icons.Default.Settings,
+                        ).forEach { glyph ->
+                            Icon(
+                                imageVector = glyph,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.45f),
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "Library top bar",
+                    style = captionStyle,
+                    color = captionColor,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        // The splash, as it really opens: the live LibraryPreloadSplash
+        // (animated backdrop, glowing logo, themed loading line) laid out
+        // at phone size and scaled down into a little bezel-framed screen.
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 108.dp, height = 192.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(
+                        width = 2.dp,
+                        color = Color.White.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    .background(Color(icon.splashBgColor)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .requiredSize(width = 360.dp, height = 640.dp)
+                        .graphicsLayer(scaleX = 0.3f, scaleY = 0.3f),
+                ) {
+                    LibraryPreloadSplash(
+                        preloadOverlayAlpha = 1f,
+                        backdropIcon = icon,
+                    )
+                }
+            }
+            Text(
+                "Splash screen",
+                style = captionStyle,
+                color = captionColor,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        when {
+            pixelLocked -> Text(
+                "The Pixel theme is free, but you have to earn it: reach a " +
+                    "high score of $PIXEL_UNLOCK_TAP_SCORE in the tapping game " +
+                    "(in the download guide view) to unlock it.",
+                modifier = Modifier.testTag("theme_preview_pixel_hint"),
+            )
+            premiumLocked -> Text(
+                "Part of the ${icon.requiredTier.tierDisplayName()}. It changes the app " +
+                    "icon, the library emblem and the splash screen, and it is a " +
+                    "thank-you to everyone who supports Game Twin.",
+            )
+            canApply -> Text(
+                "Changes the app icon, the library emblem and the splash screen. " +
+                    "Applying will close Game Twin; reopen it to see the new look.",
+            )
+            else -> Text(
+                "Changes the app icon, the library emblem and the splash screen.",
+            )
+        }
+        if (!pixelLocked && !premiumLocked) {
+            Text(
+                "To display the icon in the dock in Cocoon go to " +
+                    "Settings->Personalization->Dock Style->Icon Pack->Game Twin",
+                style = captionStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            )
+        }
     }
 }

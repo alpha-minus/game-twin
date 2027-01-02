@@ -153,6 +153,7 @@ import com.twinlore.app.ui.navigation.NavigableButton
 import com.twinlore.app.di.GameNameSuggestionEntryPoint
 import com.twinlore.app.ui.theme.getContrastingTextColor
 import com.twinlore.app.ui.theme.ChecklistColorPalette
+import com.twinlore.app.domain.AppFeature
 import com.twinlore.app.domain.ChecklistTab
 import com.twinlore.app.domain.RaAchievementSortField
 import com.twinlore.app.domain.RaAchievementSorter
@@ -259,6 +260,8 @@ fun RetroAchievementContent(
     bottomBarFocusRequester: androidx.compose.ui.focus.FocusRequester? = null
 ) {
     val settingsVm = settingsViewModel ?: hiltViewModel()
+    val visibleFeatures by settingsVm.visibleFeatures.collectAsState()
+    val checklistsVisible = AppFeature.CHECKLISTS in visibleFeatures.orEmpty()
     val progress by viewModel.progress.collectAsState()
     val loading by viewModel.loading.collectAsState()
     val error by viewModel.error.collectAsState()
@@ -593,8 +596,6 @@ fun RetroAchievementContent(
                                         focusRequester = gridFocusRequester,
                                         iconSize = 28.dp
                                     )
-                                    // Achievement journey (hot action). No key gating here: the
-                                    // Journey screen renders its own Locked state.
                                     if (raGameId != null && mainViewModel != null) {
                                         NavigableActionButton(
                                             icon = Icons.Default.Timeline,
@@ -661,8 +662,7 @@ fun RetroAchievementContent(
                                                 },
                                                 leadingIcon = { Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(20.dp)) }
                                             )
-                                            // Copy to checklist
-                                            DropdownMenuItem(
+                                            if (checklistsVisible) DropdownMenuItem(
                                                 text = { Text("Copy to checklist", style = MaterialTheme.typography.bodySmall) },
                                                 onClick = {
                                                     bulkChecklistList = filteredAchievements
@@ -828,12 +828,10 @@ fun RetroAchievementContent(
                         selectedContainerColor = accentColor,
                         selectedLabelColor = sheetBg
                     )
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    AchievementFilterRow(
+                        shownCount = filteredAchievements.size,
+                        textColor = sheetText,
+                        modifier = Modifier.padding(vertical = 4.dp),
                     ) {
                         var sortExpanded by remember { mutableStateOf(false) }
                         val sortChipInteraction = remember { MutableInteractionSource() }
@@ -892,13 +890,6 @@ fun RetroAchievementContent(
                                 }
                             }
                         }
-                        // Count for whichever type the chip is currently showing, so the number
-                        // always describes the list you are about to see.
-                        val typeCount = remember(p.achievements, typeFilter) {
-                            if (typeFilter == com.twinlore.app.domain.RaAchievementTypeFilter.ALL) 0
-                            else p.achievements.count { typeFilter.matches(it.type) }
-                        }
-                        val lockedCount = p.achievements.count { it.dateAwarded == null }
                         val typeChipInteraction = remember { MutableInteractionSource() }
                         val typeChipFocused by typeChipInteraction.collectIsFocusedAsState()
                         Box(
@@ -928,7 +919,7 @@ fun RetroAchievementContent(
                                 onClick = { viewModel.cycleAchievementTypeFilter() },
                                 label = {
                                     Text(
-                                        typeFilter.label + if (typeCount > 0) " $typeCount" else "",
+                                        typeFilter.label,
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                 },
@@ -987,7 +978,7 @@ fun RetroAchievementContent(
                                 leadingIcon = {
                                     Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp), tint = if (filterLockedOnly) sheetBg else sheetText)
                                 },
-                                label = { Text("Locked Only${if (lockedCount > 0) " $lockedCount" else ""}", style = MaterialTheme.typography.labelSmall) },
+                                label = { Text("Locked only", style = MaterialTheme.typography.labelSmall) },
                                 modifier = Modifier.height(28.dp),
                                 colors = chipColors
                             )
@@ -997,8 +988,7 @@ fun RetroAchievementContent(
 
                         // A search that matches nothing would otherwise leave the header and the
                         // chips standing over an empty page, which reads as a load that failed
-                        // rather than as an answer. The other filters have their counts on their
-                        // own chips, so this is the one case that needs saying out loud.
+                        // rather than as an answer.
                         if (filteredAchievements.isEmpty() && searchQuery.isNotBlank()) {
                             item(key = "no-search-matches") {
                                 Text(
@@ -1153,7 +1143,7 @@ fun RetroAchievementContent(
         )
     }
 
-    if (showBulkChecklistConfirm) {
+    if (checklistsVisible && showBulkChecklistConfirm) {
         AlertDialog(
             onDismissRequest = { showBulkChecklistConfirm = false },
             containerColor = sheetBg,
@@ -1191,7 +1181,7 @@ fun RetroAchievementContent(
             title = { Text("View Achievement Guide", color = sheetText) },
             text = {
                 Text(
-                    "Open the RetroAchievements community guide for this game in the Browser tab?",
+                    "Open the RetroAchievements community guide for this game?",
                     color = sheetText
                 )
             },

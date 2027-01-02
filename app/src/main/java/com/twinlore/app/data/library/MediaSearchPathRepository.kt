@@ -3,7 +3,12 @@ package com.twinlore.app.data.library
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import com.twinlore.app.data.AutomaticPlayHistory
+import com.twinlore.app.data.LastPlayedSource
 import com.twinlore.app.data.SettingsRepository
+import com.twinlore.app.data.esde.EsdeFsAccess
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.twinlore.app.data.local.MediaSearchIndexDao
 import com.twinlore.app.data.local.MediaSearchPathDao
 import com.twinlore.app.data.local.MediaSearchPathEntity
@@ -35,6 +40,7 @@ class MediaSearchPathRepository(
     private val context: Context? = null,
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val mapThumbnailCache: MapThumbnailCache? = null,
+    private val automaticPlayHistory: AutomaticPlayHistory? = null,
 ) {
     @Inject
     constructor(
@@ -48,7 +54,8 @@ class MediaSearchPathRepository(
         settings: SettingsRepository,
         @ApplicationContext context: Context,
         mapThumbnailCache: MapThumbnailCache,
-    ) : this(pathDao, indexDao, dirDao, resourceDao, savedTabDao, savedMapDao, vaultRepo, settings, context, clock = { System.currentTimeMillis() }, mapThumbnailCache = mapThumbnailCache)
+        automaticPlayHistory: AutomaticPlayHistory,
+    ) : this(pathDao, indexDao, dirDao, resourceDao, savedTabDao, savedMapDao, vaultRepo, settings, context, clock = { System.currentTimeMillis() }, mapThumbnailCache = mapThumbnailCache, automaticPlayHistory = automaticPlayHistory)
 
     suspend fun getAll(): List<MediaSearchPath> = withContext(Dispatchers.IO) {
         pathDao.getAll().map { it.toDomain() }
@@ -118,7 +125,7 @@ class MediaSearchPathRepository(
             "content" -> {
                 val ctx = context ?: return com.twinlore.app.domain.MediaSearchPathStatus.Missing
                 val doc = try {
-                    DocumentFile.fromTreeUri(ctx, uri)
+                    exactTree(ctx, uri)
                 } catch (_: Exception) {
                     return com.twinlore.app.domain.MediaSearchPathStatus.Missing
                 }
@@ -149,20 +156,46 @@ class MediaSearchPathRepository(
      * - Otherwise, remove any AUTO row of that origin.
      * Idempotent.
      */
-    suspend fun syncAutoFromSettings() = withContext(Dispatchers.IO) {
-        reconcileAuto(MediaSearchPath.Origin.AUTO_ESDE, settings.esdeFolderUri.first()?.takeIf { it.isNotBlank() }?.let { resolveDownloadedMediaUri(it) })
-        reconcileAuto(MediaSearchPath.Origin.AUTO_COCOON, settings.cocoonFolderUri.first()?.takeIf { it.isNotBlank() }?.let { resolveDownloadedMediaUri(it) })
-        reconcileAuto(MediaSearchPath.Origin.AUTO_HOME, settings.homeFolderUri.first()?.takeIf { it.isNotBlank() })
+    private val autoPathsMutex = Mutex()
+
+    suspend fun syncAutoFromSettings() = autoPathsMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val esde = settings.esdeFolderUri.first()?.takeIf { it.isNotBlank() }
+            val cocoon = settings.cocoonFolderUri.first()?.takeIf { it.isNotBlank() }
+            val automatic = automaticPlayHistory?.takeIf { it.isEnabled() }?.mediaRoots()
+            val esdeMedia = (automatic?.get(LastPlayedSource.ES_DE) ?: esde)?.let { resolveDownloadedMediaUri(it) }
+            val cocoonMedia = (automatic?.get(LastPlayedSource.COCOON) ?: cocoon)?.let { resolveDownloadedMediaUri(it) }
+            // An unmounted card can come back with its index intact.
+            if (esde != null || automatic == null || esdeMedia != null) {
+                reconcileAuto(MediaSearchPath.Origin.AUTO_ESDE, esdeMedia, preserveManual = automatic != null)
+            }
+            if (cocoon != null || automatic == null || cocoonMedia != null) {
+                reconcileAuto(MediaSearchPath.Origin.AUTO_COCOON, cocoonMedia, preserveManual = automatic != null)
+            }
+            reconcileAuto(MediaSearchPath.Origin.AUTO_HOME, settings.homeFolderUri.first()?.takeIf { it.isNotBlank() })
+        }
     }
 
     private suspend fun reconcileAuto(
         origin: MediaSearchPath.Origin,
         expectedUri: String?,
+        preserveManual: Boolean = false,
     ) {
         val existing = pathDao.findByOrigin(origin.raw)
         if (expectedUri == null) {
             if (existing != null) pathDao.deleteById(existing.id)
             return
+        }
+        if (preserveManual) {
+            val expectedPath = mediaFilesystemPath(expectedUri)
+            val manual = pathDao.getAll().firstOrNull {
+                it.origin == MediaSearchPath.Origin.MANUAL.raw &&
+                    (it.uri == expectedUri || (expectedPath != null && mediaFilesystemPath(it.uri) == expectedPath))
+            }
+            if (manual != null) {
+                if (existing != null) pathDao.deleteById(existing.id)
+                return
+            }
         }
         if (existing == null) {
             // Consolidate with any pre-existing MANUAL row sharing this URI
@@ -246,6 +279,18 @@ class MediaSearchPathRepository(
         mapThumbnailCache?.invalidateAll(affected)
     }
 
+    private fun mediaFilesystemPath(value: String): String? {
+        val uri = Uri.parse(value)
+        return when {
+            uri.scheme == "file" -> uri.path
+            uri.authority == "com.android.externalstorage.documents" -> {
+                val id = runCatching { android.provider.DocumentsContract.getDocumentId(uri) }.getOrNull()
+                id?.let { EsdeFsAccess.docIdToFsPath(it) } ?: EsdeFsAccess.rootPath(uri)
+            }
+            else -> null
+        }
+    }
+
     private fun resolveDownloadedMediaUri(parent: String): String? {
         val parentUri = Uri.parse(parent)
         return when (parentUri.scheme) {
@@ -255,7 +300,7 @@ class MediaSearchPathRepository(
             }
             "content" -> {
                 val ctx = context ?: return null
-                val tree = DocumentFile.fromTreeUri(ctx, parentUri) ?: return null
+                val tree = exactTree(ctx, parentUri) ?: return null
                 tree.findFile("downloaded_media")?.takeIf { it.isDirectory }?.uri?.toString()
             }
             else -> null

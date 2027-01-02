@@ -51,7 +51,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusRequester
@@ -62,6 +61,7 @@ import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.twinlore.app.data.LandingEntry
@@ -70,7 +70,6 @@ import com.twinlore.app.domain.GuideFileType
 import com.twinlore.app.domain.SavedTab
 import com.twinlore.app.domain.Vault
 import com.twinlore.app.ui.MainViewModel
-import com.twinlore.app.ui.navigation.NavigableButton
 import com.twinlore.app.ui.utils.performHapticFeedback
 import com.twinlore.app.ui.utils.runWithHapticAndLed
 import com.twinlore.app.ui.utils.FeedbackEvent
@@ -124,6 +123,8 @@ internal fun GuidePickerContent(
     coroutineScope: kotlinx.coroutines.CoroutineScope,
     updateInteraction: () -> Unit,
     onOpenBookmark: (SavedTab) -> Unit,
+    onCbzImportStarted: () -> Unit,
+    onCbzImportFinished: (SavedTab?) -> Unit,
     onRename: (SavedTab, String) -> Unit,
     onDelete: (SavedTab) -> Unit,
     onDismiss: () -> Unit,
@@ -133,6 +134,22 @@ internal fun GuidePickerContent(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+
+    @Composable
+    fun OriginalPageItem(type: GuideFileType, url: String, dismiss: () -> Unit) {
+        if (type == GuideFileType.LINK || !android.webkit.URLUtil.isNetworkUrl(url)) return
+        DropdownMenuItem(
+            text = { Text("Visit original page") },
+            onClick = {
+                FeedbackManager.play(view, FeedbackEvent.CONFIRM)
+                dismiss()
+                mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
+                mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                updateInteraction()
+            }
+        )
+    }
+
     val pageGroupEntryDao = remember {
         EntryPoints.get(context.applicationContext, PageGroupEntryDaoEntryPoint::class.java).pageGroupEntryDao()
     }
@@ -152,14 +169,12 @@ internal fun GuidePickerContent(
     val ledSaturationBoost by settingsViewModel.ledSaturationBoost.collectAsState(initial = 0.75f)
     val ledTurnOffTime by settingsViewModel.ledTurnOffTime.collectAsState(initial = LedTurnOffTime.SEC_15)
     val palette = LocalThemePalette.current
-    val isDarkTheme = palette.isDark
     // Match PDF/HTML guide top bar (not MaterialTheme.surface — Dialog overlays can stay light incorrectly)
     val topMenuSurface = palette.background
     val topMenuOnSurface = palette.foreground
     val textColor = topMenuOnSurface
     val secondaryTextColor = topMenuOnSurface.copy(alpha = 0.65f)
     val cardBg = topMenuSurface.copy(alpha = 0.95f)
-    val buttonSurface = topMenuSurface.copy(alpha = 0.95f)
 
     var bookmarkToRename by remember { mutableStateOf<SavedTab?>(null) }
     var bookmarkToDelete by remember { mutableStateOf<SavedTab?>(null) }
@@ -191,6 +206,31 @@ internal fun GuidePickerContent(
             if (cursor.moveToFirst()) cursor.getString(0) else null
         } ?: uri.lastPathSegment ?: "guide"
         val mimeType = context.contentResolver.getType(uri) ?: ""
+        if (com.twinlore.app.data.CbzArchive.matches(displayName, mimeType)) {
+            onCbzImportStarted()
+            coroutineScope.launch {
+                val tab = try {
+                    withContext(Dispatchers.IO) {
+                        val temp = java.io.File.createTempFile("guide_", ".cbz", context.cacheDir)
+                        try {
+                            requireNotNull(context.contentResolver.openInputStream(uri)) {
+                                "Cannot open CBZ"
+                            }.use { input -> temp.outputStream().buffered().use { input.copyTo(it) } }
+                            savedTabRepository.createCbzGuide(vaultId, temp, displayName).getOrThrow()
+                        } finally {
+                            temp.delete()
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    toastMessage.value = e.message ?: "Failed to import CBZ"
+                    null
+                }
+                onCbzImportFinished(tab)
+            }
+            return@rememberLauncherForActivityResult
+        }
         val isPdf = displayName.endsWith(".pdf", ignoreCase = true) || mimeType == "application/pdf"
         val isTxt = displayName.endsWith(".txt", ignoreCase = true) || mimeType == "text/plain"
         val isMht = displayName.endsWith(".mht", ignoreCase = true) || displayName.endsWith(".mhtml", ignoreCase = true) || mimeType == "multipart/related" || mimeType == "message/rfc822" || mimeType == "application/x-mimearchive"
@@ -373,11 +413,6 @@ internal fun GuidePickerContent(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        val headerCardBg = if (isDarkTheme) {
-            Color.White.copy(alpha = 0.08f)
-        } else {
-            Color.Black.copy(alpha = 0.06f)
-        }
         val emptyStateArtworkUri = com.twinlore.app.ui.utils.rememberResourceImage(effectiveVault?.artworkResourceId)
         val emptyStateLogoModel = remember(emptyStateArtworkUri, vaultId) {
             emptyStateArtworkUri?.let { ImagePathUtils.toImageData(it.toString(), vaultId) }
@@ -422,152 +457,63 @@ internal fun GuidePickerContent(
                 .onSizeChanged { pickerViewportHeight = it.height }
                 .verticalScroll(pickerScrollState)
                 .padding(horizontal = 16.dp)
-                .padding(top = 14.dp, bottom = 80.dp)
+                .padding(top = 8.dp, bottom = 76.dp),
+            verticalArrangement = if (bookmarks.isEmpty()) Arrangement.Center else Arrangement.Top,
         ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = headerCardBg
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Two-button row: Add file + Find ▾.
-                    // Find ▾ opens a DropdownMenu (GuideFindMenu) with curated sources.
-                    val addFileFocusRequester = guidePickerFirstButtonRequester
-                    val findFocusRequester = remember { FocusRequester() }
-                    var focusedButtonIndex by remember { mutableStateOf(0) }
-                    var findMenuExpanded by remember { mutableStateOf(false) }
-                    Row(
-                        modifier = Modifier
-                            .width(IntrinsicSize.Max)
-                            // Match button heights: when "Browse Guide" wraps to two
-                            // lines at narrow widths, the Add-File button used to stay
-                            // single-height and leave a noticeable height mismatch in
-                            // the row. IntrinsicSize.Max picks the tallest child;
-                            // fillMaxHeight on the two Boxes below stretches both
-                            // children to that height.
-                            .height(IntrinsicSize.Max)
-                            .onPreviewKeyEvent { keyEvent ->
-                                val code = keyEvent.nativeKeyEvent.keyCode
-                                val isDown = keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
-                                when (code) {
-                                    KeyEvent.KEYCODE_DPAD_UP -> true // Nothing above
-                                    KeyEvent.KEYCODE_DPAD_DOWN -> {
-                                        if (bookmarks.isEmpty() && bottomBarFocusRequester != null) {
-                                            if (isDown) try { bottomBarFocusRequester.requestFocus() } catch (_: Exception) {}
-                                            true
-                                        } else false
-                                    }
-                                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                        if (isDown && focusedButtonIndex == 1) {
-                                            try { addFileFocusRequester.requestFocus() } catch (_: Exception) {}
-                                        }
-                                        true
-                                    }
-                                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                        if (isDown) {
-                                            if (focusedButtonIndex == 0) {
-                                                try { findFocusRequester.requestFocus() } catch (_: Exception) {}
-                                            } else if (bottomBarFocusRequester != null) {
-                                                try { bottomBarFocusRequester.requestFocus() } catch (_: Exception) {}
-                                            }
-                                        }
-                                        true
-                                    }
-                                    else -> false
-                                }
-                            },
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .onFocusChanged { if (it.hasFocus) focusedButtonIndex = 0 }
-                        ) {
-                            NavigableButton(
-                                text = "Add File",
-                                onClick = {
-                                    filePickerLauncher.launch(arrayOf("application/pdf", "text/plain", "text/html", "multipart/related", "message/rfc822", "application/x-mimearchive", "application/epub+zip", "application/zip", "application/octet-stream"))
-                                    updateInteraction()
-                                },
-                                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                                focusId = "guide_picker_pick_file",
-                                externalFocusRequester = addFileFocusRequester,
-                                suppressInitialFocusSound = true,
-                                containerColor = buttonSurface,
-                                contentColor = focusColor,
-                                icon = Icons.Filled.NoteAdd,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .onFocusChanged { if (it.hasFocus) focusedButtonIndex = 1 }
-                        ) {
-                            NavigableButton(
-                                text = "Browse Guide",
-                                onClick = {
-                                    findMenuExpanded = true
-                                    updateInteraction()
-                                },
-                                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                                focusId = "guide_picker_find",
-                                externalFocusRequester = findFocusRequester,
-                                containerColor = buttonSurface,
-                                contentColor = topMenuOnSurface,
-                                icon = Icons.Filled.TravelExplore,
-                            )
-                            GuideFindMenu(
-                                expanded = findMenuExpanded,
-                                gameName = gameName,
-                                buildSearchUrlForEngine = buildSearchUrlForEngine,
-                                onPickUrl = { url ->
-                                    // Don't call the outer picker's onDismiss() here. The
-                                    // user is jumping to the Browser tab; the Guide tab's
-                                    // picker should stay mounted (alpha=0 while Browser is
-                                    // active) so tabbing back to Guide lands on the picker,
-                                    // not on GuideScreen's stale legacy WebView shell
-                                    // (showGuidePicker=false + currentBookmark=null +
-                                    // activePdfGuide=null = empty old GuideBrowserTopBar).
-                                    findMenuExpanded = false
-                                    mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                                    mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
-                                    updateInteraction()
-                                },
-                                onDismiss = { findMenuExpanded = false },
-                                onOpenSupportUrl = { url ->
-                                    // Same reason as onPickUrl above for not calling the
-                                    // outer onDismiss(): keep the picker mounted so
-                                    // returning to the Guide tab doesn't surface the
-                                    // empty legacy viewer.
-                                    findMenuExpanded = false
-                                    mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                                    mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
-                                    updateInteraction()
-                                },
-                                onDownloadCodeWheel = { entry ->
-                                    // Route to the Browser tab: open the archive.org
-                                    // details page and let the standard browser
-                                    // download banner drive the zip download (which
-                                    // still lands as a playable "wheel" guide).
-                                    findMenuExpanded = false
-                                    mainViewModel.openCodeWheelInBrowser(vaultId, entry)
-                                    updateInteraction()
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // File type filter chips — always visible so the user sees every
-            // supported type at a glance. Single-select model: All + one type
-            // active at a time (null = All).
+            var findMenuExpanded by remember { mutableStateOf(false) }
+            VaultPickerHeader(
+                images = false,
+                empty = bookmarks.isEmpty(),
+                first = guidePickerFirstButtonRequester,
+                bottomBar = bottomBarFocusRequester,
+                onBrowse = {
+                    findMenuExpanded = true
+                    updateInteraction()
+                },
+                onAdd = {
+                    filePickerLauncher.launch(arrayOf("application/pdf", "application/vnd.comicbook+zip", "application/x-cbz", "application/x-zip-compressed", "text/plain", "text/html", "multipart/related", "message/rfc822", "application/x-mimearchive", "application/epub+zip", "application/zip", "application/octet-stream"))
+                    updateInteraction()
+                },
+            )
+            GuideFindMenu(
+                expanded = findMenuExpanded,
+                gameName = gameName,
+                buildSearchUrlForEngine = buildSearchUrlForEngine,
+                onPickUrl = { url ->
+                    // Don't call the outer picker's onDismiss() here. The
+                    // user is jumping to the Browser tab; the Guide tab's
+                    // picker should stay mounted (alpha=0 while Browser is
+                    // active) so tabbing back to Guide lands on the picker,
+                    // not on GuideScreen's stale legacy WebView shell
+                    // (showGuidePicker=false + currentBookmark=null +
+                    // activePdfGuide=null = empty old GuideBrowserTopBar).
+                    findMenuExpanded = false
+                    mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
+                    mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                    updateInteraction()
+                },
+                onDismiss = { findMenuExpanded = false },
+                onOpenSupportUrl = { url ->
+                    // Same reason as onPickUrl above for not calling the
+                    // outer onDismiss(): keep the picker mounted so
+                    // returning to the Guide tab doesn't surface the
+                    // empty legacy viewer.
+                    findMenuExpanded = false
+                    mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
+                    mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                    updateInteraction()
+                },
+                onDownloadCodeWheel = { entry ->
+                    // Route to the Browser tab: open the archive.org
+                    // details page and let the standard browser
+                    // download banner drive the zip download (which
+                    // still lands as a playable "wheel" guide).
+                    findMenuExpanded = false
+                    mainViewModel.openCodeWheelInBrowser(vaultId, entry)
+                    updateInteraction()
+                },
+            )
+            if (bookmarks.isEmpty()) return@Column
             var selectedFileType by remember { mutableStateOf<GuideFileType?>(null) }
 
             // Load scroll marker counts per bookmark — keyed on bookmark IDs so
@@ -686,8 +632,7 @@ internal fun GuidePickerContent(
 
             if (filteredAndSortedBookmarks.isEmpty()) {
                 Text(
-                    if (bookmarks.isEmpty()) "No saved guides. Use Search online or Pick file to add one."
-                    else "No guides match the selected filter.",
+                    "No guides match the selected filter.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = secondaryTextColor
                 )
@@ -705,7 +650,7 @@ internal fun GuidePickerContent(
                         GuideFileType.TXT -> MaterialTheme.colorScheme.onSurfaceVariant
                         GuideFileType.LINK -> MaterialTheme.colorScheme.tertiary
                         GuideFileType.MHT -> focusColor
-                        GuideFileType.EPUB -> focusColor
+                        GuideFileType.CBZ, GuideFileType.EPUB -> focusColor
                         GuideFileType.GROUP -> MaterialTheme.colorScheme.secondary
                         GuideFileType.HTML -> focusColor
                         GuideFileType.WHEEL -> focusColor
@@ -811,12 +756,7 @@ internal fun GuidePickerContent(
                                     .weight(1f)
                                     .focusRequester(bookmarkFocusRequester)
                                     .focusable(interactionSource = bookmarkInteractionSource)
-                                    .then(
-                                        if (isBookmarkFocused) Modifier
-                                            .border(2.dp, focusColor, RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                                        else Modifier
-                                    )
+                                    .vaultRowFocus(isBookmarkFocused, focusColor)
                                     .onKeyEvent { keyEvent ->
                                         if ((keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN || keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_UP) &&
                                             keyEvent.nativeKeyEvent.keyCode in listOf(
@@ -847,6 +787,7 @@ internal fun GuidePickerContent(
                                     },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                GuideTypeIcon(fileType, focusColor)
                                 // Title + metadata
                                 Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -872,6 +813,9 @@ internal fun GuidePickerContent(
                                 }
                                 val mCount = markerCounts[bookmark.id]
                                 val otherMetaParts = buildList {
+                                    if (fileType == GuideFileType.LINK) {
+                                        android.net.Uri.parse(bookmark.url.orEmpty()).host?.removePrefix("www.")?.let { add(it) }
+                                    }
                                     add(relTime)
                                     if (fileType == GuideFileType.GROUP) {
                                         // GROUP rows surface the user's place in the group instead
@@ -942,6 +886,7 @@ internal fun GuidePickerContent(
                                     expanded = kebabMenuExpanded,
                                     onDismissRequest = { kebabMenuExpanded = false }
                                 ) {
+                                    OriginalPageItem(fileType, bookmark.url) { kebabMenuExpanded = false }
                                     DropdownMenuItem(
                                         text = { Text("Rename") },
                                         onClick = {
@@ -963,7 +908,7 @@ internal fun GuidePickerContent(
                             } // end if (!selectionMode)
                         }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    if (index < filteredAndSortedBookmarks.lastIndex) VaultDivider()
                 }
                     } // end LIST
 
@@ -984,7 +929,7 @@ internal fun GuidePickerContent(
                                         GuideFileType.TXT -> MaterialTheme.colorScheme.onSurfaceVariant
                                         GuideFileType.LINK -> MaterialTheme.colorScheme.tertiary
                                         GuideFileType.MHT -> focusColor
-                                        GuideFileType.EPUB -> focusColor
+                                        GuideFileType.CBZ, GuideFileType.EPUB -> focusColor
                                         GuideFileType.GROUP -> MaterialTheme.colorScheme.secondary
                                         GuideFileType.HTML -> focusColor
                                         GuideFileType.WHEEL -> focusColor
@@ -1021,7 +966,7 @@ internal fun GuidePickerContent(
                                             .focusRequester(gridFocusRequester)
                                             .focusable(interactionSource = gridInteractionSource)
                                             .then(
-                                                if (isGridFocused) Modifier.border(2.dp, focusColor, RoundedCornerShape(8.dp))
+                                                if (isGridFocused) Modifier.border(2.dp, MaterialTheme.colorScheme.onBackground, RoundedCornerShape(8.dp))
                                                 else Modifier
                                             )
                                             .combinedClickable(
@@ -1084,7 +1029,7 @@ internal fun GuidePickerContent(
                                                 } else false
                                             },
                                         shape = RoundedCornerShape(8.dp),
-                                        color = cardBg
+                                        color = if (isGridFocused) focusColor.copy(alpha = 0.14f).compositeOver(cardBg) else cardBg
                                     ) {
                                         Box(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
                                             Column(
@@ -1154,6 +1099,7 @@ internal fun GuidePickerContent(
                                                                 expanded = gridKebabExpanded,
                                                                 onDismissRequest = { gridKebabExpanded = false }
                                                             ) {
+                                                                OriginalPageItem(fileType, bookmark.url) { gridKebabExpanded = false }
                                                                 DropdownMenuItem(
                                                                     text = { Text("Rename") },
                                                                     onClick = {

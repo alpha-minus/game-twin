@@ -152,15 +152,18 @@ class LibraryFocusRulesTest {
         )
     }
 
-    @Test fun `an empty library replaces carousel and divider with a single hint`() {
-        // bar(1) + hint(1) + pinned(0) + divider(1) + "Emulators"(1) + emulators(0)
-        // + browse tile(1) + divider(1) + "All apps"(1) = 7
+    @Test fun `empty library skips the emulator header and browse tile when no emulators are installed`() {
+        // Top bar, empty hint, divider, All apps header.
         assertEquals(
-            7,
+            4,
             LibraryFocusRules.firstAllAppsItemIndex(
                 hasVaults = false, pinnedCount = 0, emulatorCount = 0
             )
         )
+    }
+
+    @Test fun `empty library shows installed emulators without the browse tile`() {
+        assertEquals(9, LibraryFocusRules.firstAllAppsItemIndex(false, pinnedCount = 1, emulatorCount = 2))
     }
 
     @Test fun `pinned apps push the All apps header down one slot each`() {

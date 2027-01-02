@@ -136,13 +136,13 @@ class PageGroupRepositoryTest {
         assertEquals(fallback, updated.groupActiveEntryId)
     }
 
-    @Test fun deleteGroup_removes_row_entries_files_and_folder() = runTest {
+    @Test fun deleteGroup_removes_rows_but_preserves_unverified_files() = runTest {
         val groupId = seedTwoEntryGroup()
         File(groupRoot, "page-2.mht").writeText("mht")
         repo.deleteGroup(groupId)
         assertNull(db.savedTabDao().getTabById(groupId))
         assertTrue(db.pageGroupEntryDao().getForGroup(groupId).isEmpty())
-        assertTrue(!File(groupRoot, "manifest.json").exists())
+        assertTrue(File(groupRoot, "manifest.json").exists())
         assertNull(db.resourceFileDao().getById("r2"))
     }
 

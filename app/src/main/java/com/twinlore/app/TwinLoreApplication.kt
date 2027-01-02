@@ -8,6 +8,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.twinlore.app.data.EpubCacheManager
 import com.twinlore.app.data.MhtCacheManager
 import com.twinlore.app.data.TxtConversionCache
+import com.twinlore.app.data.catalog.GameTwinCatalogs
 import com.twinlore.app.data.library.LibraryAutoSaveObserver
 import com.twinlore.app.data.library.sync.LibrarySyncCoordinator
 import com.twinlore.app.util.PerfLog
@@ -23,7 +24,6 @@ import javax.inject.Inject
 class TwinLoreApplication : Application() {
     companion object {
         private const val TAG = "TwinLoreApp"
-        private val IMAGE_EXTS = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
 
         /**
          * Cold-start trim threshold for the Chromium WebView HTTP cache. The
@@ -58,7 +58,10 @@ class TwinLoreApplication : Application() {
     @Inject
     lateinit var pageGroupSidecarCache: com.twinlore.app.data.PageGroupSidecarCache
 
-    private val cacheCleanupScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    @Inject
+    lateinit var gameTwinCatalogs: GameTwinCatalogs
+
+    private val backgroundScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     override fun onCreate() {
         PerfLog.mark("Application.onCreate begin")
@@ -68,6 +71,7 @@ class TwinLoreApplication : Application() {
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
                     librarySyncCoordinator.checkAsync()
+                    backgroundScope.launch { gameTwinCatalogs.refreshIfDue() }
                 }
                 override fun onPause(owner: LifecycleOwner) {
                     libraryAutoSaveObserver.saveAsync()
@@ -79,7 +83,7 @@ class TwinLoreApplication : Application() {
         // tail (MHT: 20, EPUB: 20, text-FAQ: 50); without this call the eviction
         // methods were dead code and cacheDir/guide_cache + guide_html_cache grew
         // monotonically. Fire-and-forget on IO so it never delays first frame.
-        cacheCleanupScope.launch {
+        backgroundScope.launch {
             // Drop into the OS "background" cgroup before doing anything. With
             // MAX_CACHED_ENTRIES = 0 + WEBVIEW_HTTP_CACHE_THRESHOLD_BYTES = 0,
             // a fresh launch can have hundreds of megabytes worth of leaves to
@@ -126,14 +130,8 @@ class TwinLoreApplication : Application() {
                     File(cacheDir, "guide_html_stripped").deleteRecursively()
                 }.onFailure { Log.w(TAG, "guide_html_stripped wipe failed", it) }
 
-                // One-time sweep of map-assign leftovers from older builds.
-                // MapViewerScreenViewModel.assignMapFile used to write a temp PNG
-                // named after the map title (e.g. "Zebes.png") at cacheDir/ and never
-                // delete it on the success path. The success-path delete is fixed now,
-                // but pre-fix devices can still have tens of MB of these stranded.
-                cacheDir.listFiles { f ->
-                    f.isFile && f.extension.lowercase() in IMAGE_EXTS
-                }?.forEach { it.delete() }
+                // Image writers own their temporary files. Startup runs concurrently
+                // with decoding and cannot distinguish active images by extension.
 
                 // Wipe the Chromium WebView HTTP cache on every cold start.
                 // Threshold is 0 so this is unconditional — see

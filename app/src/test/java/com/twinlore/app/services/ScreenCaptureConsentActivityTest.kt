@@ -2,7 +2,10 @@ package com.twinlore.app.services
 
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -12,6 +15,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDisplayManager
 
 /**
  * The trampoline that hosts the consent sheet. It lives in its own task with
@@ -28,11 +32,23 @@ class ScreenCaptureConsentActivityTest {
 
     @Test
     fun `a new consent request clears any trampoline left behind`() {
-        ScreenCaptureConsentActivity.capture(app, displayId = 0, requestTag = "test")
+        ScreenCaptureConsentActivity.capture(app, requestTag = "test")
 
         val started = shadowOf(app).nextStartedActivity
         assertNotNull(started)
         assertTrue(started.flags and Intent.FLAG_ACTIVITY_CLEAR_TASK != 0)
+    }
+
+    @Test
+    fun `capture uses Android consent even with two displays`() {
+        ShadowDisplayManager.addDisplay("w640dp-h480dp")
+        val services = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SERVICES).services
+        assertFalse(services.orEmpty().any { it.permission == android.Manifest.permission.BIND_ACCESSIBILITY_SERVICE })
+
+        ScreenCaptureConsentActivity.capture(app, requestTag = "test")
+        val consent = shadowOf(app).nextStartedActivity
+        assertNotNull(consent)
+        assertEquals(ScreenCaptureConsentActivity::class.java.name, consent.component?.className)
     }
 
     @Test

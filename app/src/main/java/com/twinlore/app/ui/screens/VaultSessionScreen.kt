@@ -1,5 +1,6 @@
 package com.twinlore.app.ui.screens
 
+import com.twinlore.app.domain.SettingsPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,16 +12,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LinkOff
@@ -46,11 +50,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.draw.clip
@@ -74,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.twinlore.app.data.SearchEngine
 import com.twinlore.app.data.StatusBarMode
+import com.twinlore.app.domain.AppFeature
 import com.twinlore.app.domain.VaultTab
 import com.twinlore.app.ui.MainViewModel
 import com.twinlore.app.ui.navigation.BottomBarItem
@@ -87,6 +98,8 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.twinlore.app.R
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -95,20 +108,20 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.twinlore.app.util.PerfLog
 
 /**
- * Vault Session screen: single host with 4-5 tabs (Guide, Map, [Achievements], Checklist, Browser).
+ * Vault Session screen: hosts the tools selected for the bottom bar.
  *
  * All tabs are always composed (kept alive). Focus isolation via FocusableTabContainer
  * prevents inactive tabs from receiving D-pad focus or touch input.
  * Tab content is only reconstructed when vaultId changes (vault switch).
- * Achievements tab is only visible when RA or Steam credentials are configured.
+ * Feature preferences control which tabs are offered, independently of account setup.
  *
  * Bottom bar: tab buttons. Content area: all tabs stacked, only active one visible.
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun VaultSessionScreen(
     vaultId: String,
-    activeTab: VaultTab,
+    requestedTab: VaultTab,
     mainViewModel: MainViewModel,
     modifier: Modifier = Modifier,
     preResolvedArtworkUri: String? = null,
@@ -196,40 +209,104 @@ fun VaultSessionScreen(
     val hasSteamCreds = steamCredentials != null
     val hasAchievementCredentials = hasRaCreds || hasSteamCreds
 
-    // Show the AI assistant as a bottom-bar tab (gated, hideable).
-    val aiBottomTab by mainViewModel.aiBottomTabVisible.collectAsState()
-    val achievementsTabVisible by settingsViewModel.achievementsTabVisible.collectAsState()
+    val featurePreferences by mainViewModel.visibleFeatures.collectAsState()
+    val features = featurePreferences ?: return
+    val visibleTabs = remember(features) { AppFeature.vaultTabs(features) }
     val statusBarMode by settingsViewModel.statusBarMode.collectAsState(initial = com.twinlore.app.data.StatusBarMode.STANDARD)
-    // Achievements tab shows whenever the toggle is on — no longer auto-hidden when
-    // credentials are missing (the tab's empty state lets the user add a key there).
-    // Null until the settings value arrives, so the visibility guard below can
-    // tell "Achievements is off" apart from "settings not loaded yet".
-    val achievementsTabVisibleState by settingsViewModel.achievementsTabVisibleOrNull.collectAsState()
-    val visibleTabs = remember(achievementsTabVisible, aiBottomTab) {
-        buildList {
-            add(VaultTab.Guide)
-            add(VaultTab.Map)
-            if (achievementsTabVisible) add(VaultTab.Achievements)
-            add(VaultTab.Checklist)
-            add(VaultTab.Browser)
-            if (aiBottomTab) add(VaultTab.Ai)
+
+    val backFallback: () -> Unit = { mainViewModel.handleBackNavigation() }
+    // Bottom bar button requesters — declared here so content area can use activeTabButtonRequester
+    val backRequester = remember { FocusRequester() }
+    val guideRequester = remember { FocusRequester() }
+    val mapRequester = remember { FocusRequester() }
+    val achievementsRequester = remember { FocusRequester() }
+    val notesRequester = remember { FocusRequester() }
+    val checklistRequester = remember { FocusRequester() }
+    val browserRequester = remember { FocusRequester() }
+    val aiRequester = remember { FocusRequester() }
+    val sleepRequester = remember { FocusRequester() }
+    val menuRequester = remember { FocusRequester() }
+    var showVaultMenu by rememberSaveable(vaultId) { mutableStateOf(false) }
+    // Map each VaultTab to its icon, label, and focus requester
+    val tabIconMap = mapOf(
+        VaultTab.Guide to Triple(Icons.Default.MenuBook, "Guide", guideRequester),
+        VaultTab.Map to Triple(Icons.Default.Map, "Image", mapRequester),
+        VaultTab.Achievements to Triple(Icons.Default.EmojiEvents, "Achieve", achievementsRequester),
+        VaultTab.Notes to Triple(Icons.Default.Edit, "Notes", notesRequester),
+        VaultTab.Checklist to Triple(Icons.Default.Checklist, "Checklist", checklistRequester),
+        VaultTab.Browser to Triple(Icons.Default.Language, "Browser", browserRequester),
+        VaultTab.Ai to Triple(Icons.Default.AutoAwesome, "AI", aiRequester),
+    )
+    val items = buildList {
+        add(BottomBarItem(
+            icon = Icons.Default.Home,
+            label = "Library",
+            onClick = { backFallback() },
+            focusRequester = backRequester
+        ))
+        visibleTabs.forEach { tab ->
+            val (icon, label, requester) = tabIconMap[tab]!!
+            add(BottomBarItem(
+                icon = icon,
+                label = label,
+                onClick = {
+                    if (requestedTab == tab) {
+                        mainViewModel.emitTabReselected(tab)
+                    } else {
+                        mainViewModel.setVaultSessionTab(vaultId, tab)
+                    }
+                },
+                focusRequester = requester
+            ))
         }
+        if (AppFeature.SLEEP in features) {
+            add(BottomBarItem(
+                icon = Icons.Default.Bedtime,
+                label = stringResource(R.string.feature_vault_sleep),
+                onClick = { mainViewModel.enterSleepMode() },
+                focusRequester = sleepRequester,
+            ))
+        }
+        add(BottomBarItem(
+            icon = Icons.Default.MoreHoriz,
+            label = stringResource(R.string.feature_vault_menu),
+            onClick = { showVaultMenu = true },
+            focusRequester = menuRequester,
+        ))
     }
 
-    // Keep MainViewModel in sync so L1/R1 cycling uses visible tabs only
-    androidx.compose.runtime.LaunchedEffect(visibleTabs) {
-        mainViewModel.setVisibleVaultTabs(visibleTabs)
+    if (showVaultMenu) {
+        VaultTabDrawer(
+            features = features,
+            onApplyPreset = settingsViewModel::setVisibleFeatures,
+            onRestoreCustom = settingsViewModel::restoreCustomFeatures,
+            onSetVisible = settingsViewModel::setFeatureVisible,
+            onDismiss = {
+                showVaultMenu = false
+                runCatching { menuRequester.requestFocus() }
+            },
+        )
     }
 
-    // A restored tab can be one that is not currently offered (a tab switched off
-    // in Settings) — fall back to Guide rather than sit on a tab with no button.
-    // Waits for the settings to load so the initial null does not kick a
-    // legitimately restored tab.
-    androidx.compose.runtime.LaunchedEffect(activeTab, visibleTabs, achievementsTabVisibleState) {
-        if (achievementsTabVisibleState != null && activeTab !in visibleTabs) {
-            mainViewModel.setVaultSessionTab(vaultId, VaultTab.Guide)
+    // A vault can have no content tabs, even while Sleep is available.
+    if (visibleTabs.isEmpty()) {
+        androidx.activity.compose.BackHandler { backFallback() }
+        Box(modifier.fillMaxSize()) {
+            Button(onClick = { showVaultMenu = true }, modifier = Modifier.align(Alignment.Center)) {
+                Text(stringResource(R.string.feature_choose_tabs))
+            }
+            CompactBottomBar(items, Modifier.align(Alignment.BottomCenter))
         }
+        LaunchedEffect(Unit) { menuRequester.requestFocus() }
+        return
     }
+
+    val activeTab = requestedTab.takeIf { it in visibleTabs } ?: visibleTabs.first()
+    LaunchedEffect(requestedTab, activeTab) {
+        if (requestedTab != activeTab) mainViewModel.setVaultSessionTab(vaultId, activeTab)
+    }
+
+    val openBrowser: (String) -> Unit = { url -> mainViewModel.openVaultUrl(vaultId, url) }
 
     // Achievement source tab selection: "ra" or "steam"
     var achievementSourceTab by remember { mutableStateOf(if (hasRaCreds) "ra" else "steam") }
@@ -239,8 +316,8 @@ fun VaultSessionScreen(
     val vaultSteamAppId = vault?.steamAppId?.toIntOrNull()
     androidx.compose.runtime.LaunchedEffect(hasRaCreds, hasSteamCreds, vaultRaGameId, vaultSteamAppId) {
         when {
-            vaultRaGameId != null -> achievementSourceTab = "ra"
-            vaultSteamAppId != null -> achievementSourceTab = "steam"
+            vaultRaGameId != null && hasRaCreds -> achievementSourceTab = "ra"
+            vaultSteamAppId != null && hasSteamCreds -> achievementSourceTab = "steam"
             // Nothing linked yet: RetroAchievements leads whenever it is available at all,
             // including when BOTH accounts are connected. That case used to match no branch, so
             // the tab kept whatever the initial remember picked -- and the credential flows have
@@ -257,20 +334,12 @@ fun VaultSessionScreen(
 
     // Measured height of VaultSessionTopBar so tab content can offset itself to avoid overlap.
     val density = LocalDensity.current
+    var bottomBarHeightDp by remember { mutableStateOf(0.dp) }
     var topBarHeightDp by remember { mutableStateOf(0.dp) }
 
     // Content focus requester: each tab's primary focusable element can attach this.
     val contentFocusRequester = remember { FocusRequester() }
 
-    // Bottom bar button requesters — declared here so content area can use activeTabButtonRequester
-    val backRequester = remember { FocusRequester() }
-    val guideRequester = remember { FocusRequester() }
-    val mapRequester = remember { FocusRequester() }
-    val achievementsRequester = remember { FocusRequester() }
-    val checklistRequester = remember { FocusRequester() }
-    val browserRequester = remember { FocusRequester() }
-    val aiRequester = remember { FocusRequester() }
-    val sleepRequester = remember { FocusRequester() }
     // D-pad DOWN from content goes directly to the active tab's button
     val activeTabButtonRequester = when (activeTab) {
         VaultTab.Guide -> guideRequester
@@ -278,6 +347,7 @@ fun VaultSessionScreen(
         VaultTab.Achievements -> achievementsRequester
         VaultTab.Checklist -> checklistRequester
         VaultTab.Browser -> browserRequester
+        VaultTab.Notes -> notesRequester
         VaultTab.Ai -> aiRequester
     }
     // Bottom bar requester: for fallback focus requests
@@ -316,7 +386,6 @@ fun VaultSessionScreen(
             }
         }
 
-    val backFallback: () -> Unit = { mainViewModel.handleBackNavigation() }
 
     // Collected at the top level so the Browser/Checklist tabs' animated top
     // padding and the bottom bar's activeChromeVisible calculation can read the
@@ -360,6 +429,7 @@ fun VaultSessionScreen(
         VaultTab.Browser -> browserChromeVisible
         VaultTab.Achievements -> achievementsChromeVisible
         VaultTab.Checklist -> checklistChromeVisible
+        VaultTab.Notes -> true
         VaultTab.Ai -> aiChromeVisible
     }
     val keepTopBarVisible by settingsViewModel.keepTopBarVisible.collectAsState(initial = false)
@@ -439,6 +509,7 @@ fun VaultSessionScreen(
                             VaultTab.Browser -> !mainViewModel.vaultSessionBrowserChromeVisible.value
                             VaultTab.Achievements -> !mainViewModel.vaultSessionAchievementsChromeVisible.value
                             VaultTab.Checklist -> !mainViewModel.vaultSessionChecklistChromeVisible.value
+                            VaultTab.Notes -> false
                             VaultTab.Ai -> !mainViewModel.vaultSessionAiChromeVisible.value
                         }
                         val keyCode = keyEvent.nativeKeyEvent.keyCode
@@ -473,6 +544,7 @@ fun VaultSessionScreen(
                                 VaultTab.Browser -> mainViewModel.setVaultSessionBrowserChromeVisible(true)
                                 VaultTab.Achievements -> mainViewModel.setVaultSessionAchievementsChromeVisible(true)
                                 VaultTab.Checklist -> mainViewModel.setVaultSessionChecklistChromeVisible(true)
+                                VaultTab.Notes -> Unit
                                 VaultTab.Ai -> mainViewModel.setVaultSessionAiChromeVisible(true)
                             }
                             mainViewModel.notifyChromeInteraction()
@@ -489,6 +561,7 @@ fun VaultSessionScreen(
                                 VaultTab.Browser -> mainViewModel.setVaultSessionBrowserChromeVisible(true)
                                 VaultTab.Achievements -> mainViewModel.setVaultSessionAchievementsChromeVisible(true)
                                 VaultTab.Checklist -> mainViewModel.setVaultSessionChecklistChromeVisible(true)
+                                VaultTab.Notes -> Unit
                                 VaultTab.Ai -> mainViewModel.setVaultSessionAiChromeVisible(true)
                             }
                             mainViewModel.notifyChromeInteraction()
@@ -578,7 +651,7 @@ fun VaultSessionScreen(
                             }
                             else -> false
                         }
-                        VaultTab.Ai -> false
+                        VaultTab.Notes, VaultTab.Ai -> false
                     }
                 }
         ) {
@@ -597,7 +670,7 @@ fun VaultSessionScreen(
             // bar because the top bar hides via AnimatedVisibility (alpha-only)
             // while topBarHeightDp retains its measured value. Same pattern as
             // the Checklist tab below.
-            FocusableTabContainer(isActive = isGuide) {
+            if (VaultTab.Guide in visibleTabs) FocusableTabContainer(isActive = isGuide) {
                 // While Guide is the active tab, key this off topBarVisible (the
                 // bar's real on-screen state, hoisted above) rather than the raw
                 // per-tab flag alone -- otherwise keepTopBarVisible (or the
@@ -621,12 +694,13 @@ fun VaultSessionScreen(
                     contentFocusRequester = if (isGuide) contentFocusRequester else null,
                     bottomBarFocusRequester = if (isGuide) activeTabButtonRequester else null,
                     positionSyncKey = positionSyncKey,
+                    vaultBottomBarHeight = if (isKeyboardVisible) 0.dp else bottomBarHeightDp,
                     modifier = Modifier.fillMaxSize().padding(top = guideTopPad)
                 )
             }
 
             // --- Map Tab ---
-            FocusableTabContainer(isActive = isMap) {
+            if (VaultTab.Map in visibleTabs) FocusableTabContainer(isActive = isMap) {
                 MapTabContent(
                     vaultId = vaultId,
                     mainViewModel = mainViewModel,
@@ -641,7 +715,7 @@ fun VaultSessionScreen(
             }
 
             // --- Achievements Tab ---
-            FocusableTabContainer(isActive = isAchievements) {
+            if (VaultTab.Achievements in visibleTabs) FocusableTabContainer(isActive = isAchievements) {
                 var showUnlinkConfirm by remember { mutableStateOf(false) }
                 val raGameId = vault?.raGameId?.toIntOrNull()
                 val steamAppId = vault?.steamAppId?.toIntOrNull()
@@ -676,7 +750,16 @@ fun VaultSessionScreen(
                     // Focus requester for achievement content's first focusable (header or auto-assign button).
                     // Source chips DOWN links to this; content UP links back to source chips.
                     val achievementContentFirstFocus = remember { FocusRequester() }
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    if (!hasAchievementCredentials) {
+                        AchievementsIntro(
+                            onRetroAchievementsSetup = {
+                                mainViewModel.navigateToSettings(page = SettingsPage.RETRO_ACHIEVEMENTS)
+                            },
+                            onSteamSetup = { mainViewModel.navigateToSettings(page = SettingsPage.STEAM) },
+                            modifier = Modifier.fillMaxSize().padding(bottom = 64.dp),
+                            firstActionFocus = if (isAchievements) contentFocusRequester else null,
+                        )
+                    } else Column(modifier = Modifier.fillMaxSize()) {
                         // Source tabs row (only when both credentials are configured)
                         if (showBothTabs && !anyWallpaperView) {
                             val paletteChip = com.twinlore.app.ui.LocalThemePalette.current
@@ -728,10 +811,7 @@ fun VaultSessionScreen(
                                         gameTitle = v.displayName,
                                         raGameId = v.raGameId?.toIntOrNull(),
                                         gameLogoModel = gameLogoModel,
-                                        onOpenInBrowser = { url ->
-                                            mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                                            mainViewModel.setVaultSessionTab(vaultId, VaultTab.Browser)
-                                        },
+                                        onOpenInBrowser = openBrowser,
                                         onDismiss = { },
                                         viewModel = achievementViewModel,
                                         settingsViewModel = settingsViewModel,
@@ -748,10 +828,7 @@ fun VaultSessionScreen(
                                         gameTitle = v.displayName,
                                         steamAppId = v.steamAppId?.toIntOrNull(),
                                         gameLogoModel = gameLogoModel,
-                                        onOpenInBrowser = { url ->
-                                            mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                                            mainViewModel.setVaultSessionTab(vaultId, VaultTab.Browser)
-                                        },
+                                        onOpenInBrowser = openBrowser,
                                         onDismiss = { },
                                         viewModel = steamAchievementViewModel,
                                         settingsViewModel = settingsViewModel,
@@ -775,40 +852,6 @@ fun VaultSessionScreen(
                         }
                     }
                     } // close the inset content box (blur background above fills the full tab)
-                    // No Steam or RetroAchievements account connected — cover the tab
-                    // (incl. the RA auto-assign UI) with a single connect prompt.
-                    if (!hasRaCreds && !hasSteamCreds) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.background)
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                        ) {
-                            Text("Connect an account", style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                "Add your Steam or RetroAchievements account to see achievements here. It works best with a personal key.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            )
-                            Button(onClick = { mainViewModel.navigateToSettings(expandAchievements = true) }) {
-                                Text("Add account")
-                            }
-                            TextButton(onClick = {
-                                settingsViewModel.setAchievementsTabVisible(false)
-                                mainViewModel.setVaultSessionTab(vaultId, VaultTab.Guide)
-                            }) {
-                                Text("Hide Achievements tab")
-                            }
-                            Text(
-                                "You can turn it back on in Settings.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                            )
-                        }
-                    }
                     if (showUnlinkConfirm) {
                         AlertDialog(
                             onDismissRequest = { showUnlinkConfirm = false },
@@ -863,14 +906,22 @@ fun VaultSessionScreen(
                 targetValue = if (if (isChecklist) topBarVisible else checklistChromeVisible) topBarHeightDp else 0.dp,
                 label = "checklistTopPad",
             )
-            FocusableTabContainer(isActive = isChecklist) {
+            if (activeTab == VaultTab.Notes) {
+                NotesScreen(
+                    vaultId,
+                    Modifier
+                        .notesTopInset(if (topBarVisible) topBarHeightDp else 0.dp, WindowInsets.safeDrawing)
+                        .padding(bottom = if (isKeyboardVisible) 0.dp else bottomBarHeightDp),
+                    contentFocusRequester = contentFocusRequester,
+                )
+            }
+            if (VaultTab.Checklist in visibleTabs) FocusableTabContainer(isActive = isChecklist) {
                 ChecklistScreen(
                     vaultId = vaultId,
                     isTabVisible = isChecklist,
                     onNavigateToBrowser = { query ->
                         val url = buildSearchUrlForEngine(currentSearchEngine, query)
-                        mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                        mainViewModel.setVaultSessionTab(vaultId, VaultTab.Browser)
+                        openBrowser(url)
                     },
                     mainViewModel = mainViewModel,
                     contentFocusRequester = if (isChecklist) contentFocusRequester else null,
@@ -896,7 +947,7 @@ fun VaultSessionScreen(
             // chrome auto-hides aggressively on scroll-down (see the
             // scroll-direction LaunchedEffect in BrowserScreen) so reading is
             // full-screen most of the time.
-            FocusableTabContainer(isActive = isBrowser) {
+            if (VaultTab.Browser in visibleTabs) FocusableTabContainer(isActive = isBrowser) {
                 BrowserTabContent(
                     vaultId = vaultId,
                     mainViewModel = mainViewModel,
@@ -928,11 +979,12 @@ fun VaultSessionScreen(
                 targetValue = if (aiChromeVisible) 64.dp else 0.dp,
                 label = "aiBottomPad",
             )
-            FocusableTabContainer(isActive = isAi) {
+            if (VaultTab.Ai in visibleTabs) FocusableTabContainer(isActive = isAi) {
                 com.twinlore.app.ui.screens.ai.AiAssistantScreen(
                     vaultId = vaultId,
                     onBack = backFallback,
-                    onHide = { mainViewModel.setVaultSessionTab(vaultId, VaultTab.Guide) },
+                    onSetup = { mainViewModel.navigateToSettings(page = SettingsPage.AI_ASSISTANT) },
+                    setupFocusRequester = if (isAi) contentFocusRequester else null,
                     bottomInset = aiBottomPad,
                     chromeVisible = aiChromeVisible,
                     onChromeVisibilityChange = { mainViewModel.setVaultSessionAiChromeVisible(it) },
@@ -944,10 +996,6 @@ fun VaultSessionScreen(
                 )
             }
         }
-
-        // Bottom bar: Back to Library + dynamic tab buttons + Sleep (landscape only)
-        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-        val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
         // mapChromeVisible/guideChromeVisible, isKeyboardVisible, browserUrlFieldFocused,
         // activeChromeVisible, keepTopBarVisible and topBarVisible are all hoisted to
@@ -965,46 +1013,6 @@ fun VaultSessionScreen(
             if (activeTab != VaultTab.Ai) mainViewModel.setVaultSessionAiChromeVisible(true)
         }
 
-        // Map each VaultTab to its icon, label, and focus requester
-        val tabIconMap = mapOf(
-            VaultTab.Guide to Triple(Icons.Default.MenuBook, "Guide", guideRequester),
-            VaultTab.Map to Triple(Icons.Default.Map, "Image", mapRequester),
-            VaultTab.Achievements to Triple(Icons.Default.EmojiEvents, "Achieve", achievementsRequester),
-            VaultTab.Checklist to Triple(Icons.Default.Checklist, "Checklist", checklistRequester),
-            VaultTab.Browser to Triple(Icons.Default.Language, "Browser", browserRequester),
-            VaultTab.Ai to Triple(Icons.Default.AutoAwesome, "AI", aiRequester),
-        )
-        val items = buildList {
-            add(BottomBarItem(
-                icon = Icons.Default.ArrowBack,
-                label = "Library",
-                onClick = { backFallback() },
-                focusRequester = backRequester
-            ))
-            visibleTabs.forEachIndexed { index, tab ->
-                val (icon, label, requester) = tabIconMap[tab]!!
-                add(BottomBarItem(
-                    icon = icon,
-                    label = label,
-                    onClick = {
-                        if (activeTab == tab) {
-                            mainViewModel.emitTabReselected(tab)
-                        } else {
-                            mainViewModel.setVaultSessionTab(vaultId, tab)
-                        }
-                    },
-                    focusRequester = requester
-                ))
-            }
-            if (isLandscape) {
-                add(BottomBarItem(
-                    icon = Icons.Default.Bedtime,
-                    label = "Sleep",
-                    onClick = { mainViewModel.enterSleepMode() },
-                    focusRequester = sleepRequester
-                ))
-            }
-        }
         // --- Top status bar: game name (left) + clock/battery/wifi (right) ---
         // See vaultSessionTopBarChromeVisible's doc (VaultSessionChrome.kt) for the
         // full rule -- GuideScreen/BrowserScreen call the same function so their
@@ -1086,7 +1094,10 @@ fun VaultSessionScreen(
         CompactBottomBar(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .zIndex(24f),
+                .zIndex(24f)
+                .onSizeChanged { size ->
+                    if (size.height > 0) with(density) { bottomBarHeightDp = size.height.toDp() }
+                },
             items = items,
             visible = !isKeyboardVisible &&
                 !(activeTab == VaultTab.Achievements && anyWallpaperView) &&
@@ -1106,6 +1117,7 @@ fun VaultSessionScreen(
                     VaultTab.Browser -> mainViewModel.setVaultSessionBrowserChromeVisible(true)
                     VaultTab.Achievements -> mainViewModel.setVaultSessionAchievementsChromeVisible(true)
                     VaultTab.Checklist -> mainViewModel.setVaultSessionChecklistChromeVisible(true)
+                    VaultTab.Notes -> Unit
                     VaultTab.Ai -> mainViewModel.setVaultSessionAiChromeVisible(true)
                 }
                 mainViewModel.notifyChromeInteraction()
@@ -1167,7 +1179,7 @@ private fun VaultSessionTopBar(
             isLandscape = isLandscape,
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(start = 16.dp)
                 .padding(top = 2.dp, bottom = 0.dp),
             title = { titleModifier ->
@@ -1279,3 +1291,7 @@ private fun VaultSessionTopBar(
     }
 }
 
+// The shared bar already includes the system inset. When the keyboard hides
+// the bar, the editor still needs to clear the status icons and cutout.
+internal fun Modifier.notesTopInset(barHeight: androidx.compose.ui.unit.Dp, safeDrawing: WindowInsets) =
+    windowInsetsPadding(safeDrawing.only(WindowInsetsSides.Top).union(WindowInsets(top = barHeight)))

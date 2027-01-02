@@ -174,10 +174,8 @@
                 android:value="Keeps network access for the in-game overlay panel while a game is in the foreground" />
         </service>
         <!--
-            Invisible by design. It exists only to host the system's screen
-            capture consent sheet, which needs an activity to return a result
-            to and which the fold panel's overlay window therefore cannot ask
-            for itself. Translucent and with no title so the sheet appears over
+            Hosts screenshot permission UI for the fold panel's overlay.
+            Translucent and with no title so the prompt appears over
             whatever is already on screen instead of over a blank app.
             excludeFromRecents keeps it out of the task switcher. Deliberately
             NOT noHistory: that finishes an activity as soon as it stops, which

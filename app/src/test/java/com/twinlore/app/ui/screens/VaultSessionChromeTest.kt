@@ -13,6 +13,24 @@ import org.junit.Test
  * both read the exact same gate this test pins down.
  */
 class VaultSessionChromeTest {
+    @Test
+    fun `notes use the shared bar until the keyboard opens`() {
+        for (pinned in listOf(false, true)) {
+            for (keyboard in listOf(false, true)) {
+                assertEquals(
+                    !keyboard,
+                    vaultSessionTopBarChromeVisible(
+                        isKeyboardVisible = keyboard,
+                        browserUrlFieldFocused = false,
+                        activeTab = VaultTab.Notes,
+                        anyWallpaperView = false,
+                        activeTabChromeVisible = true,
+                        keepTopBarVisible = pinned,
+                    ),
+                )
+            }
+        }
+    }
 
     @Test
     fun `visible by default when nothing suppresses it`() {

@@ -32,6 +32,7 @@ object OpenSourceLicenseNames {
     val VERSIONS: Map<String, String> = mapOf(
         // Gradle dependencies
         "AndroidX Core KTX" to "1.12.0",
+        "AndroidX Media3" to "1.5.1",
         "AndroidX Multidex" to "2.0.1",
         "Jetpack Compose BOM" to "2023.10.01",
         "Jetpack Compose UI" to "1.5.4",
@@ -129,6 +130,10 @@ object OpenSourceLicenseCatalog {
         // Gradle dependencies
         LicenseEntry(
             "AndroidX Core KTX", LicenseType.APACHE_2_0,
+            "Copyright The Android Open Source Project", LicenseTextSource.Shared(SharedLicenseText.APACHE_2_0)
+        ),
+        LicenseEntry(
+            "AndroidX Media3", LicenseType.APACHE_2_0,
             "Copyright The Android Open Source Project", LicenseTextSource.Shared(SharedLicenseText.APACHE_2_0)
         ),
         LicenseEntry(

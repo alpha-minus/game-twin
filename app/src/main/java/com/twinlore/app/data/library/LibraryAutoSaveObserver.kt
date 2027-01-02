@@ -49,7 +49,10 @@ class LibraryAutoSaveObserver @Inject constructor(
 
     suspend fun <T> exclusive(block: suspend () -> T): T = mutex.withLock { block() }
 
-    suspend fun saveNow(): LibraryFileSaveOutcome? = exclusive {
+    suspend fun saveNow(): LibraryFileSaveOutcome? = exclusive { saveLocked() }
+
+    /** Caller holds exclusive() across the switch and snapshot publication. */
+    internal suspend fun saveLocked(destination: android.net.Uri? = null): LibraryFileSaveOutcome? =
         withContext(Dispatchers.IO) {
             runCatching { syncStateRefresher.refresh(database, System.currentTimeMillis()) }
             val deviceId = settingsRepository.getOrCreateDeviceId()
@@ -64,12 +67,12 @@ class LibraryAutoSaveObserver @Inject constructor(
             )
             database.openHelper.writableDatabase
                 .query("PRAGMA wal_checkpoint(TRUNCATE)")
-                .use { it.moveToFirst() }
+                .use { if (!it.moveToFirst() || it.getInt(0) != 0) return@withContext null }
             val dbFile = context.getDatabasePath("vault_database")
             if (!dbFile.exists()) return@withContext null
-            store.save(dbFile, deviceId)
+            if (destination == null) store.save(dbFile, deviceId)
+            else store.saveAt(dbFile, deviceId, destination)
         }
-    }
 
     fun saveAsync() {
         if (!savePending.compareAndSet(false, true)) return

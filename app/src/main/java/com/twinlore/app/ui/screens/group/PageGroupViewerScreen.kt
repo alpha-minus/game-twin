@@ -30,7 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -3330,7 +3330,7 @@ fun PageGroupViewerScreen(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PageGroupTopBar(
+internal fun PageGroupTopBar(
     title: String,
     activeEntry: PageGroupEntryEntity?,
     activeIndex: Int?,
@@ -3380,7 +3380,7 @@ private fun PageGroupTopBar(
         ) {
             if (showBack) {
                 NavigableIconButton(
-                    imageVector = androidx.compose.material.icons.Icons.Default.FolderOpen,
+                    imageVector = androidx.compose.material.icons.Icons.Default.ArrowBack,
                     contentDescription = "Files",
                     onClick = onBack,
                     focusId = "page_group_files",

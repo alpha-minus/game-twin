@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.ViewCarousel
@@ -155,9 +156,6 @@ fun ControllerHintBar(
     val fillColor = palette.background.copy(alpha = 0.85f)
     val borderColor = palette.foreground.copy(alpha = 0.5f)
     val textColor = palette.foreground
-    val dimmedFill = palette.background.copy(alpha = 0.55f)
-    val dimmedText = palette.foreground.copy(alpha = 0.45f)
-    val dimmedBorder = palette.foreground.copy(alpha = 0.25f)
     val accentColor = palette.foreground
 
     if (!isLandscape) {
@@ -250,12 +248,12 @@ fun ControllerHintBar(
                 onClick = onSettings
             )
             HintPill(
-                glyph = Icons.Filled.PlayArrow,
-                label = "Refresh",
-                textColor = if (isScraping) dimmedText else textColor,
-                borderColor = if (isScraping) dimmedBorder else borderColor,
-                fillColor = if (isScraping) dimmedFill else fillColor,
-                onClick = if (isScraping) ({}) else onRefresh
+                glyph = if (isScraping) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                label = if (isScraping) "Cancel" else "Refresh",
+                textColor = textColor,
+                borderColor = borderColor,
+                fillColor = fillColor,
+                onClick = onRefresh
             )
             HintViewModeSelector(
                 bumperLabel = "L1",

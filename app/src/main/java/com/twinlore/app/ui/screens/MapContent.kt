@@ -6,13 +6,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.hardware.display.DisplayManager
 import android.net.Uri
-import android.app.Activity
 import android.app.Dialog
 import android.content.ContextWrapper
 import android.content.res.Configuration
-import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Message
 import android.view.KeyEvent
@@ -105,6 +102,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.indication
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -181,6 +179,7 @@ import androidx.activity.compose.BackHandler
 import android.util.Log
 import android.graphics.BitmapFactory
 import com.twinlore.app.data.SearchEngine
+import com.twinlore.app.services.ScreenCaptureConsentActivity
 import com.twinlore.app.services.ScreenCaptureService
 import com.twinlore.app.domain.FilePickerViewMode
 import com.twinlore.app.domain.FilePickerSortField
@@ -223,7 +222,6 @@ fun MapTabContent(
     val vaultFromFlow by vaultFlow.collectAsState(initial = null)
     val effectiveVault = sessionVault ?: vaultFromFlow
     val context = LocalContext.current
-    val rootView = androidx.compose.ui.platform.LocalView.current
     val scope = rememberCoroutineScope()
 
     // Saved maps tracking
@@ -375,41 +373,7 @@ fun MapTabContent(
     }
 
     // --- Screenshot capture ---
-    val displayManager = remember { context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager }
-    val hasMultipleDisplays = remember {
-        val allDisplays = displayManager.getDisplays()
-        val presentationDisplays = displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-        android.util.Log.d("MapTabContent", "Displays: total=${allDisplays.size}, presentation=${presentationDisplays.size}, ids=${allDisplays.map { it.displayId }}")
-        true // Always show for now; refine detection later
-    }
-
-    // Capture the display the APP'S WINDOW is actually on — not a hardcoded
-    // `displays[1]` (the old code always targeted the 2nd display in the list,
-    // so the screenshot was the same screen regardless of where the app was
-    // running). Resolved fresh at capture time via the root view's attached
-    // display, so it stays correct if the app moves between displays
-    // (built-in <-> external/desktop) within a session.
-    val resolveCaptureDisplayId: () -> Int = {
-        rootView.display?.displayId ?: android.view.Display.DEFAULT_DISPLAY
-    }
-
-    // MediaProjection — service stays alive so the permission dialog only shows once per session.
-    // Subsequent taps send ACTION_CAPTURE to the running service.
-    val screenshotPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            val saveDir = File(context.cacheDir, "screenshots").absolutePath
-            val serviceIntent = Intent(context, ScreenCaptureService::class.java).apply {
-                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
-                putExtra(ScreenCaptureService.EXTRA_DATA, result.data)
-                putExtra(ScreenCaptureService.EXTRA_SAVE_DIR, saveDir)
-                putExtra(ScreenCaptureService.EXTRA_DISPLAY_ID, resolveCaptureDisplayId())
-                putExtra(ScreenCaptureService.EXTRA_REQUEST_TAG, SCREENSHOT_TAG_MAP)
-            }
-            context.startForegroundService(serviceIntent)
-        }
-    }
+    val hasMultipleDisplays = true // Also offer screenshots on single-display devices.
 
     // Broadcast receiver for screenshot result and projection-lost
     DisposableEffect(Unit) {
@@ -467,19 +431,7 @@ fun MapTabContent(
     }
 
     val onTakeScreenshot: () -> Unit = {
-        if (ScreenCaptureService.isRunning) {
-            // Service already has a live projection — just trigger another capture
-            val serviceIntent = Intent(context, ScreenCaptureService::class.java).apply {
-                action = ScreenCaptureService.ACTION_CAPTURE
-                putExtra(ScreenCaptureService.EXTRA_SAVE_DIR, File(context.cacheDir, "screenshots").absolutePath)
-                putExtra(ScreenCaptureService.EXTRA_DISPLAY_ID, resolveCaptureDisplayId())
-            }
-            context.startForegroundService(serviceIntent)
-        } else {
-            // First time or projection was lost — request permission
-            val mediaProjectionManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            screenshotPermissionLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
-        }
+        ScreenCaptureConsentActivity.capture(context, SCREENSHOT_TAG_MAP)
     }
 
     // Map tab re-tap toggles between map view and map selection panel.
@@ -1364,6 +1316,9 @@ internal fun MapBottomSheetContent(
                 // Style selection dialog for creating new markers (when long-pressing on map)
                 if (showStyleDialog && markerForStyleChange == null) {
                     MarkerStyleSelectionDialog(
+                        anchor = longPressPosition,
+                        mapWidth = screenWidth,
+                        mapHeight = screenHeight,
                         onStyleSelected = { style -> createMarker(style) },
                         onDismiss = {
                             showStyleDialog = false
@@ -1451,7 +1406,18 @@ internal fun MapBottomSheetContent(
                 // Style selection dialog (shown independently of management menu)
                 if (showStyleDialog && markerForStyleChange != null) {
                     val markerToChange = markerForStyleChange!!
+                    val anchor = if (imageWidth > 0 && imageHeight > 0 && screenWidth > 0 && screenHeight > 0) {
+                        MapMarkerCoordinateUtils.normalizedToScreen(
+                            markerToChange.normalizedX, markerToChange.normalizedY,
+                            screenWidth, screenHeight, imageWidth, imageHeight,
+                            currentZoom, currentOffsetX, currentOffsetY,
+                        )
+                    } else null
                     MarkerStyleSelectionDialog(
+                        anchor = anchor,
+                        mapWidth = screenWidth,
+                        mapHeight = screenHeight,
+                        initial = markerToChange.style ?: MarkerStyle.PIN,
                         onStyleSelected = { style ->
                             mapViewModel.updateMarkerStyle(vaultId, markerToChange.id, style.id, mapSelection.selectedMapId)
                             showStyleDialog = false
@@ -1487,8 +1453,7 @@ internal fun MapBottomSheetContent(
                     onAssignImage = onAssignImage,
                     onTakeScreenshot = onTakeScreenshot,
                     onPickBrowseUrl = { url ->
-                        mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                        mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                        mainViewModel.openVaultUrl(vaultId, url)
                         onDismissAssignPage()
                     },
                     onOpenVgmapsPicker = { showVgmapsPicker = true },
@@ -1506,8 +1471,7 @@ internal fun MapBottomSheetContent(
                 onDismiss = { showVgmapsPicker = false },
                 onOpenHomepage = {
                     showVgmapsPicker = false
-                    mainViewModel.setPendingUrlForBrowserTab(vaultId, "https://www.vgmaps.com/")
-                    mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                    mainViewModel.openVaultUrl(vaultId, "https://www.vgmaps.com/")
                     onDismissAssignPage()
                 },
                 onDownload = { selected ->
@@ -1535,8 +1499,7 @@ internal fun MapBottomSheetContent(
                 },
                 onOpenDirectory = {
                     showVgmapsPicker = false
-                    mainViewModel.setPendingUrlForBrowserTab(vaultId, "https://www.vgmaps.com/Atlas/index.htm")
-                    mainViewModel.setVaultSessionTab(vaultId, com.twinlore.app.domain.VaultTab.Browser)
+                    mainViewModel.openVaultUrl(vaultId, "https://www.vgmaps.com/Atlas/index.htm")
                 },
             )
         }
@@ -1589,7 +1552,6 @@ private fun MapSheetAssignPage(
     // Focus comes from the bottom bar UP action via contentFocusRequester — no self-focus needed.
 
     val paletteAssign = LocalThemePalette.current
-    val isDarkTheme = paletteAssign.isDark
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val accentColor = stg.focusColor
     // Match guide picker colors for consistent look
@@ -1597,8 +1559,6 @@ private fun MapSheetAssignPage(
     val topMenuOnSurface = paletteAssign.foreground
     val textColor = topMenuOnSurface
     val secondaryTextColor = topMenuOnSurface.copy(alpha = 0.65f)
-    val headerCardBg = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
-    val buttonSurface = topMenuSurface.copy(alpha = 0.95f)
     val cardBg = topMenuSurface.copy(alpha = 0.95f)
 
     // State for delete and rename
@@ -1661,24 +1621,23 @@ private fun MapSheetAssignPage(
                 .onSizeChanged { mapPickerViewportHeight = it.height }
                 .verticalScroll(mapPickerScrollState)
                 .padding(horizontal = 16.dp)
-                .padding(top = 14.dp, bottom = 80.dp)
+                .padding(top = 8.dp, bottom = 76.dp),
+            verticalArrangement = if (mapSelection.savedMaps.isEmpty()) Arrangement.Center else Arrangement.Top,
         ) {
-            MapSheetAssignHeaderCard(
+            MapPickerHeader(
                 gameName = vault.displayName,
                 currentSearchEngine = stg.currentSearchEngine,
                 hasMultipleDisplays = hasMultipleDisplays,
                 savedMapsEmpty = mapSelection.savedMaps.isEmpty(),
                 contentFocusRequester = contentFocusRequester,
                 bottomBarFocusRequester = bottomBarFocusRequester,
-                headerCardBg = headerCardBg,
-                buttonSurface = buttonSurface,
-                accentColor = accentColor,
-                textColor = textColor,
                 onAssignImage = onAssignImage,
                 onTakeScreenshot = onTakeScreenshot,
                 onPickBrowseUrl = onPickBrowseUrl,
                 onOpenVgmapsPicker = onOpenVgmapsPicker,
             )
+
+            if (mapSelection.savedMaps.isEmpty()) return@Column
 
             // Incremental marker-count cache: only the active map is re-counted on
             // marker edits; new map ids from a bulk save fetch just those ids.
@@ -1740,7 +1699,7 @@ private fun MapSheetAssignPage(
 
             if (filteredAndSortedMaps.isEmpty()) {
                 Text(
-                    "No saved images. Use Add File or search online.",
+                    "No images match the selected filter.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = secondaryTextColor
                 )
@@ -1773,7 +1732,7 @@ private fun MapSheetAssignPage(
                                 onRename = { mapToRename = it },
                                 onDelete = { mapToDelete = it },
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            if (index < filteredAndSortedMaps.lastIndex) VaultDivider()
                         }
                     } // end LIST
 
@@ -1865,7 +1824,7 @@ private fun MapSheetAssignPage(
 }
 
 @Composable
-private fun BoxScope.MapSheetTopBar(
+internal fun BoxScope.MapSheetTopBar(
     visible: Boolean,
     inVaultSessionMapTab: Boolean,
     hasAnyMap: Boolean,
@@ -1912,7 +1871,7 @@ private fun BoxScope.MapSheetTopBar(
                     .fillMaxWidth()
                     .heightIn(min = 40.dp)
                     // 4dp horizontal matches the guide viewers (page-group / single-guide
-                    // top bars) so the leading folder icon lands at the same x when
+                    // top bars) so the leading back arrow lands at the same x when
                     // switching between the Guide and Image tabs.
                     .padding(horizontal = 4.dp)
                     .then(
@@ -1925,8 +1884,8 @@ private fun BoxScope.MapSheetTopBar(
                 // Back (to Library) - only when not in vault session Map tab (session uses bottom bar for back)
                 if (!inVaultSessionMapTab) {
                 NavigableIconButton(
-                    imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "Back",
+                    imageVector = Icons.Default.Home,
+                    contentDescription = "Back to Library",
                     onClick = {
                         onDismiss()
                         updateInteraction()
@@ -1936,10 +1895,10 @@ private fun BoxScope.MapSheetTopBar(
                     contentPadding = mapIconPadding
                 )
                 }
-                // Maps folder icon - show map selection panel
+                // Return to the image list
                 if (hasAnyMap) {
                     NavigableIconButton(
-                        imageVector = Icons.Default.FolderOpen,
+                        imageVector = Icons.Default.ArrowBack,
                         contentDescription = "Image List",
                         onClick = {
                             onShowMapSelection()
@@ -1956,9 +1915,7 @@ private fun BoxScope.MapSheetTopBar(
                     Spacer(modifier = Modifier.size(mapButtonFootprint))
                 }
 
-                // Screenshot button — capture the game on the secondary display,
-                // next to the image-list (picker) button. Landscape + secondary
-                // display only, mirroring the Add-image sheet's screenshot gate.
+                // Match the Add-image sheet's landscape screenshot control.
                 if (hasMultipleDisplays && isLandscapeMap) {
                     NavigableIconButton(
                         imageVector = Icons.Filled.PhotoCamera,
@@ -2157,12 +2114,7 @@ private fun MapSheetFilterDialog(
                             .padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val icon = when (style) {
-                            MarkerStyle.PIN -> Icons.Default.Place
-                            MarkerStyle.FLAG -> Icons.Default.Flag
-                            MarkerStyle.STAR -> Icons.Default.RadioButtonUnchecked // Circle icon
-                            MarkerStyle.CROSSHAIR -> Icons.Default.Person // Person icon
-                        }
+                        val icon = style.icon()
                         Icon(
                             imageVector = icon,
                             contentDescription = style.displayName,
@@ -2243,179 +2195,48 @@ private fun MapSheetRemoveMapDialog(
 }
 
 @Composable
-private fun MapSheetAssignHeaderCard(
+private fun MapPickerHeader(
     gameName: String,
     currentSearchEngine: SearchEngine,
     hasMultipleDisplays: Boolean,
     savedMapsEmpty: Boolean,
     contentFocusRequester: FocusRequester?,
     bottomBarFocusRequester: FocusRequester?,
-    headerCardBg: Color,
-    buttonSurface: Color,
-    accentColor: Color,
-    textColor: Color,
     onAssignImage: () -> Unit,
     onTakeScreenshot: () -> Unit,
     onPickBrowseUrl: (String) -> Unit,
     onOpenVgmapsPicker: () -> Unit,
 ) {
-    val firstButtonFocusRequester = remember { FocusRequester() }
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = headerCardBg
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            // Three-button row: Add file + (optional) Screenshot + Browse Image.
-            // Browse Image opens MapBrowseMenu with curated map sources.
-            // Screenshot is hidden in portrait to keep the buttons legible —
-            // three full-width buttons would otherwise crowd a narrow viewport.
-            val mapPickerOrientation = LocalConfiguration.current.orientation
-            val isPortrait = mapPickerOrientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
-            val showScreenshot = hasMultipleDisplays && !isPortrait
-            val addFileFocusRequester = contentFocusRequester ?: firstButtonFocusRequester
-            val screenshotFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
-            val browseFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
-            val buttonCount = if (showScreenshot) 3 else 2
-            // Browse is always the last button — index 2 when Screenshot is
-            // visible (3 buttons) or index 1 when it's not (2 buttons).
-            val browseIndex = buttonCount - 1
-            var focusedButtonIndex by remember { mutableStateOf(0) }
-            var browseMenuExpanded by remember { mutableStateOf(false) }
-
-            fun requesterFor(idx: Int): androidx.compose.ui.focus.FocusRequester = when {
-                idx == 0 -> addFileFocusRequester
-                idx == 1 && showScreenshot -> screenshotFocusRequester
-                idx == browseIndex -> browseFocusRequester
-                else -> error("requesterFor: unexpected idx=$idx, buttonCount=$buttonCount")
-            }
-
-            Row(
-                modifier = Modifier
-                    .width(IntrinsicSize.Max)
-                    // Equalise button heights — "Browse Image"
-                    // wraps at narrow widths, would otherwise
-                    // leave Add-File / Screenshot stranded at
-                    // single-line height. IntrinsicSize.Max +
-                    // fillMaxHeight on each child stretches all
-                    // buttons to the tallest one.
-                    .height(IntrinsicSize.Max)
-                    .onPreviewKeyEvent { keyEvent ->
-                        val code = keyEvent.nativeKeyEvent.keyCode
-                        val isDown = keyEvent.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN
-                        when (code) {
-                            android.view.KeyEvent.KEYCODE_DPAD_UP -> true
-                            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
-                                if (savedMapsEmpty && bottomBarFocusRequester != null) {
-                                    if (isDown) try { bottomBarFocusRequester.requestFocus() } catch (_: Exception) {}
-                                    true
-                                } else false
-                            }
-                            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                if (isDown && focusedButtonIndex > 0) {
-                                    try { requesterFor(focusedButtonIndex - 1).requestFocus() } catch (_: Exception) {}
-                                }
-                                true
-                            }
-                            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                if (isDown) {
-                                    if (focusedButtonIndex < buttonCount - 1) {
-                                        try { requesterFor(focusedButtonIndex + 1).requestFocus() } catch (_: Exception) {}
-                                    } else if (bottomBarFocusRequester != null) {
-                                        try { bottomBarFocusRequester.requestFocus() } catch (_: Exception) {}
-                                    }
-                                }
-                                true
-                            }
-                            else -> false
-                        }
-                    },
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // 0. Add File
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .onFocusChanged { if (it.hasFocus) focusedButtonIndex = 0 }
-                ) {
-                    NavigableButton(
-                        text = "Add File",
-                        onClick = onAssignImage,
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                        focusId = "map_picker_add_file",
-                        externalFocusRequester = addFileFocusRequester,
-                        suppressInitialFocusSound = true,
-                        containerColor = buttonSurface,
-                        contentColor = accentColor,
-                        icon = Icons.Filled.NoteAdd,
-                    )
-                }
-                // 1. Screenshot (optional — secondary display + landscape only)
-                if (showScreenshot) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .onFocusChanged { if (it.hasFocus) focusedButtonIndex = 1 }
-                    ) {
-                        NavigableButton(
-                            text = "Screenshot",
-                            onClick = onTakeScreenshot,
-                            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                            focusId = "map_picker_screenshot",
-                            externalFocusRequester = screenshotFocusRequester,
-                            containerColor = buttonSurface,
-                            contentColor = accentColor,
-                            icon = Icons.Filled.PhotoCamera,
-                        )
-                    }
-                }
-                // 2 (or 1). Browse
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .onFocusChanged { if (it.hasFocus) focusedButtonIndex = browseIndex }
-                ) {
-                    NavigableButton(
-                        text = "Browse Image",
-                        onClick = {
-                            browseMenuExpanded = true
-                        },
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                        focusId = "map_picker_browse",
-                        externalFocusRequester = browseFocusRequester,
-                        containerColor = buttonSurface,
-                        contentColor = textColor,
-                        icon = Icons.Filled.TravelExplore,
-                    )
-                    MapBrowseMenu(
-                        expanded = browseMenuExpanded,
-                        gameName = gameName,
-                        currentSearchEngine = currentSearchEngine,
-                        buildImageSearchUrlForEngine = ::buildImageSearchUrlForEngine,
-                        onPickUrl = { url ->
-                            browseMenuExpanded = false
-                            onPickBrowseUrl(url)
-                        },
-                        onOpenVgmapsPicker = {
-                            browseMenuExpanded = false
-                            onOpenVgmapsPicker()
-                        },
-                        onDismiss = { browseMenuExpanded = false },
-                        onOpenSupportUrl = { url ->
-                            browseMenuExpanded = false
-                            onPickBrowseUrl(url)
-                        },
-                    )
-                }
-            }
-        }
-    }
+    val first = contentFocusRequester ?: remember { FocusRequester() }
+    var browseMenuExpanded by remember { mutableStateOf(false) }
+    VaultPickerHeader(
+        images = true,
+        empty = savedMapsEmpty,
+        first = first,
+        bottomBar = bottomBarFocusRequester,
+        onBrowse = { browseMenuExpanded = true },
+        onAdd = onAssignImage,
+        screenshot = if (hasMultipleDisplays) onTakeScreenshot else null,
+    )
+    MapBrowseMenu(
+        expanded = browseMenuExpanded,
+        gameName = gameName,
+        currentSearchEngine = currentSearchEngine,
+        buildImageSearchUrlForEngine = ::buildImageSearchUrlForEngine,
+        onPickUrl = { url ->
+            browseMenuExpanded = false
+            onPickBrowseUrl(url)
+        },
+        onOpenVgmapsPicker = {
+            browseMenuExpanded = false
+            onOpenVgmapsPicker()
+        },
+        onDismiss = { browseMenuExpanded = false },
+        onOpenSupportUrl = { url ->
+            browseMenuExpanded = false
+            onPickBrowseUrl(url)
+        },
+    )
 }
 
 @Composable
@@ -2516,11 +2337,7 @@ private fun MapSheetSavedImageListItem(
                     .weight(1f)
                     .focusRequester(mapItemFocusRequester)
                     .focusable(interactionSource = mapInteractionSource)
-                    .then(
-                        if (isMapItemFocused) Modifier
-                            .border(2.dp, accentColor, RoundedCornerShape(6.dp))
-                        else Modifier
-                    )
+                    .vaultRowFocus(isMapItemFocused, accentColor)
                     .onKeyEvent { keyEvent ->
                         if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
                             keyEvent.nativeKeyEvent.keyCode in listOf(
@@ -2547,7 +2364,7 @@ private fun MapSheetSavedImageListItem(
                 AsyncImage(
                     model = imageModel,
                     contentDescription = null,
-                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)),
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
                     contentScale = ContentScale.Crop
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -2704,7 +2521,7 @@ private fun RowScope.MapSheetSavedImageGridCard(
             .focusRequester(gridFocusRequester)
             .focusable(interactionSource = gridInteractionSource)
             .then(
-                if (isGridFocused) Modifier.border(2.dp, accentColor, RoundedCornerShape(8.dp))
+                if (isGridFocused) Modifier.border(2.dp, MaterialTheme.colorScheme.onBackground, RoundedCornerShape(8.dp))
                 else Modifier
             )
             .combinedClickable(
@@ -2758,7 +2575,7 @@ private fun RowScope.MapSheetSavedImageGridCard(
                 } else false
             },
         shape = RoundedCornerShape(8.dp),
-        color = cardBg
+        color = if (isGridFocused) accentColor.copy(alpha = 0.14f).compositeOver(cardBg) else cardBg
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -3059,7 +2876,6 @@ internal fun MapZoomableImage(
 ) {
     // Get theme for background color
     val paletteZoom = LocalThemePalette.current
-    val isDarkTheme = paletteZoom.isDark
     val backgroundColor = MaterialTheme.colorScheme.background
     
     // Initialize state from initial values - these are stable (captured by remember in parent)

@@ -51,7 +51,7 @@ class LibraryFolderManagerCopyTest {
     }
 
     @Test
-    fun copyFileIntoTree_overwrites_existing_file() = runTest {
+    fun copyFileIntoTree_protects_existing_file() = runTest {
         val target = File(home, "MyVault/art/artwork.png").apply {
             parentFile?.mkdirs()
             writeBytes(ByteArray(16) { 0xAA.toByte() })
@@ -60,12 +60,12 @@ class LibraryFolderManagerCopyTest {
 
         folder.copyFileIntoTree(src, "MyVault/art", "artwork.png")
 
-        assertEquals(32L, target.length())
-        assertArrayEquals(ByteArray(32) { 0x77 }, target.readBytes())
+        assertEquals(16L, target.length())
+        assertArrayEquals(ByteArray(16) { 0xAA.toByte() }, target.readBytes())
     }
 
     @Test
-    fun copyFileIntoTree_sweeps_orphan_partial_files() = runTest {
+    fun copyFileIntoTree_preserves_orphan_partial_files() = runTest {
         val targetDir = File(home, "MyVault/art").apply { mkdirs() }
         File(targetDir, "artwork.png.partial").writeBytes(ByteArray(99))
         val src = tempFolder.newFile("source.bin").apply { writeBytes(ByteArray(8)) }
@@ -73,11 +73,11 @@ class LibraryFolderManagerCopyTest {
         folder.copyFileIntoTree(src, "MyVault/art", "artwork.png")
 
         val partials = targetDir.listFiles { _, name -> name.endsWith(".partial") } ?: emptyArray()
-        assertEquals("orphan .partial swept", 0, partials.size)
+        assertEquals("orphan .partial preserved", 1, partials.size)
     }
 
     @Test
-    fun copyFileIntoTree_only_sweeps_matching_partial_filename() = runTest {
+    fun copyFileIntoTree_preserves_matching_partial_filename() = runTest {
         val targetDir = File(home, "MyVault/art").apply { mkdirs() }
         File(targetDir, "artwork.png.partial").writeBytes(ByteArray(99))
         File(targetDir, "other.png.partial").writeBytes(ByteArray(50))
@@ -86,8 +86,8 @@ class LibraryFolderManagerCopyTest {
         folder.copyFileIntoTree(src, "MyVault/art", "artwork.png")
 
         val partials = targetDir.listFiles { _, name -> name.endsWith(".partial") } ?: emptyArray()
-        assertEquals("unrelated .partial preserved", 1, partials.size)
-        assertEquals("other.png.partial", partials[0].name)
+        assertEquals("unrelated .partial preserved", 2, partials.size)
+        assertTrue(File(targetDir, "other.png.partial").exists())
     }
 
     @Test

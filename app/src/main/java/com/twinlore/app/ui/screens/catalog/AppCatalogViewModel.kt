@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -49,6 +50,8 @@ class AppCatalogViewModel @Inject constructor(
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+    val isCombinedPack = catalog.isCombinedPack
+    private val catalogRevision = MutableStateFlow(0)
 
     val selectedTab: StateFlow<Category> = settingsRepository.catalogSelectedTab
         .stateIn(viewModelScope, SharingStarted.Eagerly, Category.Emulator)
@@ -69,12 +72,19 @@ class AppCatalogViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
-        // Reload the in-memory list whenever the device-type setting changes.
+        // Load the active device list on entry, device changes, and successful refreshes.
         viewModelScope.launch {
-            deviceType.collect { type ->
+            var previousType: DeviceType? = null
+            combine(deviceType, catalogRevision) { type, _ -> type }.collectLatest { type ->
                 val apps = catalog.load(type)
                 _allApps.value = apps
-                _selectedKeys.value = linkedSetOf()
+                if (type != previousType) {
+                    _selectedKeys.value = linkedSetOf()
+                } else {
+                    val availableIds = apps.mapTo(hashSetOf()) { it.id }
+                    _selectedKeys.value = _selectedKeys.value.filterTo(linkedSetOf()) { it in availableIds }
+                }
+                previousType = type
                 apkDownloadManager.restoreCachedDownloads(apps)
             }
         }
@@ -132,7 +142,7 @@ class AppCatalogViewModel @Inject constructor(
         _selectedKeys.value = next
     }
 
-    /** Refreshes both standard and dual-screen catalogs from GitHub. */
+    /** Refreshes the recommended apps from GitHub. */
     fun refresh(onResult: (RecommendedAppsCatalog.RefreshResult) -> Unit) {
         if (_isRefreshing.value) return
         viewModelScope.launch {
@@ -140,8 +150,7 @@ class AppCatalogViewModel @Inject constructor(
             try {
                 val result = catalog.refresh()
                 if (result is RecommendedAppsCatalog.RefreshResult.Success) {
-                    // Reload the in-memory list for the active device type.
-                    _allApps.value = catalog.load(deviceType.value)
+                    catalogRevision.value += 1
                 }
                 onResult(result)
             } finally {

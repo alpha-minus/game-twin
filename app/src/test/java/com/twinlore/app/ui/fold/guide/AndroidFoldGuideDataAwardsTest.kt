@@ -78,6 +78,8 @@ class AndroidFoldGuideDataAwardsTest {
             markerManager = mock(),
             mapThumbnailCache = mock(),
             imageCleaner = mock(),
+            raCredentials = mock { on { credentials } doReturn kotlinx.coroutines.flow.flowOf(null) },
+            steamCredentials = mock { on { credentials } doReturn kotlinx.coroutines.flow.flowOf(null) },
         )
     }
 

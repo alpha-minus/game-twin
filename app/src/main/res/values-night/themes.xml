@@ -7,11 +7,8 @@
         <!-- Transparent system bars (hidden when app is open) -->
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <!-- Splash and window background follow the system palette instead of the
-             default theme's purple: with a non-default app theme active, a purple
-             flash before the themed splash looked like the wrong app. The themed
-             in-Compose splash draws over this from the first frame. -->
-        <item name="android:windowSplashScreenBackground">@android:color/system_neutral1_900</item>
-        <item name="android:windowBackground">@android:color/system_neutral1_900</item>
+        <!-- Android draws this before the saved in-app palette is available. -->
+        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
     </style>
 </resources>

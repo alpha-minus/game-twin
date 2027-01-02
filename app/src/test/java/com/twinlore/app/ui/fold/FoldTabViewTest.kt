@@ -96,6 +96,28 @@ class FoldTabViewTest {
     }
 
     @Test
+    fun `an off center grab moves the window by the finger delta through release`() {
+        val view = newView()
+        val params = android.view.WindowManager.LayoutParams().apply {
+            x = 70
+            y = 210
+            width = 100
+            height = 100
+        }
+        view.layoutParams = params
+        var center = 0f to 0f
+        view.onDragTo = { x, y -> center = x to y }
+        view.onDragEnd = { x, y -> center = x to y }
+        view.dispatchTouchEvent(motion(MotionEvent.ACTION_DOWN, 78f, 290f))
+        view.dispatchTouchEvent(motion(MotionEvent.ACTION_MOVE, 158f, 190f))
+        assertEquals(200f to 160f, center)
+        params.x += 80
+        params.y -= 100
+        view.dispatchTouchEvent(motion(MotionEvent.ACTION_UP, 168f, 180f))
+        assertEquals(210f to 150f, center)
+    }
+
+    @Test
     fun `dragging reports raw coordinates while moving and once at the end`() {
         val view = newView()
         val moves = mutableListOf<Pair<Float, Float>>()

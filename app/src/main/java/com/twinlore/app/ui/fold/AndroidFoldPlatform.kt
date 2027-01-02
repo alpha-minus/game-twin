@@ -270,6 +270,8 @@ class AndroidFoldPlatform @Inject constructor(
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
+            // Match raw touch coordinates and currentWindowMetrics, including system bars.
+            setFitInsetsTypes(0)
             gravity = Gravity.TOP or Gravity.LEFT
             x = placement.x
             y = placement.y
@@ -290,6 +292,7 @@ class AndroidFoldPlatform @Inject constructor(
             //
             // A tap opens the panel; a hold is the destination past it, the
             // whole app. Both are rules the controller owns.
+            onDisplayChanged = ::refreshTabGeometry
             onTap = { foldController.get().onTabTapped() }
             // A hold closes the app, and closing asks first. The panel is
             // where the question can be drawn, so a hold with the panel down
@@ -671,6 +674,7 @@ class AndroidFoldPlatform @Inject constructor(
         tabView?.recessed = false
         tabView?.readoutHidden = false
         tabView?.visibility = View.VISIBLE
+        refreshTabGeometry()
         guidePanelContentFactory.get().onPanelClosed()
     }
 
@@ -700,6 +704,7 @@ class AndroidFoldPlatform @Inject constructor(
         // here. Kept explicit against a handle left invisible by an older
         // build's state, which would otherwise be unrecoverable.
         tabView?.visibility = View.VISIBLE
+        refreshTabGeometry()
     }
 
     /** Focus, for as long as a search field in the reader needs it. */
@@ -820,12 +825,25 @@ class AndroidFoldPlatform @Inject constructor(
         // The field moves either way: a size chosen while nothing is folded is
         // still the size the next fold has to come up at.
         currentLook = currentLook.copy(sizeDp = snapped)
+        refreshTabGeometry()
+    }
+
+    // A game can rotate as soon as the panel folds. NO_LIMITS lets an old
+    // pixel position land entirely outside the new display bounds.
+    private fun refreshTabGeometry() {
         val view = tabView ?: return
         val wm = tabWindowManager ?: return
         val params = tabParams ?: return
 
-        val sizePx = dpToPx(snapped)
-        if (sizePx == tabSizePx) return
+        val bounds = wm.currentWindowMetrics.bounds
+        if (bounds.isEmpty) return
+        tabDensity = view.resources.displayMetrics.density
+        val sizePx = dpToPx(currentLook.sizeDp)
+        if (sizePx == tabSizePx && bounds.width() == tabDisplayWidth &&
+            bounds.height() == tabDisplayHeight
+        ) return
+        tabDisplayWidth = bounds.width()
+        tabDisplayHeight = bounds.height()
         tabSizePx = sizePx
         view.markSizePx = sizePx
         val placement = tabPlacement()

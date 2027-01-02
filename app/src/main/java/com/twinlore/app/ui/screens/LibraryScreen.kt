@@ -7,13 +7,13 @@ import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.IntrinsicSize
+import com.twinlore.app.ui.theme.launchSecondary
+import com.twinlore.app.ui.theme.launchColor
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -64,8 +64,8 @@ import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -94,7 +94,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -211,6 +210,7 @@ import com.twinlore.app.ui.theme.getFocusContainer
 import com.twinlore.app.util.PerfLog
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -239,14 +239,12 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 
 /**
@@ -577,27 +575,11 @@ internal fun LibraryVaultContextMenuSection(
     }
 }
 
-/**
- * Whether the detection dialog may show yet.
- *
- * [LibraryScrapingProgressDialog] is a Dialog, and a Dialog is its own window:
- * it draws over the preload splash no matter where it sits in the Library's
- * Compose tree. Detection usually starts inside the preload window - Show Last
- * Played on Launch runs it on every cold start - so without this the first
- * thing a cold start showed was "Detecting game..." stamped across the logo.
- *
- * The whole fade counts, not just the hold: the dialog appearing halfway
- * through the splash dissolving is the same problem arriving early.
- */
+/** Only manual artwork work and recoverable errors need a window above the library. */
 internal fun detectionDialogVisible(isScraping: Boolean, splashAlpha: Float): Boolean =
     isScraping && splashAlpha == 0f
 
-/**
- * Whether a finished detection pass reveals the fullscreen showcase. Every pass
- * emits detectionFocusApplied, including ones that found nothing, so a focused
- * vault alone is not enough: it may be left over from before the pass. Only a
- * pass that raised justFocusedByDetection has something to present.
- */
+/** A previous focus alone is not a detection result. */
 internal fun detectionShowcaseReveals(focusedVaultId: String?, justFocusedByDetection: Boolean): Boolean =
     focusedVaultId != null && justFocusedByDetection
 
@@ -891,6 +873,17 @@ private fun LibraryFuzzyMatchDialogs(
     }
 }
 
+// Keep this boundary non-inline. Inlining Box into LibraryScreen puts the
+// screen's state and layout in one DEX method. Android 16 rejected the debug
+// build at a move of the BoxScope reference from v272 (VerifyError).
+@Composable
+private fun LibraryRoot(
+    modifier: Modifier,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    Box(modifier = modifier.fillMaxSize(), content = content)
+}
+
 /**
  * Library screen - root screen showing all vaults in Steam-style grid
  */
@@ -899,7 +892,8 @@ fun LibraryScreen(
     mainViewModel: MainViewModel,
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     launcherViewModel: LauncherViewModel = hiltViewModel(),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLibraryReady: (Boolean) -> Unit = {},
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         PerfLog.mark("LibraryScreen first composition")
@@ -950,11 +944,11 @@ fun LibraryScreen(
     val refreshSummary by libraryViewModel.refreshSummary.collectAsState()
     val autoDetectFuzzyMatch by libraryViewModel.autoDetectFuzzyMatch.collectAsState()
     val scrapePathFuzzyMatch by libraryViewModel.autoDetectFuzzyMatchForScrape.collectAsState()
-    val justFocusedByDetection by libraryViewModel.justFocusedByDetection.collectAsState()
-    val justFocusedByDetectionVersion by libraryViewModel.justFocusedByDetectionVersion.collectAsState()
+    val pendingShowcaseId by libraryViewModel.pendingShowcaseId.collectAsState()
     val artDisplayModeState = libraryViewModel.artDisplayMode.collectAsState(initial = com.twinlore.app.data.ArtDisplayMode.FIT)
     val needsFolderSelection by libraryViewModel.needsFolderSelection.collectAsState()
-    val lastPlayedSource by settingsViewModel.lastPlayedSource.collectAsState(initial = com.twinlore.app.data.LastPlayedSource.RETROARCH)
+    val lastPlayedSource by settingsViewModel.lastPlayedSource.collectAsState(initial = com.twinlore.app.data.LastPlayedSource.NOT_CONFIGURED)
+    val automaticHistory by settingsViewModel.automaticHistory.collectAsState(initial = false)
     val focusedVaultId by libraryViewModel.focusedVaultId.collectAsState()
     val vaultsInitialLoadComplete by libraryViewModel.vaultsInitialLoadComplete.collectAsState()
     val isTopBarFocused by libraryViewModel.isTopBarFocused.collectAsState()
@@ -967,7 +961,7 @@ fun LibraryScreen(
     val ledBrightness by settingsViewModel.ledBrightness.collectAsState(initial = 127)
     val ledSaturationBoost by settingsViewModel.ledSaturationBoost.collectAsState(initial = 0.75f)
     val ledTurnOffTime by settingsViewModel.ledTurnOffTime.collectAsState(initial = com.twinlore.app.data.LedTurnOffTime.SEC_15)
-    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+    val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
     val blurArtworkInvalidateTimestamp by libraryViewModel.blurArtworkInvalidateTimestamp.collectAsState(initial = null)
     val libraryViewMode by settingsViewModel.libraryViewMode.collectAsState(initial = LibraryViewMode.GRID_EXTRA_LARGE)
     // Hoisted so the bottom hint bar can offer a way back to the top: the bar is rendered here
@@ -1185,21 +1179,13 @@ fun LibraryScreen(
     // Lightweight open-last-played path: vault id to focus and showcase without detection.
     val vaultToShowcase by mainViewModel.vaultToShowcase.collectAsState()
     val backPressNavigating by mainViewModel.backPressNavigating.collectAsState()
-    val detectionCancelled by libraryViewModel.detectionCancelled.collectAsState()
-
-    // Shared fade overlay for detection transitions (fades to black, applies focus, fades back)
-    val fadeOverlayAlpha = remember { Animatable(0f) }
-    // When true, detection effect owns the transition
-    var detectionTransitionInProgress by remember { mutableStateOf(false) }
+    val isDetecting by libraryViewModel.isDetecting.collectAsState()
 
     // After refresh detection finishes, surface the focused vault as a fullscreen
     // showcase: cover art on a blurred backdrop, confirm/tap launches the game,
     // any other input dismisses back to the library. Triggered only by detection
     // completion (no time-based trigger, no idle-mode coupling).
-    var showVaultShowcase by remember { mutableStateOf(false) }
-    // Set true by the showcase once its artwork is resolved, so the detection flow can
-    // hold the black cover until the full-size view is painted (no theme-colour flash).
-    var showcaseContentReady by remember { mutableStateOf(false) }
+    var showcaseVault by remember { mutableStateOf<Vault?>(null) }
 
     // vaultStorageFolderUri observation moved to LibraryViewModel.init to avoid
     // spurious discovery on Crossfade recomposition (collectAsState initial=null
@@ -1256,17 +1242,27 @@ fun LibraryScreen(
         mutableStateOf<com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress?>(null)
     }
 
-    // Detection: fade to black first, then run refresh (so focus is applied while black), then fade back. Use version counter as key so clearing trigger doesn't cancel this effect.
-    // Skip auto-refresh when the user explicitly navigated back (back-press); the focused vault is already correct.
-    var detectionTransitionVersion by remember { mutableIntStateOf(0) }
-    val triggerLibraryRefresh: () -> Unit = remember(homeFolderUri) {
+    val refreshPlayHistory: () -> Unit = remember(homeFolderUri) {
         {
             if (homeFolderUri == null) {
                 pendingActionAfterFolderPick = "refresh"
                 showHomeFolderRequiredDialog = true
             } else {
-                detectionTransitionVersion++
+                libraryViewModel.scrapeAllBoxArt()
             }
+        }
+    }
+    val startAutoDetect = rememberAutoDetectAction(
+        viewModel = settingsViewModel,
+        onReady = refreshPlayHistory,
+    )
+    val triggerLibraryRefresh: () -> Unit = {
+        if (libraryViewModel.cancelDetection()) {
+            libraryViewModel.onInputReceived()
+        } else if (!automaticHistory && lastPlayedSource == com.twinlore.app.data.LastPlayedSource.NOT_CONFIGURED) {
+            startAutoDetect()
+        } else {
+            refreshPlayHistory()
         }
     }
     var launcherFocusedAppPackage by remember { mutableStateOf<String?>(null) }
@@ -1278,91 +1274,40 @@ fun LibraryScreen(
             return@LaunchedEffect
         }
         if (currentState is AppState.Library && triggerRefreshWhenOnLibrary) {
-            detectionTransitionVersion++
+            mainViewModel.clearTriggerRefreshWhenOnLibrary()
+            libraryViewModel.scrapeAllBoxArt()
         }
-    }
-    LaunchedEffect(detectionTransitionVersion) {
-        if (detectionTransitionVersion == 0) return@LaunchedEffect
-        detectionTransitionInProgress = true
-        mainViewModel.clearTriggerRefreshWhenOnLibrary()
-        fadeOverlayAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
-        val detectionRunId = libraryViewModel.getNextDetectionRunId()
-        kotlinx.coroutines.coroutineScope {
-            val deferred = async {
-                libraryViewModel.detectionFocusApplied.first { it >= detectionRunId }
-            }
-            libraryViewModel.scrapeAllBoxArt(detectionRunId = detectionRunId)
-            kotlinx.coroutines.withTimeoutOrNull(15000) { deferred.await() }
-        }
-        // If user pressed Skip, go straight back (no transition)
-        if (detectionCancelled) {
-            // This early return skips the clearJustFocusedByDetection() call further
-            // down, so clear it here too — otherwise the flag is left sticky-true and
-            // a later re-arm (same value, no edge) has nothing to signal off of.
-            libraryViewModel.clearJustFocusedByDetection()
-            fadeOverlayAlpha.animateTo(0f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
-            detectionTransitionInProgress = false
-            return@LaunchedEffect
-        }
-        // Small delay so focus is visible before fading back
-        kotlinx.coroutines.delay(80)
-        // Reveal the showcase under the fade so the user lands on the focused
-        // vault full-screen instead of the regular library view. Dismiss in the
-        // showcase falls back to the library, which is also rendered underneath.
-        if (detectionShowcaseReveals(libraryViewModel.focusedVaultId.value, libraryViewModel.justFocusedByDetection.value)) {
-            showcaseContentReady = false
-            showVaultShowcase = true
-            // Hold the black cover until the showcase artwork is resolved (or a short
-            // timeout), so it fades back onto a painted view instead of the bare
-            // background — same idea as the lib↔vault dissolve keeping the cover up
-            // while the incoming screen composes.
-            kotlinx.coroutines.withTimeoutOrNull(700) {
-                snapshotFlow { showcaseContentReady }.first { it }
-            }
-        }
-        // LED update is handled by the main LED LaunchedEffect when focusedVaultId/displayAccentColorRaw settle
-        fadeOverlayAlpha.animateTo(0f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
-        kotlinx.coroutines.delay(100)
-        libraryViewModel.clearJustFocusedByDetection()
-        detectionTransitionInProgress = false
     }
 
     // Lightweight open-last-played path: focus the recorded vault and raise the
-    // showcase without a detection pass. The justFocusedByDetection observer
-    // below does the raising.
+    // showcase without a detection pass.
     LaunchedEffect(vaultToShowcase, currentState) {
         val target = vaultToShowcase ?: return@LaunchedEffect
         if (currentState !is AppState.Library) return@LaunchedEffect
-        // Cold start can reach this effect before the vault list's first Room
-        // emission; without waiting, focusVaultForShowcase would see an empty
-        // list and wrongly judge a valid record stale.
-        libraryViewModel.vaultsInitialLoadComplete.first { it }
-        // Clear only once focus is about to be applied: if this coroutine were
-        // cancelled between clearing and focusing (currentState changing while the
-        // await above was pending), clearing first would drop the signal on the
-        // floor with no showcase ever raised.
+        libraryViewModel.requestVaultShowcase(target)
         mainViewModel.clearVaultToShowcase()
-        libraryViewModel.focusVaultForShowcase(target)
     }
 
-    // Show showcase when detection via handleFolderSelection focuses a vault
-    // (bypasses the detectionTransitionVersion flow, so needs its own observer).
-    // Keyed on the monotonic version rather than the boolean itself: StateFlow is
-    // conflated, so a plain true-to-true re-arm (flag left sticky from a run that
-    // exited early, e.g. the detectionCancelled branch above) would not restart an
-    // effect keyed on the boolean.
-    LaunchedEffect(justFocusedByDetectionVersion) {
-        if (justFocusedByDetection && !detectionTransitionInProgress && libraryViewModel.focusedVaultId.value != null) {
-            showVaultShowcase = true
+    // Every successful path (including folder selection) raises the same event.
+    // Wait for Room to publish a newly created row before rendering its showcase.
+    LaunchedEffect(pendingShowcaseId, currentState) {
+        val target = pendingShowcaseId ?: return@LaunchedEffect
+        if (currentState !is AppState.Library) return@LaunchedEffect
+        val match = kotlinx.coroutines.withTimeoutOrNull(5000) {
+            libraryViewModel.vaults.first { rows -> rows.any { it.id == target } }
+                .first { it.id == target }
+        }
+        if (detectionShowcaseReveals(match?.id, libraryViewModel.consumeShowcase(target))) {
+            libraryViewModel.setFocusedVault(target)
+            showcaseVault = match
         }
     }
 
     // Vault discovery is triggered by LibraryViewModel.init observing the storage
     // folder URI flow — no LaunchedEffect needed here.
     
-    // Track loading state - start as true to prevent empty state flash on app startup
-    var isLoading by remember { mutableStateOf(true) }
-    val hasSeenDatabaseLoadFromVm by libraryViewModel.hasSeenDatabaseLoad.collectAsState(initial = false)
+    val isLoading = !vaultsInitialLoadComplete
+    val welcome = vaults.isEmpty() && searchQuery.isBlank()
     var startupFocusWaitOver by remember { mutableStateOf(false) }
     LaunchedEffect(startupFocusComplete, vaultToFocus) {
         if (startupFocusComplete && vaultToFocus != null && !startupFocusWaitOver) {
@@ -1401,6 +1346,12 @@ fun LibraryScreen(
             return@rememberLauncherForActivityResult
         }
         homeFolderPickScope.launch {
+                val uri = try {
+                    settingsViewModel.customHome(uri)
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(context, "Cannot open GameTwin folder. Choose another location.", android.widget.Toast.LENGTH_LONG).show()
+                    return@launch
+                }
             // If the picked folder already has a library snapshot (bare or per-device),
             // surface the load-instead-of-overwrite dialog. Otherwise proceed with the
             // original pending action (Add Game / Refresh) as before.
@@ -1415,36 +1366,38 @@ fun LibraryScreen(
                 )
             } else {
                 val oldUri = settingsViewModel.homeFolderUri.first()?.let(Uri::parse)
-                val migratable = if (oldUri != null) settingsViewModel.countMigratableFiles() else 0
-                val movesFiles = oldUri != null && migratable > 0
-                if (oldUri != null && movesFiles) {
+                val copiedFiles = if (oldUri != null) {
                     libScreenStorageMigrating = true
                     libScreenStorageMigrationProgress = null
                     try {
-                        settingsViewModel.migrateStorageFolder(oldUri, uri) { p ->
-                            libScreenStorageMigrationProgress = p
+                        settingsViewModel.migrateStorageFolder(oldUri, uri) { progress ->
+                            libScreenStorageMigrationProgress = progress
                         }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         Log.e("LibraryScreen", "Storage migration failed", e)
                         android.widget.Toast.makeText(
-                            context,
-                            "Migration failed: ${e.message ?: "unknown error"}",
-                            android.widget.Toast.LENGTH_LONG
+                            context, "Could not switch library folder: ${e.message ?: "copy failed"}",
+                            android.widget.Toast.LENGTH_LONG,
                         ).show()
+                        pendingActionAfterFolderPick = null
+                        return@launch
                     } finally {
                         libScreenStorageMigrating = false
                     }
                 } else {
                     settingsViewModel.switchStorageWithoutMigration(uri)
+                    0
                 }
-                runCatching { settingsViewModel.exportLibraryNow() }
+                if (oldUri == null) settingsViewModel.exportLibraryNow()
                 // Confirm the folder before going on. When files were moved in, the
                 // dialog restarts the app so the UI re-reads them from the new folder,
                 // matching the load-existing-library path (the pending action is
                 // dropped; the user re-triggers it after the restart). With nothing
                 // moved there is nothing to re-read, so the pending action continues.
                 storageFolderSet = StorageFolderSet(
-                    needsRestart = movesFiles,
+                    needsRestart = copiedFiles > 0,
                     pendingAction = pendingActionAfterFolderPick,
                 )
                 pendingActionAfterFolderPick = null
@@ -1455,55 +1408,20 @@ fun LibraryScreen(
     var showSearchModal by remember { mutableStateOf(false) }
     var selectedVaultForContextMenu by remember { mutableStateOf<Vault?>(null) }
 
-    // Method chosen in the choose-method dialog for the pick in flight. Saved only
-    // once the picked folder checks out; null for re-picks of the saved method.
-    var pickerSetupSource by remember { mutableStateOf<com.twinlore.app.data.LastPlayedSource?>(null) }
-
-    // Folder picker launcher for RetroArch history folder
-    val folderPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { folderUri: Uri? ->
-        val chosenSource = pickerSetupSource
-        pickerSetupSource = null
-        if (folderUri != null) {
-            try {
-                // Take persistable URI permission
-                context.contentResolver.takePersistableUriPermission(
-                    folderUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-                
-                // Handle folder selection in ViewModel
-                libraryViewModel.handleFolderSelection(folderUri, chosenSource)
-            } catch (e: Exception) {
-                Log.e("LibraryScreen", "Error handling folder selection", e)
-                libraryViewModel.cancelFolderSelection()
-            }
-        } else {
-            libraryViewModel.cancelFolderSelection()
-        }
-    }
-    
-    // Show explanation dialog before folder picker when needed
-    var showFolderExplanationDialog by remember { mutableStateOf(false) }
-    var hasShownPicker by remember { mutableStateOf(false) }
     val needsSourceSetup by libraryViewModel.needsSourceSetup.collectAsState()
-    val sourceSetupFailure by libraryViewModel.sourceSetupFailure.collectAsState()
-
-    // A first-setup pick that held none of the launcher's files saved nothing:
-    // back to the choose-method dialog, which shows the failure so the user can retry.
-    LaunchedEffect(sourceSetupFailure) {
-        if (sourceSetupFailure != null) showFolderExplanationDialog = true
-    }
-    LaunchedEffect(showFolderExplanationDialog) {
-        if (!showFolderExplanationDialog) libraryViewModel.clearSourceSetupFailure()
-    }
-
-    // When needsSourceSetup becomes true, show the setup dialog
-    LaunchedEffect(needsSourceSetup) {
-        if (needsSourceSetup && !showFolderExplanationDialog) {
-            showFolderExplanationDialog = true
+    // Older single-source configurations can still signal a broken folder on refresh.
+    val retroArchHelp by libraryViewModel.pendingRetroArchHelpDialog.collectAsState()
+    val esdeHelp by libraryViewModel.pendingESDEHelpDialog.collectAsState()
+    val cocoonHelp by libraryViewModel.pendingCocoonHelpDialog.collectAsState()
+    val needsRepair = retroArchHelp || esdeHelp != null || cocoonHelp != null
+    LaunchedEffect(needsSourceSetup, needsFolderSelection, needsRepair) {
+        if (needsSourceSetup || needsFolderSelection || needsRepair) {
+            libraryViewModel.dismissRetroArchHelpDialog()
+            libraryViewModel.dismissESDEHelpDialog()
+            libraryViewModel.dismissCocoonHelpDialog()
             libraryViewModel.clearNeedsSourceSetup()
+            libraryViewModel.cancelFolderSelection()
+            startAutoDetect()
         }
     }
 
@@ -1513,20 +1431,6 @@ fun LibraryScreen(
             android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
-
-    // When needsFolderSelection becomes true, show explanation dialog first
-    LaunchedEffect(needsFolderSelection) {
-        if (needsFolderSelection && !hasShownPicker && !showFolderExplanationDialog) {
-            showFolderExplanationDialog = true
-        } else if (!needsFolderSelection) {
-            // Reset flags when needsFolderSelection becomes false. Leave the dialog up
-            // when it was reopened to report a failed setup pick.
-            hasShownPicker = false
-            if (sourceSetupFailure == null) showFolderExplanationDialog = false
-        }
-    }
-    
-    // Launch folder picker after user confirms in explanation dialog
 
     // Remember we've triggered a refresh for the current vaultToFocus (avoid refresh loop).
     // Reset when vaultToFocus changes so each new focus request gets one refresh attempt.
@@ -1539,9 +1443,7 @@ fun LibraryScreen(
     // Only apply focus when the vault is in filteredVaults (e.g. after auto-refresh creates a new vault,
     // Room must re-emit and the new vault must pass the filter; until then we keep vaultToFocus and retry).
     LaunchedEffect(currentState, vaultToFocus, filteredVaults.size) {
-        if (currentState is AppState.Library && !detectionTransitionInProgress) {
-            // Reset fade overlay (may be at 1f after idle-to-vault fade transition)
-            fadeOverlayAlpha.snapTo(0f)
+        if (currentState is AppState.Library) {
             libraryViewModel.onInputReceived()
             if (vaultToFocus != null) {
                 val vaultInList = filteredVaults.any { it.id == vaultToFocus }
@@ -1564,20 +1466,7 @@ fun LibraryScreen(
         }
     }
     
-    // Track when vaults have been loaded from database to prevent empty state flash.
-    // Only delay 500ms on first app load (hasSeenDatabaseLoadFromVm persists in ViewModel across vault ↔ library).
-    LaunchedEffect(Unit) {
-        if (!hasSeenDatabaseLoadFromVm) delay(500)
-        libraryViewModel.setHasSeenDatabaseLoad(true)
-        isLoading = false
-    }
-    
-    // Also stop loading immediately if vaults becomes non-empty (database loaded successfully)
     LaunchedEffect(vaults) {
-        if (vaults.isNotEmpty()) {
-            libraryViewModel.setHasSeenDatabaseLoad(true)
-            isLoading = false
-        }
         // Initialize focus when vaults are loaded (skip if vaultToFocus is set — startup detection will apply it)
         if (vaultToFocus == null) libraryViewModel.initializeFocus(vaults)
     }
@@ -1784,26 +1673,22 @@ fun LibraryScreen(
         }
     }
 
-    // Animate the preload overlay fade-out, but never before the splash has had its minimum
-    // time on screen (see PRELOAD_SPLASH_MIN_SHOW_MS) — once per process: a return from
-    // Settings or a vault starts with the hold already consumed, so no splash replays.
-    var splashHoldElapsed by remember { mutableStateOf(splashHoldConsumed) }
-    LaunchedEffect(Unit) {
-        if (!splashHoldElapsed) {
-            splashHoldConsumed = true
-            kotlinx.coroutines.delay(PRELOAD_SPLASH_MIN_SHOW_MS)
-            splashHoldElapsed = true
-        }
-    }
     val preloadOverlayAlpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (imagesPreloaded && splashHoldElapsed) 0f else 1f,
+        targetValue = if (imagesPreloaded) 0f else 1f,
         animationSpec = androidx.compose.animation.core.tween(durationMillis = 300),
         label = "preloadOverlay"
     )
+    if (preloadOverlayAlpha == 0f) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(750)
+            onLibraryReady(true)
+        }
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose { onLibraryReady(false) }
+        }
+    }
 
-    Box(
-        modifier = modifier.fillMaxSize()
-    ) {
+    LibraryRoot(modifier) {
         // FocusRequester for first menu button (for D-pad UP from vault)
         val topMenuFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
 
@@ -1852,7 +1737,6 @@ fun LibraryScreen(
             }
         }
 
-        val effectiveOverlayAlpha = fadeOverlayAlpha.value
 
         // Get focused vault for blurred background in idle mode
         val focusedVault = remember(focusedVaultId, filteredVaults) {
@@ -1968,11 +1852,10 @@ fun LibraryScreen(
             }
         }
 
-        // Controller: X button triggers full detection/refresh (same as refresh button in top bar)
-        LaunchedEffect(Unit) {
-            mainViewModel.requestRefreshLibrary.collect {
-                triggerLibraryRefresh()
-            }
+        // The controller shortcut must use the latest source and cancellation state.
+        val refreshAction by rememberUpdatedState(triggerLibraryRefresh)
+        LaunchedEffect(mainViewModel) {
+            mainViewModel.requestRefreshLibrary.collect { refreshAction() }
         }
 
         // Controller: X button launches the focused vault's game (or opens the vault if no launch data).
@@ -2155,7 +2038,7 @@ fun LibraryScreen(
                 // Never over a SOLID background: that style is a deliberately flat backdrop, and
                 // the accent wash re-tinting on every focus change read as a glow animation the
                 // user had opted out of.
-                if (libraryBackgroundStyle != LibraryBackgroundStyle.SOLID) {
+                if (!welcome && libraryBackgroundStyle != LibraryBackgroundStyle.SOLID) {
                     LibraryNeonGlow(
                         vibrantColor = displayVibrantColor,
                         powerSaverMode = powerSaverMode,
@@ -2178,7 +2061,7 @@ fun LibraryScreen(
                 // already paints MaterialTheme.colorScheme.background, which *is* the solid
                 // backdrop -- there is no decode, no blur, and no cross-dissolve to skip
                 // because none of that machinery ever runs for this style.
-                when (libraryBackgroundStyle) {
+                if (!welcome) when (libraryBackgroundStyle) {
                     LibraryBackgroundStyle.BLURRED_ART -> LibraryBlurBackground(
                         displayedBlurReq = displayedBlurReq,
                         outgoingBlurReq = outgoingBlurReq,
@@ -2235,32 +2118,28 @@ fun LibraryScreen(
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
-                filteredVaults.isEmpty() && !vaultsInitialLoadComplete -> {
-                    // Still loading vaults from database — show spinner instead of empty state
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-                filteredVaults.isEmpty() && libraryViewMode != LibraryViewMode.LAUNCHER -> {
-                    EmptyState(
-                        onAddVault = {
-                            if (homeFolderUri == null) {
-                                pendingActionAfterFolderPick = "add"
-                                showHomeFolderRequiredDialog = true
-                            } else {
-                                showCreateVaultDialog = true
-                            }
-                        },
-                        onDetectLastPlayed = triggerLibraryRefresh,
-                        onBrowseEmulators = {
-                            // Land in launcher view when the user returns from the catalog —
-                            // browse-emulators is the entry point into the apps surface.
-                            settingsViewModel.setLibraryViewMode(LibraryViewMode.LAUNCHER)
-                            mainViewModel.navigateToAppCatalog()
-                        },
-                        modifier = Modifier.align(Alignment.Center),
-                        focusColor = displayFocusColor.color
-                    )
+                welcome && libraryViewMode != LibraryViewMode.LAUNCHER -> {
+                    Column(Modifier.fillMaxSize()) {
+                        WelcomeToolbar(displayFocusColor.color) { mainViewModel.navigateToSettings() }
+                        Box(
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LibraryEmptyState(
+                                onAddVault = {
+                                    if (homeFolderUri == null) {
+                                        pendingActionAfterFolderPick = "add"
+                                        showHomeFolderRequiredDialog = true
+                                    } else {
+                                        showCreateVaultDialog = true
+                                    }
+                                },
+                                onDetectLastPlayed = triggerLibraryRefresh,
+                                detecting = isDetecting,
+                                focusColor = displayFocusColor.color
+                            )
+                        }
+                    }
                 }
                 else -> {
                   androidx.compose.runtime.CompositionLocalProvider(
@@ -2315,7 +2194,6 @@ fun LibraryScreen(
                             displayAccentColorRaw = displayAccentColorRaw,
                             accentColorProvider = accentColorProvider,
                             scrapingVaultIds = scrapingVaultIds,
-                            detectionTransitionInProgress = detectionTransitionInProgress,
                             focusSoundEnabled = focusSoundEnabled,
                             hapticFeedbackIntensity = hapticFeedbackIntensity,
                             artDisplayMode = artDisplayModeState.value,
@@ -2333,13 +2211,12 @@ fun LibraryScreen(
                             isDarkTheme = isDarkTheme,
                             focusColorFallback = focusColorState.color,
                             searchQuery = searchQuery,
-                            isScraping = isScraping,
+                            isScraping = isDetecting,
                             addButtonFocusRequester = addButtonFocusRequester,
                             canFocusGrid = focusedVaultId != null && filteredVaults.isNotEmpty(),
                             libraryViewModel = libraryViewModel,
                             mainViewModel = mainViewModel,
                             onSelectVaultForContextMenu = { selectedVaultForContextMenu = it },
-                            onRefreshTransition = { detectionTransitionVersion++ },
                             onShowCreateVault = {
                                 if (homeFolderUri == null) {
                                     pendingActionAfterFolderPick = "add"
@@ -2405,14 +2282,13 @@ fun LibraryScreen(
         // Top menu bar (Overlay):
         //  - Grid/list/launcher: hidden here, they carry the bar as their page's first row
         //  - Carousel: shown (overlay on content; it has no vertical scroll to ride)
-        //  - Empty library in grid/list: shown, because those modes take the EmptyState branch
-        //    above and never compose a grid to carry the row
+        //  - Empty libraries have their own compact toolbar. Keep search available for no matches.
         //  - Empty library in LAUNCHER: still hidden. The launcher is the one mode that renders
         //    its content composable while empty, so its own item-0 bar is on screen; showing
         //    this one too would stack two of the same bar, one of which then scrolls out from
         //    under the other. That is the fresh-install state, so it is the first thing anyone sees.
         val vaultsEmpty = filteredVaults.isEmpty() && !isLoading && startupFocusComplete
-        val showOverlayTopBar = libraryViewMode != LibraryViewMode.LAUNCHER &&
+        val showOverlayTopBar = !welcome && libraryViewMode != LibraryViewMode.LAUNCHER &&
             (!libraryViewMode.isGrid || vaultsEmpty)
         // When the library is empty there is no grid to receive focus, so park focus on the top
         // menu's first button (the + button) so the controller has somewhere to land.
@@ -2426,10 +2302,7 @@ fun LibraryScreen(
         // Never in LAUNCHER: this requester belongs to the overlay bar, which that mode no
         // longer composes, so aiming at it would burn the retry on an unattached requester.
         // The launcher's inline EmptyState anchors focus on its own first action.
-        val emptyStateOwnsFocus = vaultsEmpty &&
-            searchQuery.isBlank() &&
-            vaultsInitialLoadComplete &&
-            libraryViewMode != LibraryViewMode.LAUNCHER
+        val emptyStateOwnsFocus = welcome && vaultsEmpty
         LaunchedEffect(vaultsEmpty, emptyStateOwnsFocus, libraryViewMode) {
             if (vaultsEmpty && !emptyStateOwnsFocus && libraryViewMode != LibraryViewMode.LAUNCHER) {
                 kotlinx.coroutines.delay(100)
@@ -2458,7 +2331,7 @@ fun LibraryScreen(
                 onSearchClick = { showSearchModal = true },
                 onInputReceived = { libraryViewModel.onInputReceived() },
                 onTopBarFocusChanged = { focused -> libraryViewModel.setTopBarFocused(focused) },
-                isScraping = isScraping,
+                isScraping = isDetecting,
                 firstButtonFocusRequester = topMenuFocusRequester,
                 addButtonFocusRequester = addButtonFocusRequester,
                 accentColorOverride = displayAccentColorRaw,
@@ -2474,7 +2347,7 @@ fun LibraryScreen(
         // Bottom controller hint bar — landscape only, library views only,
         // user-toggleable from Settings → Look & Feel.
         val libraryHintBarVisible by settingsViewModel.libraryHintBarVisible.collectAsState(initial = true)
-        if (libraryHintBarVisible) {
+        if (libraryHintBarVisible && !welcome) {
             LibraryBottomHintBar(
                 // Pinned in every view mode now, as it already was in carousel. It is a
                 // controller legend, so it is most useful when it never moves.
@@ -2482,7 +2355,7 @@ fun LibraryScreen(
                 libraryViewMode = libraryViewMode,
                 librarySortField = librarySortField,
                 librarySortDirection = librarySortDirection,
-                isScraping = isScraping,
+                isScraping = isDetecting,
                 onSettings = { mainViewModel.navigateToSettings() },
                 onRefresh = { mainViewModel.requestRefreshLibrary() },
                 onEdit = { mainViewModel.requestOpenLibraryContextMenu() },
@@ -2541,10 +2414,8 @@ fun LibraryScreen(
             )
         }
 
-        // Post-refresh fullscreen vault showcase. Sits below the fade overlay so
-        // the fade-back animation reveals it. Confirm/tap opens the vault; any
-        // other input dismisses back to the library underneath.
-        if (showVaultShowcase) {
+        // Present the existing showcase on a match, keeping the library live during the check.
+        showcaseVault?.let { detectedVault ->
             // The rings pulse with the cover art's glow for as long as the
             // showcase is up, then settle on the accent when it goes.
             DisposableEffect(ledEnabled, ledBrightness, ledSaturationBoost, ledTurnOffTime) {
@@ -2557,40 +2428,24 @@ fun LibraryScreen(
                 )
                 onDispose { ThorLedManager.stopPulse() }
             }
-            LibraryShowcaseOverlay(
-                vault = focusedVault,
-                accentColor = displayAccentColorRaw,
-                hapticFeedbackIntensity = hapticFeedbackIntensity,
-                libraryViewModel = libraryViewModel,
-                mainViewModel = mainViewModel,
-                onDismissShowcase = {
-                    showVaultShowcase = false
-                },
-                onContentReady = { showcaseContentReady = true },
-            )
+            key(detectedVault.id) {
+                LibraryShowcaseOverlay(
+                    vault = vaults.firstOrNull { it.id == detectedVault.id } ?: detectedVault,
+                    accentColor = displayAccentColorRaw,
+                    hapticFeedbackIntensity = hapticFeedbackIntensity,
+                    libraryViewModel = libraryViewModel,
+                    mainViewModel = mainViewModel,
+                    onDismissShowcase = {
+                        showcaseVault = null
+                    },
+                )
+            }
         }
 
-        // Fade-to-black overlay (idle switch or detection): screen goes black then fades back to show new content; LED breathe runs (no haptic)
-        if (effectiveOverlayAlpha > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(effectiveOverlayAlpha)
-                    .background(Color.Black)
-            )
-        }
-
-
-        // Preload splash: shows the app logo with a loading animation until
-        // initial grid images are in Coil's cache and the minimum splash time has
-        // passed. Keyed on the alpha alone so the hold and the fade both count.
         if (preloadOverlayAlpha > 0f) {
-            val splashIcon by settingsViewModel.appIcon.collectAsState()
             com.twinlore.app.ui.components.LibraryPreloadSplash(
                 preloadOverlayAlpha = preloadOverlayAlpha,
-                logoRes = splashIcon.splashLogoRes,
-                bgColor = splashIcon.splashBgColor,
-                backdropIcon = splashIcon,
+                backdropIcon = effectiveAppIcon,
             )
         }
 
@@ -2601,38 +2456,38 @@ fun LibraryScreen(
                     com.twinlore.app.ui.utils.restartApp(context)
                 } else {
                     when (set.pendingAction) {
-                        "refresh" -> detectionTransitionVersion++
+                        "refresh" -> libraryViewModel.scrapeAllBoxArt()
                         "add" -> showCreateVaultDialog = true
                     }
                 }
             }
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = proceed,
-                title = {
-                    Text("Storage folder selected", color = MaterialTheme.colorScheme.onSurface)
-                },
-                text = {
-                    val message = if (set.needsRestart) {
-                        "Your files will be saved here. The app will restart to load your library from the new folder."
-                    } else {
-                        "Your files will be saved here."
-                    }
-                    Text(message, color = MaterialTheme.colorScheme.onSurface)
-                },
-                containerColor = LocalThemePalette.current.background,
-                confirmButton = {
-                    TextButton(
-                        onClick = proceed,
-                        colors = ButtonDefaults.textButtonColors(contentColor = displayFocusColor.color)
-                    ) {
-                        Text(if (set.needsRestart) "Restart" else "Continue")
-                    }
-                },
-            )
+            SetupDialog(
+                title = "Storage folder selected",
+                description = if (set.needsRestart) {
+                    "Game Twin will restart to load your library and save files in this folder."
+                } else "Game Twin will save your files in this folder.",
+                onDismiss = proceed,
+                symbol = { Icon(Icons.Filled.CheckCircle, null, Modifier.size(40.dp)) },
+            ) {
+                SetupAction(if (set.needsRestart) "Restart" else "Continue", proceed, SetupStyle.Primary,
+                    initialFocus = true)
+            }
         }
 
         if (showHomeFolderRequiredDialog) {
             HomeFolderRequiredDialog(
+                onDefault = {
+                    homeFolderPickScope.launch {
+                        if (runCatching { settingsViewModel.useDefaultHome() }.getOrDefault(false)) {
+                            showHomeFolderRequiredDialog = false
+                            mainViewModel.consumeHomeFolderSetupRequest()
+                            storageFolderSet = StorageFolderSet(false, pendingActionAfterFolderPick)
+                            pendingActionAfterFolderPick = null
+                        } else {
+                            android.widget.Toast.makeText(context, "Reconnect your library or choose a custom folder.", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
                 onPickFolder = {
                     showHomeFolderRequiredDialog = false
                     mainViewModel.consumeHomeFolderSetupRequest()
@@ -2673,7 +2528,7 @@ fun LibraryScreen(
                 dismissable = true,
             )
         } else if (libLoad != null) {
-            val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.CRIMSON)
+            val focusColorState by settingsViewModel.focusColor.collectAsState(initial = FocusColor.SOFT_LAVENDER)
             val accent = focusColorState.color
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = {
@@ -2756,7 +2611,7 @@ fun LibraryScreen(
                 onDismissRequest = { /* non-dismissable */ },
                 title = {
                     Text(
-                        text = "Moving files…",
+                        text = "Copying files…",
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 },
@@ -2780,7 +2635,7 @@ fun LibraryScreen(
                         }
                         is com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress.Failed -> {
                             Text(
-                                text = "A file failed to copy: ${p.cause.message ?: "unknown error"}. Continuing…",
+                                text = "A file failed to copy: ${p.cause.message ?: "unknown error"}. Originals kept.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -2805,129 +2660,12 @@ fun LibraryScreen(
             if (p is com.twinlore.app.data.library.StorageFolderMigrationCoordinator.Progress.Done) {
                 val msg = when {
                     p.failed == 0 && p.migrated == 0 -> "Library folder switched."
-                    p.failed == 0 -> "Moved ${p.migrated} file(s) to the new library folder."
-                    else -> "Moved ${p.migrated} file(s); ${p.failed} failed."
+                    p.failed == 0 -> "Verified ${p.migrated} file(s) in the new library folder."
+                    else -> "Could not verify ${p.failed} file(s)."
                 }
                 android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
                 libScreenStorageMigrationProgress = null
             }
-        }
-
-        // RetroArch log-file help dialog. Auto-opens when refresh or folder pick
-        // lands on a non-Valid state (wrong folder, logging off, etc).
-        val pendingRetroArchHelpDialog by libraryViewModel.pendingRetroArchHelpDialog.collectAsState()
-        if (pendingRetroArchHelpDialog) {
-            com.twinlore.app.ui.components.RetroArchHelpDialog(
-                onPickFolder = {
-                    libraryViewModel.dismissRetroArchHelpDialog()
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching RA folder picker from help dialog", e)
-                    }
-                },
-                onDismiss = { libraryViewModel.dismissRetroArchHelpDialog() }
-            )
-        }
-
-        // ES-DE log-file help dialog. Same pattern as RetroArch.
-        val pendingESDEHelpDialog by libraryViewModel.pendingESDEHelpDialog.collectAsState()
-        if (pendingESDEHelpDialog != null) {
-            com.twinlore.app.ui.components.ESDELoggingHelpDialog(
-                state = pendingESDEHelpDialog,
-                onPickFolder = {
-                    libraryViewModel.dismissESDEHelpDialog()
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching ES-DE folder picker from help dialog", e)
-                    }
-                },
-                onDismiss = { libraryViewModel.dismissESDEHelpDialog() }
-            )
-        }
-
-        // Cocoon log-file help dialog. Same pattern as RetroArch.
-        val pendingCocoonHelpDialog by libraryViewModel.pendingCocoonHelpDialog.collectAsState()
-        if (pendingCocoonHelpDialog != null) {
-            com.twinlore.app.ui.components.CocoonLoggingHelpDialog(
-                state = pendingCocoonHelpDialog,
-                onPickFolder = {
-                    libraryViewModel.dismissCocoonHelpDialog()
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching Cocoon folder picker from help dialog", e)
-                    }
-                },
-                onDismiss = { libraryViewModel.dismissCocoonHelpDialog() }
-            )
-        }
-
-        // Setup dialog for play history source selection
-        if (showFolderExplanationDialog) {
-            LastPlayedFolderExplanationDialog(
-                onSetRetroArch = {
-                    pickerSetupSource = com.twinlore.app.data.LastPlayedSource.RETROARCH
-                    hasShownPicker = true
-                    showFolderExplanationDialog = false
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching folder picker", e)
-                        libraryViewModel.cancelFolderSelection()
-                        hasShownPicker = false
-                        showFolderExplanationDialog = false
-                    }
-                },
-                onSetESDE = {
-                    pickerSetupSource = com.twinlore.app.data.LastPlayedSource.ES_DE
-                    hasShownPicker = true
-                    showFolderExplanationDialog = false
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching folder picker", e)
-                        libraryViewModel.cancelFolderSelection()
-                        hasShownPicker = false
-                        showFolderExplanationDialog = false
-                    }
-                },
-                onSetCocoon = {
-                    pickerSetupSource = com.twinlore.app.data.LastPlayedSource.COCOON
-                    hasShownPicker = true
-                    showFolderExplanationDialog = false
-                    try {
-                        folderPickerLauncher.launch(null)
-                    } catch (e: Exception) {
-                        Log.e("LibraryScreen", "Error launching folder picker", e)
-                        libraryViewModel.cancelFolderSelection()
-                        hasShownPicker = false
-                        showFolderExplanationDialog = false
-                    }
-                },
-                onSetAchievements = {
-                    settingsViewModel.setLastPlayedSource(com.twinlore.app.data.LastPlayedSource.ACHIEVEMENTS)
-                    showFolderExplanationDialog = false
-                    libraryViewModel.cancelFolderSelection()
-                    if (hasAchievementCredentials) {
-                        detectionTransitionVersion++
-                    } else {
-                        mainViewModel.navigateToSettings(expandAchievements = true)
-                    }
-                },
-                onSkip = {
-                    showFolderExplanationDialog = false
-                    libraryViewModel.cancelFolderSelection()
-                    homeFolderPickScope.launch {
-                        kotlinx.coroutines.delay(100)
-                        try { addButtonFocusRequester.requestFocus() } catch (_: Exception) {}
-                    }
-                },
-                focusColor = displayFocusColor.color,
-                isDarkTheme = isDarkTheme,
-                errorMessage = sourceSetupFailure,
-            )
         }
 
         // Scraping progress indicator using Dialog to ensure it appears on top -
@@ -3039,7 +2777,7 @@ fun LibraryScreen(
         // so it appears the moment the scrape dialog leaves.
         var supportPreviewIcon by remember { mutableStateOf<com.twinlore.app.data.AppIcon?>(null) }
         supportPrompt?.let { prompt ->
-            if (!isScraping) {
+            if (!isScraping && !isDetecting) {
                 com.twinlore.app.ui.license.SupportDevDialog(
                     onSupport = {
                         openSupportDevPage(context)
@@ -3159,21 +2897,6 @@ private const val RA_SHOWCASE_BADGE_CDN = com.twinlore.app.data.retroachievement
 private const val PRELOAD_TAG = "LibraryPreload"
 
 /**
- * The themed splash stays up at least this long even when the preload finishes
- * sooner. A warm thumbnail cache finishes preloading in well under a second,
- * which reduced the splash (and its per-theme backdrop animation) to a flash.
- */
-private const val PRELOAD_SPLASH_MIN_SHOW_MS = 2_000L
-
-/**
- * One hold per process: the minimum splash time is a cold-start affordance, and navigating
- * back to the library (from Settings, a vault, the Journey) must not replay it. Deliberately
- * process-global rather than composition state, because LibraryScreen leaves composition on
- * every one of those trips.
- */
-private var splashHoldConsumed = false
-
-/**
  * Floor for the viewport-derived splash gate, so an unexpected geometry (a very
  * short window, a decode size that buckets up further than the tile actually
  * draws) can never gate fewer tiles than a small grid shows at once. Costs a few
@@ -3251,17 +2974,18 @@ private fun com.twinlore.app.data.steam.SteamGameProgress.toShowcaseData(): Show
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun VaultShowcaseOverlay(
+internal fun VaultShowcaseOverlay(
     vault: Vault?,
     accentColor: Color,
-    hapticFeedbackIntensity: HapticFeedbackIntensity,
+    emblem: @Composable (onDialogVisibilityChange: (Boolean) -> Unit) -> Unit,
     resourceResolver: com.twinlore.app.data.library.ResourceResolver,
     raGameCacheRepository: com.twinlore.app.data.retroachievements.RaGameCacheRepository,
     steamGameCacheRepository: com.twinlore.app.data.steam.SteamGameCacheRepository,
     raProfileRepository: com.twinlore.app.data.retroachievements.RaProfileRepository,
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
-    onContentReady: () -> Unit = {},
+    // The service window requires an explicit Switch or Stay choice.
+    panelActions: (@Composable () -> Unit)? = null,
 ) {
     if (vault == null) {
         LaunchedEffect(Unit) { onDismiss() }
@@ -3273,6 +2997,7 @@ private fun VaultShowcaseOverlay(
     val showcaseFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
+        if (panelActions != null) return@LaunchedEffect
         try { showcaseFocusRequester.requestFocus() } catch (_: Exception) {}
     }
 
@@ -3283,7 +3008,14 @@ private fun VaultShowcaseOverlay(
     // while the support dialog is up or a d-pad press aimed at the dialog
     // would tear the showcase down behind it.
     var supportDialogOpen by remember { mutableStateOf(false) }
-    var contentReadySignaled by remember(vault.id) { mutableStateOf(false) }
+    var artworkReady by remember(vault.id) { mutableStateOf(false) }
+    val showcaseAlpha = remember(vault.id) { Animatable(0f) }
+    LaunchedEffect(vault.id) {
+        // Give the cover a short head start, including when a new vault is still
+        // getting its artwork. The title and actions can appear if art is unavailable.
+        withTimeoutOrNull(900) { snapshotFlow { artworkReady }.first { it } }
+        showcaseAlpha.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+    }
 
     fun startOpenTransition() {
         if (isOpening) return
@@ -3319,13 +3051,12 @@ private fun VaultShowcaseOverlay(
     var artworkAspect by remember(vault.id) { mutableStateOf<Float?>(null) }
     var artworkPx by remember(vault.id) { mutableStateOf<androidx.compose.ui.unit.IntSize?>(null) }
     LaunchedEffect(vault.id, vault.artworkResourceId) {
+        artworkReady = false
         val rid = vault.artworkResourceId ?: run {
             artworkRequest = null
             backdropRequest = null
             artworkAspect = null
             artworkPx = null
-            contentReadySignaled = true
-            onContentReady() // no artwork to wait for
             return@LaunchedEffect
         }
         val (data, aspect) = withContext(Dispatchers.IO) {
@@ -3359,14 +3090,7 @@ private fun VaultShowcaseOverlay(
             .placeholderMemoryCacheKey("grid_art_${vault.id}_${rid}_256x341_0")
             .allowHardware(true)
             .build()
-        // If there's no artwork to paint, signal ready now. Otherwise the foreground
-        // AsyncImage's onState fires onContentReady once the image actually paints, so
-        // the detection flow reveals a correctly-sized image (no resize pop on a cold
-        // refresh where the artwork isn't cached yet).
-        if (data == null) {
-            contentReadySignaled = true
-            onContentReady()
-        }
+        if (data == null) artworkReady = true
     }
 
     // --- Achievement data: cache-first + background refresh ---
@@ -3436,10 +3160,13 @@ private fun VaultShowcaseOverlay(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer { alpha = showcaseAlpha.value }
             .background(Color.Black)
             .focusRequester(showcaseFocusRequester)
             .focusable()
             .onPreviewKeyEvent { keyEvent ->
+                // Let the panel buttons handle directional focus and confirmation.
+                if (panelActions != null) return@onPreviewKeyEvent false
                 if (supportDialogOpen) return@onPreviewKeyEvent false  // the dialog owns its keys
                 if (isOpening) return@onPreviewKeyEvent true
                 val isDown = keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
@@ -3459,7 +3186,7 @@ private fun VaultShowcaseOverlay(
                 }
             }
             .pointerInput(Unit) {
-                detectTapGestures(onTap = { startOpenTransition() })
+                detectTapGestures(onTap = { if (panelActions == null) startOpenTransition() })
             }
     ) {
         val isLandscape = maxWidth > maxHeight
@@ -3510,15 +3237,7 @@ private fun VaultShowcaseOverlay(
                             delayMillis = 1500
                         )
                 )
-                // Both orientations. The pin this replaced was landscape only,
-                // to keep the portrait showcase minimal; the emblem is the only
-                // place that asks for support while the showcase covers the
-                // library, so it is worth one mark beside the back arrow.
-                ShowcaseEmblemButton(
-                    accentColor = accentColor,
-                    hapticFeedbackIntensity = hapticFeedbackIntensity,
-                    onDialogVisibilityChange = { supportDialogOpen = it },
-                )
+                emblem { supportDialogOpen = it }
             }
 
             // --- Body: art + optional achievement panel ---
@@ -3561,7 +3280,7 @@ private fun VaultShowcaseOverlay(
             val isWideArt = (artworkAspect ?: 0f) >= 1.5f
             if (isLandscape && !isWideArt) {
                 // Side-by-side: art left, achievements right
-                Row(Modifier.fillMaxSize()) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
                     // Art section
                     BoxWithConstraints(
                         modifier = Modifier
@@ -3580,10 +3299,9 @@ private fun VaultShowcaseOverlay(
                                 contentDescription = vault.displayName,
                                 contentScale = ContentScale.Fit,
                                 onState = {
-                                    if (it is coil.compose.AsyncImagePainter.State.Success) {
-                                        contentReadySignaled = true
-                                        onContentReady()
-                                    }
+                                    if (it is coil.compose.AsyncImagePainter.State.Success ||
+                                        it is coil.compose.AsyncImagePainter.State.Error
+                                    ) artworkReady = true
                                 },
                                 modifier = Modifier
                                     // An explicit size, from the slot and the art's own
@@ -3599,7 +3317,7 @@ private fun VaultShowcaseOverlay(
                         // leaving the full-art slot blank.
                         if (!vault.hasArtwork && !isOpening) {
                             Text(
-                                text = "Tap to Open",
+                                text = if (panelActions == null) "Tap to Open" else vault.displayName,
                                 color = accentColor,
                                 fontSize = 22.sp,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
@@ -3627,7 +3345,7 @@ private fun VaultShowcaseOverlay(
                 }
             } else {
                 // Stacked: art top, achievements bottom
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).fillMaxWidth()) {
                     // Art section
                     BoxWithConstraints(
                         modifier = Modifier
@@ -3646,10 +3364,9 @@ private fun VaultShowcaseOverlay(
                                 contentDescription = vault.displayName,
                                 contentScale = ContentScale.Fit,
                                 onState = {
-                                    if (it is coil.compose.AsyncImagePainter.State.Success) {
-                                        contentReadySignaled = true
-                                        onContentReady()
-                                    }
+                                    if (it is coil.compose.AsyncImagePainter.State.Success ||
+                                        it is coil.compose.AsyncImagePainter.State.Error
+                                    ) artworkReady = true
                                 },
                                 modifier = Modifier
                                     // Same as the side-by-side branch.
@@ -3662,7 +3379,7 @@ private fun VaultShowcaseOverlay(
                         // leaving the full-art slot blank.
                         if (!vault.hasArtwork && !isOpening) {
                             Text(
-                                text = "Tap to Open",
+                                text = if (panelActions == null) "Tap to Open" else vault.displayName,
                                 color = accentColor,
                                 fontSize = 22.sp,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
@@ -3689,6 +3406,7 @@ private fun VaultShowcaseOverlay(
                     }
                 }
             }
+            panelActions?.invoke()
         }
     }
 }
@@ -4623,7 +4341,6 @@ private fun LibraryShowcaseOverlay(
     libraryViewModel: LibraryViewModel,
     mainViewModel: MainViewModel,
     onDismissShowcase: () -> Unit,
-    onContentReady: () -> Unit,
 ) {
     val context = LocalContext.current
     val resolver = remember(context) {
@@ -4637,22 +4354,25 @@ private fun LibraryShowcaseOverlay(
     VaultShowcaseOverlay(
         vault = vault,
         accentColor = accentColor,
-        hapticFeedbackIntensity = hapticFeedbackIntensity,
+        emblem = { onVisibilityChange ->
+            ShowcaseEmblemButton(
+                accentColor = accentColor,
+                hapticFeedbackIntensity = hapticFeedbackIntensity,
+                onDialogVisibilityChange = onVisibilityChange,
+            )
+        },
         resourceResolver = resolver,
         raGameCacheRepository = libraryViewModel.raGameCacheRepository,
         steamGameCacheRepository = libraryViewModel.steamGameCacheRepository,
         raProfileRepository = libraryViewModel.raProfileRepository,
         onOpen = {
             val v = vault ?: run { onDismissShowcase(); return@VaultShowcaseOverlay }
-            libraryViewModel.clearJustFocusedByDetection()
             mainViewModel.openVault(v.id)
             libraryViewModel.updateLastOpenedDeferred(v.id)
         },
         onDismiss = {
-            libraryViewModel.clearJustFocusedByDetection()
             onDismissShowcase()
         },
-        onContentReady = onContentReady,
     )
 }
 
@@ -4718,7 +4438,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LibraryOverlayTopBar(
 
 /** Bottom controller-hint bar, always visible with the content. Extracted for register relief. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.LibraryBottomHintBar(
+internal fun androidx.compose.foundation.layout.BoxScope.LibraryBottomHintBar(
     visible: Boolean,
     libraryViewMode: LibraryViewMode,
     librarySortField: LibrarySortField,
@@ -4769,7 +4489,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LibraryBottomHintBar(
  * site passes only values + a few setter lambdas.
  */
 @Composable
-private fun LibraryGridMode(
+internal fun LibraryGridMode(
     sortedVaults: List<Vault>,
     achievementInfoById: Map<String, AchievementSortInfo>,
     showAchievementBars: Boolean,
@@ -4778,7 +4498,6 @@ private fun LibraryGridMode(
     displayAccentColorRaw: Color,
     accentColorProvider: () -> Color,
     scrapingVaultIds: Set<String>,
-    detectionTransitionInProgress: Boolean,
     focusSoundEnabled: Boolean,
     hapticFeedbackIntensity: com.twinlore.app.data.HapticFeedbackIntensity,
     artDisplayMode: com.twinlore.app.data.ArtDisplayMode,
@@ -4802,7 +4521,6 @@ private fun LibraryGridMode(
     libraryViewModel: LibraryViewModel,
     mainViewModel: MainViewModel,
     onSelectVaultForContextMenu: (Vault) -> Unit,
-    onRefreshTransition: () -> Unit,
     onShowCreateVault: () -> Unit,
     onShowSearch: () -> Unit,
     onRequestGridFocus: () -> Unit,
@@ -4821,7 +4539,7 @@ private fun LibraryGridMode(
         showAchievementBars = showAchievementBars,
         focusedVaultId = focusedVaultId,
         onFocusChange = { vaultId ->
-            if (!detectionTransitionInProgress) {
+            if (!isScraping) {
                 FeedbackManager.playSound(context, FeedbackEvent.FOCUS, focusSoundEnabled)
                 view.performHapticFeedback(hapticFeedbackIntensity)
             }
@@ -4847,8 +4565,8 @@ private fun LibraryGridMode(
         requestFocusTrigger = requestFocusTrigger,
         suppressAutoFocusToGrid = isTopBarFocused,
         topBarHasFocus = isTopBarFocused,
-        onInputReceived = { if (!detectionTransitionInProgress) libraryViewModel.onInputReceived() },
-        onRefresh = onRefreshTransition,
+        onInputReceived = { if (!isScraping) libraryViewModel.onInputReceived() },
+        onRefresh = triggerLibraryRefresh,
         blurArtworkInvalidateTimestamp = blurArtworkInvalidateTimestamp,
         modifier = Modifier.fillMaxSize(),
         hapticFeedbackIntensity = hapticFeedbackIntensity,
@@ -5735,7 +5453,7 @@ private fun LauncherModeContent(
             pendingNewVaultPreviousId = null
             launcherViewModel.updateLastOpened(libraryFocusedVaultId!!)
             // Don't auto-navigate; let the vault showcase overlay handle it
-            // (triggered via justFocusedByDetection in the main library content).
+            // (triggered via pendingShowcaseId in the main library content).
         }
     }
 
@@ -5820,7 +5538,7 @@ private fun LauncherModeContent(
 
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val launcherHomeFolderUri by settingsViewModel.homeFolderUri.collectAsState(initial = "placeholder")
-    val isScraping by libraryViewModel.isScraping.collectAsState()
+    val isDetecting by libraryViewModel.isDetecting.collectAsState()
     val searchQuery by libraryViewModel.searchQuery.collectAsState()
     val topMenuFocusRequester = remember { FocusRequester() }
     var showLauncherHomeFolderDialog by remember { mutableStateOf(false) }
@@ -5832,8 +5550,12 @@ private fun LauncherModeContent(
     ) { uri ->
         if (uri != null) {
             launcherHomeFolderPickScope.launch {
-                settingsViewModel.pickHomeFolder(uri)
-                showCreateVaultDialog = true
+                try {
+                    settingsViewModel.pickHomeFolder(uri)
+                    showCreateVaultDialog = true
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(context, "Cannot open GameTwin folder.", android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -5946,7 +5668,12 @@ private fun LauncherModeContent(
     } else {
         palette.background.copy(alpha = 0.7f)
     }
-    Box(modifier = modifier.background(launcherScrim)) {
+    val welcome = launcherVaults.isEmpty() && searchQuery.isBlank()
+    BoxWithConstraints(modifier = modifier.background(launcherScrim)) {
+        // Leave the installed app sections in the same grid, one swipe below the welcome.
+        val welcomeHeight = (maxHeight - 76.dp - WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+            .coerceAtLeast(0.dp)
+
 
         // Single scrollable grid, whose first item is the top bar (no space reserved for it).
         LazyVerticalGrid(
@@ -5990,7 +5717,11 @@ private fun LauncherModeContent(
                         }
                     }
                 ) {
-                    LibraryTopMenuBar(
+                    if (welcome) {
+                        WelcomeToolbar(displayAccentColorRaw, topMenuFocusRequester) {
+                            mainViewModel.navigateToSettings()
+                        }
+                    } else LibraryTopMenuBar(
                         searchQuery = searchQuery,
                         onSearchQueryChange = { libraryViewModel.updateSearchQuery(it) },
                         onCreateVault = {
@@ -6005,7 +5736,7 @@ private fun LauncherModeContent(
                         onRefreshBoxArt = triggerLibraryRefresh,
                         onSearchClick = onSearchClick,
                         onInputReceived = {},
-                        isScraping = isScraping,
+                        isScraping = isDetecting,
                         firstButtonFocusRequester = topMenuFocusRequester,
                         accentColorOverride = displayAccentColorRaw,
                         leadingContent = {
@@ -6066,13 +5797,13 @@ private fun LauncherModeContent(
                 }
             }
             // --- Empty library hint (inline, before apps) ---
-            if (launcherVaults.isEmpty()) {
+            if (welcome) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = welcomeHeight),
                         contentAlignment = Alignment.Center
                     ) {
-                        EmptyState(
+                        LibraryEmptyState(
                             onAddVault = {
                                 if (launcherHomeFolderUri == null) {
                                     showLauncherHomeFolderDialog = true
@@ -6081,7 +5812,7 @@ private fun LauncherModeContent(
                                 }
                             },
                             onDetectLastPlayed = triggerLibraryRefresh,
-                            onBrowseEmulators = { mainViewModel.navigateToAppCatalog() },
+                            detecting = isDetecting,
                             focusColor = displayAccentColorRaw,
                         )
                     }
@@ -6466,45 +6197,38 @@ private fun LauncherModeContent(
                 }
             }
 
-            // --- Accent divider with gradient fade (full-span) ---
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 32.dp, vertical = 4.dp)
-                        .height(1.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    displayAccentColorRaw.copy(alpha = 0.6f),
-                                    displayAccentColorRaw,
-                                    displayAccentColorRaw.copy(alpha = 0.6f),
-                                    Color.Transparent
+            // --- Emulators section ---
+            if (launcherVaults.isNotEmpty() || emulatorApps.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 32.dp, vertical = 4.dp)
+                            .height(1.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        displayAccentColorRaw.copy(alpha = 0.6f),
+                                        displayAccentColorRaw,
+                                        displayAccentColorRaw.copy(alpha = 0.6f),
+                                        Color.Transparent
+                                    )
                                 )
                             )
-                        )
-                )
-            }
-
-            // --- Emulators section ---
-            //
-            // Always rendered in launcher mode. When at least one installed package matches
-            // a Category.Emulator entry in the recommended-apps catalog for the user's
-            // device type, the section shows those apps (Pinned and Regular sections still
-            // exist independently; dedup happens in the ViewModel). When no emulators are
-            // installed, the section shows a single full-span "Browse recommended emulators"
-            // placeholder tile that opens the App Catalog.
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    text = "Emulators",
-                    color = palette.foreground,
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 4.dp)
-                )
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = "Emulators",
+                        color = palette.foreground,
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 4.dp)
+                    )
+                }
             }
 
             if (emulatorApps.isNotEmpty()) {
@@ -6598,14 +6322,14 @@ private fun LauncherModeContent(
                 }
             }
 
-            // Catalog entry point — always rendered as the last item in the section
-            // so users can browse recommended emulators even when some are already installed.
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                EmulatorPlaceholderTile(
-                    foregroundColor = palette.foreground,
-                    focusColor = displayAccentColorRaw,
-                    onClick = { mainViewModel.navigateToAppCatalog() }
-                )
+            if (launcherVaults.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    EmulatorPlaceholderTile(
+                        foregroundColor = palette.foreground,
+                        focusColor = displayAccentColorRaw,
+                        onClick = { mainViewModel.navigateToAppCatalog() }
+                    )
+                }
             }
 
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -6861,6 +6585,16 @@ private fun LauncherModeContent(
     // Home folder required dialog (launcher mode)
     if (showLauncherHomeFolderDialog) {
         HomeFolderRequiredDialog(
+            onDefault = {
+                    launcherHomeFolderPickScope.launch {
+                        if (runCatching { settingsViewModel.useDefaultHome() }.getOrDefault(false)) {
+                            showLauncherHomeFolderDialog = false
+                            showCreateVaultDialog = true
+                        } else {
+                            android.widget.Toast.makeText(context, "Reconnect your library or choose a custom folder.", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
             onPickFolder = {
                 showLauncherHomeFolderDialog = false
                 launcherHomeFolderPickerLauncher.launch(null)
@@ -7059,117 +6793,79 @@ private fun LauncherAppIconCell(
  */
 internal const val WALLPAPER_MAX_BLUR_RADIUS = 24
 
-/**
- * Empty state when library has no vaults
- */
 @Composable
-private fun EmptyState(
-    onAddVault: () -> Unit,
-    onDetectLastPlayed: () -> Unit,
-    onBrowseEmulators: () -> Unit,
-    modifier: Modifier = Modifier,
-    focusColor: Color = Color.Unspecified
+private fun WelcomeToolbar(
+    focusColor: Color,
+    requester: FocusRequester = remember { FocusRequester() },
+    onSettings: () -> Unit,
 ) {
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
-    // Land focus on the first action. With no vaults there is nothing else on screen to focus,
-    // and the library's startup focus effects all key on a vault that does not exist — so
-    // without this the controller starts with focus nowhere and the first D-pad press goes to
-    // the top bar instead of the actions the screen exists to offer.
-    val firstActionFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        // The button attaches its requester a frame or more after this effect starts, and
-        // requestFocus throws until it does, so retry rather than guessing a delay.
-        repeat(10) {
-            delay(50)
-            try { firstActionFocus.requestFocus(); return@LaunchedEffect } catch (_: Exception) {}
-        }
-    }
-    // IntrinsicSize.Max + fillMaxWidth on each button locks them all to the widest
-    // button's intrinsic width so they read as one uniform stack.
-    Column(
-        modifier = modifier
-            .padding(32.dp)
-            .width(IntrinsicSize.Max),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    val palette = MaterialTheme.colorScheme
+    val ink = launchColor(palette.onBackground, palette.background)
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
+            .padding(start = 16.dp, end = 8.dp).heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        EmptyStateActionButton(
-            icon = Icons.Default.Add,
-            label = "Add a game manually",
-            onClick = onAddVault,
-            focusColor = focusColor,
-            focusRequester = firstActionFocus,
-            modifier = Modifier.fillMaxWidth()
-        )
-        EmptyStateActionButton(
-            icon = Icons.Default.Refresh,
-            label = "Detect last played game",
-            onClick = onDetectLastPlayed,
-            focusColor = focusColor,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (isLandscape) {
-            EmptyStateActionButton(
-                icon = Icons.Default.RocketLaunch,
-                label = "Browse emulators",
-                onClick = onBrowseEmulators,
-                focusColor = focusColor,
-                modifier = Modifier.fillMaxWidth()
-            )
+        Icon(painterResource(com.twinlore.app.data.AppIcon.DEFAULT.emblemRes), null,
+            Modifier.size(32.dp), tint = launchColor(focusColor, palette.background, 3f))
+        Text("Game Twin", Modifier.weight(1f).padding(horizontal = 10.dp),
+            color = ink, style = MaterialTheme.typography.titleMedium)
+        IconButton(
+            onClick = onSettings,
+            interactionSource = interaction,
+            modifier = Modifier.size(48.dp).focusRequester(requester).gamepadFocusable()
+                .activateOnEmptyStateA(onSettings)
+                .then(if (focused) Modifier.border(2.dp, ink, CircleShape) else Modifier),
+        ) {
+            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = ink)
         }
     }
 }
 
-/**
- * One action in the empty-library state.
- *
- * Controller-focusable on purpose. A bare Material button is NOT reachable by D-pad on this
- * hardware: Compose gates a clickable's focusability on non-touch mode, and the handheld never
- * leaves touch mode because its D-pad arrives as synthesized key events (see
- * [com.twinlore.app.ui.utils.gamepadFocusable]). Without the override these buttons were the
- * only thing on screen and none of them could be reached or pressed with a controller.
- * activateOnA is needed for the same reason: the face button is Key.ButtonA, which a plain
- * clickable does not treat as activation.
- */
 @Composable
-private fun EmptyStateActionButton(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
+internal fun LibraryEmptyState(
+    onAddVault: () -> Unit,
+    onDetectLastPlayed: () -> Unit,
     modifier: Modifier = Modifier,
-    focusColor: Color = Color.Unspecified,
-    focusRequester: FocusRequester? = null,
+    detecting: Boolean = false,
+    focusColor: Color = Color.Unspecified
 ) {
-    val buttonColor = MaterialTheme.colorScheme.onSurface
-    val accent = focusColor.takeIf { it != Color.Unspecified } ?: MaterialTheme.colorScheme.primary
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    OutlinedButton(
-        onClick = onClick,
-        interactionSource = interaction,
-        modifier = modifier
-            .then(
-                if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
-            )
-            .gamepadFocusable()
-            .activateOnEmptyStateA(onClick),
-        border = BorderStroke(
-            width = if (focused) 2.dp else 1.dp,
-            color = if (focused) accent else buttonColor.copy(alpha = 0.6f),
-        ),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (focused) accent.copy(alpha = 0.18f) else Color.Transparent,
-        ),
+    val palette = MaterialTheme.colorScheme
+    val ink = launchColor(palette.onBackground, palette.background)
+    val compact = LocalConfiguration.current.screenHeightDp < 360
+    Column(
+        modifier = modifier.padding(horizontal = 16.dp, vertical = if (compact) 6.dp else 20.dp)
+            .widthIn(max = 320.dp).fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = if (focused) accent else buttonColor
+        Text("Add your first game", color = ink, textAlign = TextAlign.Center,
+            style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(4.dp))
+        Text("Access guides, maps and more.", textAlign = TextAlign.Center,
+            color = launchSecondary(ink, palette.background),
+            style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
+        SetupAction(
+            icon = Icons.Default.Refresh,
+            label = if (detecting) "Cancel detection" else "Detect last played game",
+            detecting = detecting,
+            onClick = onDetectLastPlayed,
+            focusColor = focusColor,
+            style = SetupStyle.Primary,
+            initialFocus = true,
+            modifier = Modifier.fillMaxWidth()
         )
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = if (focused) accent else buttonColor)
+        Spacer(Modifier.height(if (compact) 2.dp else 6.dp))
+        SetupAction(
+            icon = Icons.Default.Add,
+            label = "Add a game manually",
+            onClick = onAddVault,
+            focusColor = focusColor,
+            style = SetupStyle.Outline,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -7384,218 +7080,20 @@ private fun SearchVaultModal(
 
 @Composable
 private fun HomeFolderRequiredDialog(
+    onDefault: () -> Unit,
     onPickFolder: () -> Unit,
     onCancel: () -> Unit,
     focusColor: Color
 ) {
-    val paletteDialog = LocalThemePalette.current
-    val dialogBackgroundColor = paletteDialog.background
-    val textColor = paletteDialog.foreground
-
-    Dialog(
-        onDismissRequest = onCancel,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true
-        )
+    SetupDialog(
+        title = "Where should Game Twin save files?",
+        description = "Uninstalling deletes app storage. For backups or sync, choose a parent folder for GameTwin or open an existing library. No ROMs needed.",
+        onDismiss = onCancel,
+        symbol = { Icon(Icons.Filled.Folder, null, Modifier.size(40.dp)) },
     ) {
-        Card(
-            modifier = Modifier
-                .widthIn(min = 520.dp)
-                .fillMaxWidth(0.92f)
-                .padding(24.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = dialogBackgroundColor
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "Storage Folder Required",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = textColor,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "Game Twin needs a storage folder for your library data (artwork, downloads, backups).",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = textColor.copy(alpha = 0.87f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    textAlign = TextAlign.Center
-                )
-                Button(
-                    onClick = onPickFolder,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = focusColor)
-                ) {
-                    Text(
-                        text = "Pick a folder",
-                        color = focusColor.getContrastingTextColor()
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onCancel) {
-                        Text(
-                            text = "Cancel",
-                            color = textColor.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Dialog when neither RetroArch nor ES-DE folder is set. Lets user choose which folder to set up or use RetroAchievements.
- */
-@Composable
-private fun LastPlayedFolderExplanationDialog(
-    onSetRetroArch: () -> Unit,
-    onSetESDE: () -> Unit,
-    onSetCocoon: () -> Unit,
-    onSetAchievements: () -> Unit,
-    onSkip: () -> Unit,
-    focusColor: Color,
-    isDarkTheme: Boolean,
-    errorMessage: String? = null,
-) {
-    
-    val paletteDialog = LocalThemePalette.current
-    val dialogBackgroundColor = paletteDialog.background
-    val textColor = paletteDialog.foreground
-
-    val config = LocalConfiguration.current
-    val maxDialogHeight = (config.screenHeightDp * 0.85f).dp
-
-    Dialog(
-        onDismissRequest = onSkip,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true
-        )
-    ) {
-        Card(
-            modifier = Modifier
-                .widthIn(min = 520.dp)
-                .fillMaxWidth(0.92f)
-                .heightIn(max = maxDialogHeight)
-                .padding(24.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = dialogBackgroundColor
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = stringResource(R.string.last_played_folder_dialog_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = textColor,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 4.dp),
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "Choose a method",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = textColor.copy(alpha = 0.6f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    textAlign = TextAlign.Center
-                )
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 16.dp),
-                        textAlign = TextAlign.Center
-                    )
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = onSetRetroArch,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = focusColor)
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(text = "RetroArch", color = focusColor.getContrastingTextColor())
-                            Text(
-                                text = "(All Frontend Launchers)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = focusColor.getContrastingTextColor().copy(alpha = 0.7f)
-                            )
-                        }
-                    }
-                    Button(
-                        onClick = onSetESDE,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = focusColor)
-                    ) {
-                        Text(text = "ES-DE", color = focusColor.getContrastingTextColor())
-                    }
-                    Button(
-                        onClick = onSetCocoon,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = focusColor)
-                    ) {
-                        Text(text = "Cocoon", color = focusColor.getContrastingTextColor())
-                    }
-                    Button(
-                        onClick = onSetAchievements,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = focusColor)
-                    ) {
-                        Text(text = "Achievements (Steam / RetroAchievements)", color = focusColor.getContrastingTextColor())
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(
-                        onClick = onSkip,
-                        modifier = Modifier.widthIn(min = 96.dp)
-                    ) {
-                        Text(
-                            text = "Skip",
-                            color = textColor.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-            }
-        }
+        SetupAction("Use app storage", onDefault, SetupStyle.Primary, focusColor = focusColor, initialFocus = true)
+        SetupAction("Choose custom folder", onPickFolder, SetupStyle.Outline)
+        SetupAction("Cancel", onCancel, SetupStyle.Quiet)
     }
 }
 

@@ -41,7 +41,7 @@ data class AiAssistantUiState(
     val model: String = "",
     val artworkResourceId: String? = null,
     val vaultImages: List<SavedMap> = emptyList(),
-    val apiKeyConfigured: Boolean = true,
+    val apiKeyConfigured: Boolean? = null,
     val autoScreenshot: Boolean = false,
     val errorBanner: String? = null,
     /** Shown under the typing indicator while the first token is unusually late; null otherwise. */
@@ -85,7 +85,6 @@ class AiAssistantViewModel @Inject constructor(
             val vault = vaults.getVaultById(vaultId)
             val name = vault?.displayName ?: ""
             val templates = settings.aiTemplates.first()
-            val model = settings.geminiModel.first()
             // Locally-cached achievement progress (no network) plus the RA "now
             // playing" rich-presence give the AI a lightweight sense of where the
             // player currently is, without a big to-do dump.
@@ -103,7 +102,6 @@ class AiAssistantViewModel @Inject constructor(
                 messages = session.messages,
                 gameName = name,
                 templates = templates,
-                model = model,
                 artworkResourceId = vault?.artworkResourceId,
                 isStreaming = false, // never inherit a stale streaming flag
             )
@@ -113,6 +111,11 @@ class AiAssistantViewModel @Inject constructor(
         viewModelScope.launch {
             savedMaps.getMapsByVaultId(vaultId).collect { imgs ->
                 _uiState.value = _uiState.value.copy(vaultImages = imgs)
+            }
+        }
+        viewModelScope.launch {
+            settings.geminiModel.collect { model ->
+                _uiState.value = _uiState.value.copy(model = model)
             }
         }
         // Track whether a key is set so the no-key banner disappears the moment the
@@ -133,16 +136,6 @@ class AiAssistantViewModel @Inject constructor(
     fun setAutoScreenshot(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(autoScreenshot = enabled)
         viewModelScope.launch { settings.setAiAutoScreenshot(enabled) }
-    }
-
-    /** Save a Gemini API key entered inline (e.g. from the bottom-tab no-key state). */
-    fun setApiKey(key: String) {
-        viewModelScope.launch { settings.setGeminiApiKey(key.ifBlank { null }) }
-    }
-
-    /** Hide the AI bottom tab (experiment); re-enable from Settings. */
-    fun hideBottomTab() {
-        viewModelScope.launch { settings.setAiBottomTabVisible(false) }
     }
 
     /** Attach one of this vault's saved images (from the Map tab) by its resourceId. */

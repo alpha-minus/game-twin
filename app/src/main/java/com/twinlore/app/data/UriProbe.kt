@@ -54,7 +54,7 @@ class DocumentsContractUriProbe @Inject constructor(
 
     override fun hasPersistedPermission(uriString: String): Boolean {
         val target = runCatching { Uri.parse(uriString) }.getOrNull() ?: return false
-        return context.contentResolver.persistedUriPermissions.any { it.uri == target }
+        return target.scheme == "file" || hasCoveringPersistedPermission(uriString)
     }
 
     override fun hasCoveringPersistedPermission(uriString: String): Boolean {
@@ -71,7 +71,8 @@ class DocumentsContractUriProbe @Inject constructor(
     override suspend fun probeIsDirectory(uriString: String): Boolean =
         withContext(Dispatchers.IO) {
             val treeUri = Uri.parse(uriString)
-            val docId = DocumentsContract.getTreeDocumentId(treeUri)
+            if (treeUri.scheme == "file") return@withContext treeUri.path?.let { java.io.File(it).isDirectory } == true
+            val docId = com.twinlore.app.data.library.documentId(treeUri)
             val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
             val projection = arrayOf(DocumentsContract.Document.COLUMN_MIME_TYPE)
             context.contentResolver

@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.twinlore.app.domain.Vault
 import com.twinlore.app.domain.VaultTab
@@ -48,7 +49,8 @@ fun GuideTabContent(
      * where it got to. See [com.twinlore.app.ui.fold.FoldController.overlayReturns].
      */
     positionSyncKey: Int = 0,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    vaultBottomBarHeight: Dp = 0.dp,
 ) {
     // Auto-resume: on first vault entry within this process, if the vault's
     // persisted active bookmark is a page-group, surface the group viewer
@@ -129,6 +131,7 @@ fun GuideTabContent(
                 contentFocusRequester = contentFocusRequester,
                 bottomBarFocusRequester = bottomBarFocusRequester,
                 positionSyncKey = positionSyncKey,
+                vaultBottomBarHeight = vaultBottomBarHeight,
             )
         }
     }
@@ -170,16 +173,14 @@ private fun GuideTabGroupViewer(
             if (q.isNotEmpty()) {
                 val url = "https://www.youtube.com/results?search_query=" +
                     android.net.Uri.encode(q)
-                mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                mainViewModel.setVaultSessionTab(vaultId, VaultTab.Browser)
+                mainViewModel.openVaultUrl(vaultId, url)
             }
         },
         onWebSearch = { text ->
             val q = text.trim()
             if (q.isNotEmpty()) {
                 val url = "https://www.google.com/search?q=" + android.net.Uri.encode(q)
-                mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                mainViewModel.setVaultSessionTab(vaultId, VaultTab.Browser)
+                mainViewModel.openVaultUrl(vaultId, url)
             }
         },
         modifier = Modifier.fillMaxSize()
@@ -229,6 +230,7 @@ private fun GuideTabScreen(
     contentFocusRequester: FocusRequester?,
     bottomBarFocusRequester: FocusRequester?,
     positionSyncKey: Int,
+    vaultBottomBarHeight: Dp,
 ) {
     // Wait for both restores to complete before mounting GuideScreen.
     // Without this gate, vault entry briefly mounts GuideScreen with the
@@ -255,14 +257,14 @@ private fun GuideTabScreen(
             isEmbeddedInVaultSession = true,
             onAddGuideViaSearch = { mainViewModel.setVaultSessionTab(vaultId, VaultTab.Browser) },
             onOpenLinkInBrowser = { url ->
-                mainViewModel.setPendingUrlForBrowserTab(vaultId, url)
-                mainViewModel.setVaultSessionTab(vaultId, VaultTab.Browser)
+                mainViewModel.openVaultUrl(vaultId, url)
             },
             isTabVisible = isActive,
             onBackFallback = onBackFallback,
             contentFocusRequester = contentFocusRequester,
             bottomBarFocusRequester = bottomBarFocusRequester,
             positionSyncKey = positionSyncKey,
+            vaultBottomBarHeight = vaultBottomBarHeight,
             modifier = Modifier.fillMaxSize()
         )
         // Overlay shown after openPdfForVault's eager tab switch, until
