@@ -2,10 +2,13 @@ package com.twinlore.app.ui.screens
 
 import android.net.Uri
 import android.view.SurfaceView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,8 +19,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -117,6 +124,7 @@ private fun TourPlayer(tour: Tour, onBack: () -> Unit, onDismiss: () -> Unit, on
         }
     }
     var expanded by remember { mutableStateOf(false) }
+    var backVisible by remember { mutableStateOf(false) }
     var position by rememberSaveable { mutableIntStateOf(0) }
     var playing by rememberSaveable { mutableStateOf(tour == Tour.ESSENTIALS) }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
@@ -142,9 +150,20 @@ private fun TourPlayer(tour: Tour, onBack: () -> Unit, onDismiss: () -> Unit, on
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
-        val screen: @Composable (Modifier) -> Unit = { modifier ->
-            Box(modifier, contentAlignment = Alignment.Center) {
+    val title = stringResource(tour.title)
+    val backAction = stringResource(if (backVisible) R.string.tour_hide_back else R.string.tour_show_back)
+    BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp).semantics { paneTitle = title }) {
+        val landscape = maxWidth > maxHeight
+        Column {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("tour_video_surface").clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = backAction,
+                    onClick = { backVisible = !backVisible },
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
                 if (failed) {
                     Text(stringResource(R.string.feature_preview_error))
                 } else {
@@ -192,61 +211,67 @@ private fun TourPlayer(tour: Tour, onBack: () -> Unit, onDismiss: () -> Unit, on
                         }
                     }
                 }
-            }
-        }
-        val controls: @Composable () -> Unit = {
-            Text(stringResource(tour.title), style = MaterialTheme.typography.titleMedium)
-            if (!failed) {
-                val current = chapters.indexOfLast { it.first <= position }.coerceAtLeast(0)
-                Box {
-                    TextButton(onClick = { expanded = true }, enabled = lengthMs > 0) {
-                        Text("${timestamp(position)}  ·  ${chapters[current].second}  ▾")
-                    }
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        chapters.forEach { (start, title) ->
-                            DropdownMenuItem(
-                                text = { Text("${timestamp(start)}   $title") },
-                                onClick = {
-                                    expanded = false
-                                    position = start
-                                    player?.seekTo(start.toLong())
-                                },
-                            )
-                        }
+                if (backVisible) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.align(Alignment.TopStart).background(
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            CircleShape,
+                        ),
+                    ) {
+                        Icon(Icons.Filled.Close, stringResource(R.string.feature_back))
                     }
                 }
+            }
+            val timeline: @Composable (Modifier) -> Unit = { modifier ->
                 Slider(
                     value = position.toFloat(),
                     valueRange = 0f..lengthMs.coerceAtLeast(1).toFloat(),
+                    modifier = modifier,
                     enabled = lengthMs > 0,
-                    onValueChange = { seeking = true; position = it.toInt() },
-                    onValueChangeFinished = { player?.seekTo(position.toLong()); seeking = false },
+                    onValueChange = { value ->
+                        seeking = true
+                        position = value.toInt()
+                    },
+                    onValueChangeFinished = {
+                        player?.seekTo(position.toLong())
+                        seeking = false
+                    },
                 )
             }
-            if (!failed && playing && lengthMs > 0) {
-                NavigableButton(
-                    text = stringResource(R.string.feature_preview_pause),
-                    onClick = { playing = false },
-                    compact = true,
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack) { Text(stringResource(R.string.feature_back)) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!failed) {
+                    val current = chapters.indexOfLast { it.first <= position }.coerceAtLeast(0)
+                    Box(Modifier.weight(1f)) {
+                        TextButton(onClick = { expanded = true }, enabled = lengthMs > 0) {
+                            Text(
+                                "${timestamp(position)}  ·  ${chapters[current].second}  ▾",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            chapters.forEach { (start, chapterTitle) ->
+                                DropdownMenuItem(
+                                    text = { Text("${timestamp(start)}   $chapterTitle") },
+                                    onClick = {
+                                        expanded = false
+                                        position = start
+                                        player?.seekTo(start.toLong())
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (landscape) timeline(Modifier.weight(1f))
+                }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.tour_skip)) }
             }
-        }
-        if (maxWidth > maxHeight) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                screen(Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.width(200.dp).verticalScroll(rememberScrollState()).padding(start = 8.dp)) {
-                    controls()
-                }
-            }
-        } else {
-            Column {
-                screen(Modifier.weight(1f).fillMaxWidth())
-                controls()
-            }
+            if (!landscape && !failed) timeline(Modifier.fillMaxWidth())
         }
     }
 }

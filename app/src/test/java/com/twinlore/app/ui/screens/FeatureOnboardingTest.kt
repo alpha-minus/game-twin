@@ -1,15 +1,21 @@
 package com.twinlore.app.ui.screens
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import com.twinlore.app.R
 import com.twinlore.app.data.AppFont
 import com.twinlore.app.ui.ThemedContent
 import com.twinlore.app.ui.screens.checklist.ChecklistEmptyStateCard
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +29,8 @@ class FeatureOnboardingTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun `tour offers both videos before playback and can be skipped`() {
+    @Config(qualifiers = "w600dp-h480dp-land-xhdpi")
+    fun `landscape tour puts controls below the video and reveals Back on tap`() {
         var dismissed = false
         val resources = RuntimeEnvironment.getApplication().resources
         val essentials = resources.getString(R.string.tour_essentials)
@@ -35,7 +42,17 @@ class FeatureOnboardingTest {
         }
         compose.onNodeWithText(essentials).assertExists()
         compose.onNodeWithText(fullFeatures).performScrollTo().performClick()
-        compose.onNodeWithText("Back").performClick()
+        val stage = compose.onNodeWithTag("tour_video_surface")
+        val stageBounds = stage.getUnclippedBoundsInRoot()
+        val skip = compose.onNodeWithText(resources.getString(R.string.tour_skip))
+        assertTrue(skip.getUnclippedBoundsInRoot().top >= stageBounds.bottom)
+        val back = compose.onNodeWithContentDescription(resources.getString(R.string.feature_back))
+        back.assertDoesNotExist()
+        stage.performTouchInput { click(Offset(width * 0.1f, height * 0.5f)) }
+        val backBounds = back.getUnclippedBoundsInRoot()
+        assertEquals(stageBounds.top, backBounds.top)
+        assertEquals(stageBounds.left, backBounds.left)
+        back.performClick()
         compose.onNodeWithText(essentials).assertExists()
         compose.onNodeWithText("Skip tour").performClick()
         compose.runOnIdle { assertEquals(true, dismissed) }
