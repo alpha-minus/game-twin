@@ -43,8 +43,10 @@ class FeatureOnboardingTest {
         }
         compose.onNodeWithText(essentials).assertExists()
         compose.onNodeWithText(fullFeatures).performScrollTo().performClick()
-        val stage = compose.onNodeWithTag("tour_video_surface")
+        val stage = compose.onNodeWithTag("tutorial_video_surface")
         val stageBounds = stage.getUnclippedBoundsInRoot()
+        val timeline = compose.onNodeWithTag("tutorial_video_timeline")
+        assertTrue(timeline.getUnclippedBoundsInRoot().top >= stageBounds.bottom)
         val skip = compose.onNodeWithText(resources.getString(R.string.tour_skip))
         assertTrue(skip.getUnclippedBoundsInRoot().top >= stageBounds.bottom)
         val back = compose.onNodeWithContentDescription(resources.getString(R.string.feature_back))
@@ -79,6 +81,7 @@ class FeatureOnboardingTest {
     }
 
     @Test
+    @Config(qualifiers = "w600dp-h480dp-land-xhdpi")
     fun `empty AI offers a preview and keeps the key notice visible`() {
         var setupOpened = false
         compose.setContent {
@@ -89,10 +92,8 @@ class FeatureOnboardingTest {
 
         compose.onNodeWithText("A Google Gemini API key is required. Google usage charges may apply.").assertExists()
         compose.onNodeWithContentDescription("AI Assistant preview").performClick()
-        compose.onNodeWithText("Pause").performClick()
-        compose.onNodeWithText("Play").performClick()
+        closePreviewFromVideo()
         compose.runOnIdle { assertEquals(false, setupOpened) }
-        compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Set up AI Assistant").performClick()
         compose.runOnIdle { assertEquals(true, setupOpened) }
     }
@@ -112,11 +113,25 @@ class FeatureOnboardingTest {
         }
 
         compose.onNodeWithContentDescription("Checklists preview").performClick()
-        compose.onNodeWithText("Pause").performClick()
-        compose.onNodeWithText("Play").performClick()
+        closePreviewFromVideo()
         compose.runOnIdle { assertEquals(false, addingSection) }
-        compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Add section").performClick()
         compose.runOnIdle { assertEquals(true, addingSection) }
+    }
+
+    private fun closePreviewFromVideo() {
+        val stage = compose.onNodeWithTag("tutorial_video_surface")
+        val stageBounds = stage.getUnclippedBoundsInRoot()
+        val timeline = compose.onNodeWithTag("tutorial_video_timeline")
+        assertTrue(timeline.getUnclippedBoundsInRoot().top >= stageBounds.bottom)
+        compose.onNodeWithText("Pause").assertDoesNotExist()
+        val back = compose.onNodeWithContentDescription("Back")
+        back.assertDoesNotExist()
+        stage.performTouchInput { click(Offset(width * 0.1f, height * 0.5f)) }
+        val backBounds = back.getUnclippedBoundsInRoot()
+        assertTrue(backBounds.top in stageBounds.top..stageBounds.top + 8.dp)
+        assertTrue(backBounds.left in stageBounds.left..stageBounds.left + 8.dp)
+        back.performClick()
+        stage.assertDoesNotExist()
     }
 }
