@@ -1,0 +1,252 @@
+# Seconds, scene, subtitle, optional gesture, optional focus x,y,scale (1200x960).
+[tour_essentials]
+@Your library
+6	intro	Detect the current game
+3	detail	Tap the cover to open your game.	325,431
+@Find a guide
+2	pick0	Skip the web search. Tap Browse guides.	604,449
+4	guides4	Open a recommended guide in one tap.	705,268
+2	web	Keep the walkthrough offline.	1048,105
+3	save	Tap Save guide set for all three chapters.	300,540
+3	reader	Add PDF, TXT, EPUB, CBZ or HTML files, too.	1141,35
+@Overlay Mode
+10	overlay	Use the handle to show or hide your guide.
+@Browser
+2	reader	Open Browser to find a map.	835,874
+2	web	Tap Search.	50,105
+2	query	Just type “full map”.
+3	results	Game Twin adds the game name for you.	hold:655,591
+@Images
+1	mapmenu	Tap Save Image.	206,603
+1	results	Open Image.	600,878
+2	images0	Hold a spot to mark it.	hold:860,505
+1	images2	Drop a pin.	203,255
+@Screenshots
+5	capture	Save a clue from the other screen.
+@Achievements
+2	saved	Check your achievement progress.	467,869
+3	progress	Track RetroAchievements and Steam unlocks.	1118,442
+3	hints	Read player comments for hints.
+@Checklists
+1	progress	Keep a checklist.	601,870
+2	checklists0	Tick off collectibles.	151,482
+2	checklists1	See what’s left at a glance.	864,870
+@AI Assistant
+3	prompt	Ask with a screenshot. Requires a Gemini key.	1136,751
+3	answer	Get a hint for what’s on screen.	1130,873
+@Tools
+1	toggle0	Keep Guides and Notes. Hide the rest.	1002,166
+1	toggle1	Keep Guides and Notes. Hide the rest.	1002,288
+1	toggle2	Keep Guides and Notes. Hide the rest.	1002,410
+1	toggle3	Keep Guides and Notes. Hide the rest.	1002,778
+2	toggle4	Browser stays available for guides.	1114,81
+2	shortbar	Tap Notes on the shorter toolbar.	600,873
+3	typing	Jot down a clue, then open Guide.	300,874
+@Guide styles
+2	shortbar	Open a different guide.	249,348
+2	theme0	Customize the hell out of it.
+2	theme1	Pick your theme and font.
+2	theme2	Pick your theme and font.
+2	theme3	Pick your theme and font.
+@Local storage
+5	data	Read your saved guides offline.
+@Sync across devices
+5	devices	Sync your library across devices.
+5	end	Your guides, maps and notes in one place.
+
+[tour_full_features]
+@Find guides for your game
+3	guideSources0	Tap Browse guides to see matches for this title.	601,448
+4	guideSources1	Zelda titles can lead straight to Zelda Dungeon.
+@Choose chapters
+3	browser0	Download from an open walkthrough.	1048,105
+3	downloads0	Tap Choose chapters under Save guide set.	989,691
+3	downloads3	Uncheck the chapters you can skip.	64,606
+3	downloads4	Save just the selected pages for offline use.	1005,897
+@Save a video link
+3	videoBookmark0	Tap Save while a video is open in Browser.	1049,105
+3	videoBookmark1	Choose Save link to keep the video page.	266,816
+3	videoBookmark0	Open Browser Home to find your links.	745,108
+3	saved_video	Tap the saved video to reopen it.	335,653
+3	videoBookmark0	Tap Play to watch it online.	600,477
+@Find local guides
+3	settings0	Open Auto Asset Detection in Settings.	245,565
+4	settings9	Game Twin checks connected ES-DE or Cocoon media folders.
+4	settings10	Use Add folder for another location on your device.	164,793
+3	settings10	Scan your folders to match files to games.	115,915
+3	guides0	Open the matched manual in Saved guides.	255,505
+@Jump between chapters with markers
+3	guideSearch7	Hold a phrase in a saved guide chapter.	hold:259,475
+3	marker_selection	Tap Save Marker to keep that spot.	303,389
+3	guideSearch4	From another chapter, open Contents.	990,106
+2	guideSearch6	Switch to the Markers tab.	922,112
+3	guideSearch2	Tap a marker to jump to its chapter.	174,200
+3	marker_destination	Game Twin returns to the marked line.
+@Search from highlighted text
+3	live_text	Hold a phrase on a live guide page.	hold:249,690
+3	online_selection	Tap Search online from the selection menu.	725,460
+4	browser4	With game-name search on, the title is added.
+@Find text in a guide set
+3	guideSearch4	Tap the magnifier in a saved guide set.	1070,103
+3	guideSearch5	Enter a term or use a recent search.	170,326
+4	guideSearch1	Search All pages, or switch to This page.	415,244
+3	page_match	This page highlights matches in the open chapter.
+@Read a classic FAQ
+3	guides1	Open the contents of a saved text guide.	990,106
+3	shortcuts0	Jump to a heading Game Twin found.	250,311	375,315,1.20
+3	faq	Go straight to Lost Property.
+4	scroll	Smart Formatting fits the maze to the screen.
+3	maze_fit	Tap the maze to make it bigger.	588,244
+4	maze_pan	Drag left or right to explore the enlarged maze.
+3	maze_expanded	Tap again to fit it back to the page.	588,244
+3	maze_fit	Keep reading at your usual text size.
+@Code wheels
+4	guideSources2	Browse guides can also find a matching code wheel.
+3	guideSources3	Tap Open when the code wheel is saved.	845,590
+3	wheel_front	Use the rotation controls to line it up.	1114,614
+3	wheel_spin	Use the layer controls on multi-layer wheels.
+@Build a map collection
+3	pick1	In Image, tap Browse images.	600,390
+3	pick2	Choose VGMaps.	579,416
+3	downloads5	Select the first area you plan to explore.	358,300
+3	downloads6	Select another area.	752,300
+3	downloads1	Download both maps together.	1042,57
+@Browser shortcuts
+3	browser0	Tap the tab count to see what’s open.	935,108
+3	shortcuts1	Each game remembers its own browser tabs.
+3	browser0	Tap Home to open your quick searches.	745,108
+3	templates	Tap the pencil to edit a quick search.	548,351
+3	shortcuts3	Save a label and the words to search for.	1047,871
+3	browser0	Open More to leave Game Twin’s browser.	1150,109
+3	shortcuts2	Choose Open in default browser.	904,498
+@Notes and checklists
+3	typing	Notes save clues as you type.
+3	checklists0	Tick off the upgrades you find.	151,482
+3	checklists1	Keep a second tab for station codes.	632,140
+3	checklists4	Group notes by area inside a tab.
+@Screenshots
+3	code	Spot a code on the game screen.		600,300,1.14
+3	images3	Tap the camera in Image to capture it.	142,106	263,185,1.26
+4	images1	Your screenshot is saved with this game.
+4	access	Enable Accessibility to capture the other screen.
+4	projection	If Android asks, grant screen sharing access.
+@Achievements
+3	achievements6	Open RetroAchievements comments for a hint.	1118,259
+3	tip	Players share tips for tricky unlocks.		463,670,1.15
+3	missable	Filter for missables, then open More.	1145,125
+3	copylist	Copy the filtered results to a checklist.	930,545
+@Journey
+3	library0	Open Journey after connecting RetroAchievements.	1021,63
+3	journey0	Choose a time span and a rival, then tap Load.	599,701
+4	replay	Replay both players’ unlocks in order.
+@Ask for a hint
+4	setup3	Add your own Gemini key in Settings.
+3	ai0	Attach a screenshot of the puzzle.	61,750
+4	ai1	Check the image and prompt before sending.	1137,747
+4	ai3	Gemini receives what you send.
+@Overlay Mode
+3	guides1	In landscape, open Overlay Mode from your guide.	1141,34
+4	permission	Allow display over other apps if prompted.
+3	map	Keep playing while Game Twin stays in the handle.	779,827	622,703,1.38
+4	open	Check your guide, then tap the handle again.	779,827	622,703,1.38
+3	close	Pick up where you left off on the game’s map.
+@Tools and Sleep
+3	sleep3	Open Tools to choose what’s on the toolbar.	1122,873
+3	tools1	Turn on Sleep for all games.	1000,898
+3	sleep0	Tap Sleep to darken this screen.	995,878
+3	sleep1	Tap anywhere to wake it.	612,503
+3	sleep2	Continue on the same screen.
+@Adaptive lighting
+3	settings7	In Look & Feel, enable Adaptive Accent Color.	1084,65
+3	settings8	Turn on LED follows accent color.	1084,760
+3	led1	Enable the stick lights on a supported handheld.
+3	led2	The lights follow the selected game’s cover.
+@Library data and sync
+4	settings3	Choose a shared folder in Library Data & Sync.	250,882
+4	settings4	Sync that folder with Syncthing or DriveSync.
+4	guides0	Saved guides are available offline.
+4	phone	Open your synced library on a second device.
+
+[preview_guides]
+@Find guides for your game
+3	guideSources0	Start with Browse guides.	601,448
+4	guideSources1	See title-specific sources like Zelda Dungeon.
+@Choose chapters
+3	downloads0	Choose which chapters to keep offline.	989,691
+3	downloads4	Save just the pages you need.	1005,897
+@Find text in a guide set
+2	guideSearch4	Tap the magnifier to search your guide set.	1070,103
+2	guideSearch5	Enter a term or use a recent search.	170,326
+3	guideSearch1	Search All pages, or switch to This page.	415,244
+3	page_match	This page finds matches in the open chapter.
+@Read a classic FAQ
+3	faq	Open a saved FAQ and scroll to a maze.
+3	scroll	Smart Formatting fits the whole maze.
+3	maze_fit	Tap the maze for a larger view.	588,244
+4	maze_pan	Drag left or right to explore the enlarged maze.
+3	maze_expanded	Tap again to fit it back to the page.	588,244
+2	maze_fit	Keep reading at the same text size.
+
+[preview_images]
+@Images
+3	images0	Hold a spot on a saved map to mark it.	hold:860,504
+3	images2	Choose a marker style.	203,255
+3	images3	The pin stays on this map.
+3	code	Spot a code on the game screen.		600,300,1.14
+3	images3	Tap the camera in Image to save it.	142,106	263,185,1.26
+3	images1	Find the screenshot with your game’s images.
+
+[preview_browser]
+@Browser
+2	browser0	Tap Search to look up something for this game.	50,105
+3	search	Type what you need, then press Go.
+3	browser4	Game Twin adds the game name to your search.
+2	browser4	Tap the tab count to switch pages.	935,108
+3	shortcuts1	Open tabs stay with each game.
+2	browser0	Tap Home for quick searches.	745,108
+3	templates	Use the pencil to edit a quick search.	548,351
+3	shortcuts3	Save it to run the same search next time.	1047,871
+
+[preview_notes]
+@Notes
+2	notes0	Tap the page to write a clue.	500,385
+4	typing	Your note saves as you type.
+2	notes14	The station code is ready when you need it.
+4	bigger	Spread two fingers to make the text bigger.
+
+[preview_checklists]
+@Checklists
+3	checklists0	Tick an item as soon as you find it.	151,482
+3	checklists1	The progress ring shows what’s left.		176,252,1.23
+3	checklists1	Use + Tab to keep another list with this game.
+3	checklists1	Switch to Codes.	632,140
+4	checklists4	Use sections to group related notes.
+
+[preview_achievements]
+@Achievements
+3	achievements0	Search your game’s achievements.	420,116
+3	achievements6	Open the speech bubble beside a result.	1118,259
+4	tip	See how RetroAchievements players unlocked it.		463,670,1.15
+4	setup0	Connect RetroAchievements or Steam to start.
+
+[preview_journey]
+@Journey
+3	library0	Open Journey from the library.	1021,63
+3	journey0	Choose a time span and a rival, then tap Load.	599,701
+4	replay	Watch the unlocks appear in order.
+4	journey60	Compare your progress with your rival’s.
+
+[preview_ai]
+@AI Assistant
+3	ai0	Tap the attachment button to add a screenshot.	61,750
+4	ai1	Ask for a hint and check what you’ll send.	1137,747
+4	ai3	Get a hint based on what’s on screen.
+4	setup3	Add your own Gemini key to use AI Assistant.
+
+[preview_sleep]
+@Sleep
+3	sleep0	Tap Sleep to darken this display.	995,878
+3	sleep1	Tap anywhere to wake it.	612,503
+3	sleep2	Keep going from the same spot.
+3	sleep3	Open Tools if Sleep is hidden.	1122,873
+3	tools1	Enable Sleep in the toolbar for all games.	1000,898

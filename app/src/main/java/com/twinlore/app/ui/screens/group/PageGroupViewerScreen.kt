@@ -3330,7 +3330,7 @@ fun PageGroupViewerScreen(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PageGroupTopBar(
+internal fun PageGroupTopBar(
     title: String,
     activeEntry: PageGroupEntryEntity?,
     activeIndex: Int?,

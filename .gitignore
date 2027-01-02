@@ -29,3 +29,6 @@ hs_err_pid*.log
 .superpowers/
 .worktrees/
 perf-runs/
+
+# Python renderer caches
+__pycache__/
