@@ -231,58 +231,50 @@ reconnect.
 
 ## Game Twin tutorial videos
 
-The nine local previews use Android Compose components rendered under Robolectric.
-The capture test supplies sample view-model states and assembles the vault bar around
-each screen. It uses local page images for document and web content. It does not need
-player data, API keys, a running emulator or a live game.
+Start with the [visual direction and editing guide](tour/README.md) and [reference frames](tour/reference.jpg).
 
-Run these commands from the repository root with the usual Android build environment,
-Python 3, Pillow, Noto Sans Regular and Bold (SIL Open Font License), and FFmpeg with libx264.
+The nine Tools previews and two tours use the same local sample game and captures.
+`TutorialCaptureTest` mounts Compose components in Robolectric with fixture data.
+The WebView pages, system prompts, game and hardware are illustrated examples.
+The portrait shot uses the phone configuration. No account, API key, ROM or player data is needed.
 
-```sh
-python3 scripts/render-previews.py app/build/tutorials
-./gradlew -PcaptureTutorials=true -PciTestGroup=remaining :app:testDebugUnitTest
-python3 scripts/render-previews.py app/build/tutorials --sheet
-python3 scripts/render-previews.py app/build/tutorials --encode
-```
-
-Check `app/build/tutorials/review.jpg` and play the MP4s after a UI change.
-Tap positions in `scripts/render-previews.py` refer to the 1200 × 960 capture before
-the caption band is added. The script loads the illustrated covers from
-`scripts/tour/covers` and the gameplay scene from `scripts/tour/metro-droid.png`.
-The silent videos live in `tutorials/v1/` outside the APK.
-
-### First-start tour
-
-Essentials combines Compose captures, controls from the guide, image and sleep
-previews, and original Metro-Droid artwork. The overlay and intermediate
-states are composed in `scripts/tour/story.py`. Use Python 3.10+, Pillow,
-FFmpeg and Noto Sans Mono Regular.
+Use JDK 17, the Android SDK, Python 3.10+ with Pillow, Inkscape, Noto Sans and
+Noto Sans Mono (Regular and Bold), FFmpeg with libx264 and ffprobe. Run from the repository root.
 
 ```sh
 python3 scripts/render-previews.py app/build/tutorials
 ./gradlew -PcaptureTutorials=true -PciTestGroup=remaining :app:testDebugUnitTest --tests '*TutorialCaptureTest.*'
+python3 scripts/tour/render.py app/build/tour-media --sheet
 python3 scripts/tour/render.py app/build/tour-media
 ```
 
-To rebuild Full Features from the encoded previews, run
-`python3 scripts/tour/render.py app/build/tour-media full_features`.
-In `scripts/tour/full_features.tsv`, each preview offset starts a segment
-that ends at the next offset for that clip or its end. The screenshot
-segment stops before the map demonstration. The last chapter uses
-`scripts/tour/lighting.py` for the guide settings and stick lights.
-The generated handheld illustrations in `scripts/tour/dual.png` and
-`scripts/tour/single.png` are shared by the tours. Check screen bounds,
-handle positions and LED centers if replacing them.
+Check the contact sheets for clipped labels, readable captions and alignment of touch
+indicators. Play the MP4s at normal speed to review timing. To render a subset, pass
+one or more clip names after the output directory, for example `preview_guides tour_essentials`.
 
-For Essentials, the renderer reads `scripts/tour/steps.tsv`. Each row starts with a duration
-in seconds, a scene name and a reserved offset of zero. Use a title row to
-start a chapter. The renderer writes the chapter times and titles to
-`app/src/main/assets/tour_essentials.tsv`.
-Leave the caption field blank for a silent step. Append optional tap
-coordinates as tab-separated fields. Coordinates are x,y on the final 960 × 864
-frame. Check tap positions after UI changes and keep durations in sync with
-the tour labels in `strings.xml`.
+Each section in `scripts/tour/lessons.tsv` names a video. A line starting with
+`@` starts a chapter. The tab-separated cue fields are duration in whole seconds,
+scene name, caption, optional gesture (`x,y` or `hold:x,y`) and optional camera
+focus (`x,y,scale`). Coordinates use the 1200 × 960 capture, before scaling or
+adding captions. The renderer sets a keyframe on each chapter boundary and writes
+the chapter files alongside the videos. Use the same times for in-app playback and
+the README links.
+
+`promo-handheld.svg` defines the clamshell and its screen apertures. `scenes.py` places
+the game, overlays, phone and lighting and draws the shared caption band. `story.py`
+animates the sample documents and connects the captures. For Essentials,
+`essentials.py` combines the timeline with the camera moves, sample achievements,
+tool switches and guide styles. The animated
+intro, overlay, screenshot and device shots carry timed captions in that module.
+Keep the two tours independently paced when editing previews.
+
+After review, copy the MP4s to `tutorials/v1/` and both tour TSVs to
+`app/src/main/assets/`. Update the two duration labels in `strings.xml` and the
+preview durations in the README. Check the release after generating the index.
+
+```sh
+python3 scripts/tour/verify.py
+```
 
 
 ### Updating tutorial videos without an APK release
