@@ -157,18 +157,6 @@
             </intent-filter>
         </activity>
         <service
-            android:name=".services.ScreenCaptureAccessibilityService"
-            android:exported="true"
-            android:label="@string/display_screenshot_service"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/screenshot_accessibility_service" />
-        </service>
-        <service
             android:name=".services.ScreenCaptureService"
             android:foregroundServiceType="mediaProjection"
             android:exported="false" />

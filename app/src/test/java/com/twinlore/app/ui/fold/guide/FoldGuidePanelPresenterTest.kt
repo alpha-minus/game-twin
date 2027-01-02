@@ -855,7 +855,7 @@ class FoldGuidePanelPresenterTest {
     @Test
     fun `no vault means no capture`() = runTest(dispatcher) {
         val presenter = presenter()
-        presenter.takeScreenshot(0)
+        presenter.takeScreenshot()
         advanceUntilIdle()
         assertFalse(presenter.state.value.capturing)
     }
@@ -1467,7 +1467,7 @@ class FoldGuidePanelPresenterTest {
         presenter.onPanelOpened()
         advanceUntilIdle()
 
-        presenter.takeScreenshot(0)
+        presenter.takeScreenshot()
         assertTrue(presenter.state.value.capturing)
         presenter.onPanelClosed()
 

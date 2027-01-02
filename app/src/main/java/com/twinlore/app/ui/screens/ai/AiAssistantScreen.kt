@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
-import android.view.Display
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -61,7 +60,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import com.twinlore.app.ui.utils.rememberResourceImage
@@ -110,7 +108,6 @@ fun AiAssistantScreen(
 ) {
     val palette = LocalThemePalette.current
     val context = LocalContext.current
-    val rootView = LocalView.current
     val state by viewModel.uiState.collectAsState()
     val listState = rememberLazyListState()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -267,9 +264,7 @@ fun AiAssistantScreen(
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
     val onTakeScreenshot: () -> Unit = {
-        ScreenCaptureConsentActivity.capture(
-            context, rootView.display?.displayId ?: Display.DEFAULT_DISPLAY, SCREENSHOT_TAG_AI,
-        )
+        ScreenCaptureConsentActivity.capture(context, SCREENSHOT_TAG_AI)
     }
 
     var showTemplateEditor by remember { mutableStateOf(false) }

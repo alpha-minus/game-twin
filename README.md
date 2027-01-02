@@ -39,7 +39,7 @@ Requires **Android 13 or newer**. Built with AI assistance.
 
 Works on any Android 13+ phone or tablet. On handhelds it picks up your recent games from ES-DE, Cocoon, RetroArch, RetroAchievements and Steam, with full controller support. On dual-screen handhelds such as the AYN Thor the companion panel lives on the second screen while you play on the first, which is what the app was built around.
 
-On dual-screen devices, release builds capture the screen opposite the Game Twin window. The first shot prompts you to enable **Game Twin screenshots** in Android Accessibility settings. Return to Game Twin and press the screenshot button again after enabling it. Debug builds, including the GitHub Actions APK, use Android’s standard screen-capture consent prompt.
+Screenshots use Android’s screen-capture consent prompt on phones and handhelds. On dual-screen devices, Game Twin no longer automatically targets the screen opposite its window.
 
 ---
 
