@@ -1105,25 +1105,56 @@ class MainViewModel @Inject constructor(
     private suspend fun handleAutomaticPlayHistory(isColdStart: Boolean, fromWatcher: Boolean) {
         autoRefreshSyncMutex.withLock {
             val state = stateManager.getCurrentState()
-            if (state is AppState.Settings || state is AppState.AppCatalog) return
-            if (fromWatcher && (settingsRepository.overlayMode.first() || _backPressNavigating.value ||
-                    System.currentTimeMillis() - backPressNavigatingTimestamp < 5000)) return
+            val trigger = when {
+                fromWatcher -> "watcher"
+                isColdStart -> "cold start"
+                else -> "resume"
+            }
+            fun route(detail: String) = syncLatestPlayedGameUseCase.recordAutomaticDiagnostic("activity", "$trigger · $detail")
+            if (state is AppState.Settings || state is AppState.AppCatalog) {
+                route("Deferred while settings are open")
+                return
+            }
+            if (fromWatcher && settingsRepository.overlayMode.first()) {
+                route("Deferred to the fold panel")
+                return
+            }
+            if (fromWatcher && (_backPressNavigating.value ||
+                    System.currentTimeMillis() - backPressNavigatingTimestamp < 5000)) {
+                route("Deferred during back navigation")
+                return
+            }
 
             val vaultId = syncLatestPlayedGameUseCase.executeAutomatic()
-            if (syncLatestPlayedGameUseCase.pendingFuzzyMatch.value != null) return
+            if (syncLatestPlayedGameUseCase.pendingFuzzyMatch.value != null) {
+                route("Waiting for title match confirmation")
+                return
+            }
             val target = vaultId ?: if (isColdStart) settingsRepository.nowPlayingVaultId.first() else null
-            if (target == null) return
-            if (isColdStart && overlayMemory.wasOverlayMode() && resumeOverlayOnColdStart(target)) return
+            if (target == null) {
+                route("No vault to display")
+                return
+            }
+            if (isColdStart && overlayMemory.wasOverlayMode() && resumeOverlayOnColdStart(target)) {
+                route("Restored the fold panel")
+                return
+            }
             val active = when (state) {
                 is AppState.VaultSession -> state.vaultId
                 is AppState.MapViewer -> state.vaultId
                 is AppState.GuideViewer -> state.vaultId
                 else -> null
             }
-            if (active == target) return
+            if (active == target) {
+                route("Detected vault is already open")
+                return
+            }
             _vaultToShowcase.value = target
             if (state !is AppState.Library && !navigateToLibrarySuspend(focusedVaultId = target)) {
                 _vaultToShowcase.value = null
+                route("Library navigation rejected from ${state.javaClass.simpleName}")
+            } else {
+                route("Showcase queued")
             }
         }
     }

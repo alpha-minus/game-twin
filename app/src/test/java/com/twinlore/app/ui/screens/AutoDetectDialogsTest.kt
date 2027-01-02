@@ -90,7 +90,10 @@ class AutoDetectDialogsTest {
             scan.value = PlayHistoryScan(
                 sources = listOf(
                     PlayHistorySourceStatus(LastPlayedSource.ES_DE, PlayHistoryConnection.Waiting, "Launch a game in ES-DE."),
-                    PlayHistorySourceStatus(LastPlayedSource.COCOON, PlayHistoryConnection.Connected),
+                    PlayHistorySourceStatus(
+                        LastPlayedSource.COCOON, PlayHistoryConnection.Connected,
+                        folderLabel = "Internal storage/Emulation/Cocoon",
+                    ),
                     PlayHistorySourceStatus(LastPlayedSource.RETROARCH, PlayHistoryConnection.Attention, "Check RetroArch history."),
                 ),
                 lastPlayed = "Metroid - Zero Mission",
@@ -103,6 +106,7 @@ class AutoDetectDialogsTest {
         compose.onNodeWithText("Waiting for first launch").assertExists()
         compose.onNodeWithText("Connected").assertExists()
         compose.onNodeWithText("Cocoon").assertHasClickAction()
+        compose.onNodeWithText("Internal storage/Emulation/Cocoon").assertExists()
         compose.onNodeWithText("Set up manually").assertDoesNotExist()
         compose.onNodeWithText("Needs attention").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Done").assertIsDisplayed().performClick()

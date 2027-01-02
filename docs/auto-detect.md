@@ -12,7 +12,7 @@ Open **Settings → Auto Game Detection → Auto Detect**. With play history uns
 | Nothing connects | **No play history found** · Launch a game from ES-DE, Cocoon, NeoStation, or RetroArch, then scan again. Check ES-DE Debug Mode if its log is missing. | **Scan again**, **Cancel**, source rows |
 | A rescan succeeds in part | **Auto Detect is ready** · Connected sources stay usable. The status beside each source explains the next step. | **Done**, source rows |
 
-Tap any **Unavailable** or **Needs attention** local source row, or focus it with the D-pad and press **A** or **Select**. Choose the folder for that source in Android’s picker. Game Twin checks it and refreshes the results without leaving Auto Detect. The same rows work in Settings. Cancelling leaves the current selection unchanged.
+Tap any **Unavailable** or **Needs attention** local source row, or focus it with the D-pad and press **A** or **Select**. Choose the folder for that source in Android’s picker. Game Twin checks it and refreshes the results without leaving Auto Detect. The same rows work in Settings. A connected row shows the folder in device terms, such as **Internal storage/ES-DE** or **SD card (AB12-CD34)/RetroArch**. Cancelling leaves the current selection unchanged.
 
 A readable source can connect before its first qualifying launch. After the initial scan the status stays in Settings. A fresh launch follows the existing vault opening and creation preferences. A missing file, inconclusive history, or cancelled scan leaves the current vault in place. Continuing without access uses readable folders and any configured Achievements connection. Select a connected or waiting source to **Change folder**.
 
@@ -22,6 +22,10 @@ A readable source can connect before its first qualifying launch. After the init
 2. Launch from a connected frontend and return to the Game Twin Library. Repeat with another connected frontend. With **Show Last Played on Launch** enabled, check that the corresponding vault opens.
 3. Disable storage access and run a scan. Choose **Continue without access**. Verify that readable saved folders can still connect and that each local source opens the folder picker directly.
 4. Scan with a readable but empty RetroArch playlist. Verify **Waiting for first launch**, then launch a game and check the new result.
+
+## Export a diagnostic log
+
+On the device where detection fails, run Auto Detect, launch a game, and return to Game Twin. Open **Settings → About → Export Auto Detect log** and save the text file. It records recent source reads, watcher changes, matching decisions, and device and app versions. ROM names, paths, account details, and raw launcher logs stay out of the report.
 
 ## Detection limits
 

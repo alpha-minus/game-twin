@@ -48,6 +48,7 @@ data class PlayHistorySourceStatus(
     val source: LastPlayedSource,
     val state: PlayHistoryConnection,
     val detail: String? = null,
+    val folderLabel: String? = null,
 )
 
 enum class PlayHistoryConnection(val label: String) {
@@ -132,6 +133,16 @@ class AutomaticPlayHistory @Inject constructor(
 ) {
     private val mutex = Mutex()
     private val gson = Gson()
+    private val diagnostics = PlayHistoryDiagnostics(context)
+
+    internal fun recordDiagnostic(stage: String, detail: String) = diagnostics.record(stage, detail)
+
+    internal suspend fun exportDiagnostics(uri: Uri) {
+        val configuration = "Automatic mode ${isEnabled()}, watcher ${settings.automaticPlayHistoryWatch.first()}, " +
+            "show on launch ${settings.openLastPlayedOnLaunch.first()}, create vaults ${settings.createVaultIfNotFound.first()}, " +
+            "all files access ${EsdeFsAccess.isGranted()}"
+        diagnostics.export(uri, configuration)
+    }
 
     private data class Location(
         @SerializedName("source") val source: String = "",
@@ -220,7 +231,8 @@ class AutomaticPlayHistory @Inject constructor(
                 if (connection != null) {
                     locations += connection.first
                     origins += connection.first
-                    readings += connection.second
+                    readings += connection.second.copy(status = connection.second.status.withFolder(connection.first))
+                    recordDiagnostic("scan ${source.name}", "Selected ${connection.first.origin} folder")
                 } else {
                     locations += if (source == folder?.source) previous.locations.filter { it.kind() == source }
                         else knownForSource.map { it.first }
@@ -234,7 +246,10 @@ class AutomaticPlayHistory @Inject constructor(
                             ?: PlayHistorySourceStatus(source, PlayHistoryConnection.Attention, missingHint(source))
                         else -> PlayHistorySourceStatus(source, PlayHistoryConnection.Unavailable, missingHint(source))
                     }
-                    readings += Reading(status)
+                    val folderLabel = if (folder?.source == source) playHistoryFolderLabel(context, folder.uri)
+                        else knownForSource.firstOrNull()?.first?.let { playHistoryFolderLabel(context, it.root) }
+                    readings += Reading(status.copy(folderLabel = folderLabel))
+                    recordDiagnostic("scan ${source.name}", "${status.state.name}; usable discoveries=${found.size}")
                 }
             }
 
@@ -250,6 +265,8 @@ class AutomaticPlayHistory @Inject constructor(
                 limitedStorage = !fullAccess,
                 ready = origins.isNotEmpty() || cloud,
             )
+            recordDiagnostic("scan", "full access=$fullAccess, read grants=${grants.size}, " +
+                "connected=${origins.size}, history candidates=${candidates.size}, conflict=${report.conflictingHistory}")
             if (report.ready) {
                 val baselines = previous.checkpoints.toMutableMap()
                 for (location in origins) {
@@ -288,13 +305,17 @@ class AutomaticPlayHistory @Inject constructor(
         val readings = locations.map { it to read(it) }
         val statuses = localHistorySources.map { source ->
             val sameSource = readings.filter { it.first.kind() == source }
-            sameSource.firstOrNull { it.second.usable }?.second?.status ?: sameSource.firstOrNull()?.second?.status
+            val selected = sameSource.firstOrNull { it.second.usable } ?: sameSource.firstOrNull()
+            selected?.let { (location, reading) -> reading.status.withFolder(location) }
                 ?: PlayHistorySourceStatus(source, PlayHistoryConnection.Unavailable, missingHint(source))
         }
         if (readings.none { it.second.usable } && hasCloudAccount()) {
             statuses + PlayHistorySourceStatus(LastPlayedSource.ACHIEVEMENTS, PlayHistoryConnection.Connected, "Using your saved account.")
         } else statuses
     }
+
+    private fun PlayHistorySourceStatus.withFolder(location: Location) =
+        copy(folderLabel = playHistoryFolderLabel(context, location.root))
 
     internal val watchRoots = settings.automaticPlayHistoryState.map { state ->
         decode(state).locations.map { Uri.parse(it.root) }.distinct()
@@ -323,9 +344,12 @@ class AutomaticPlayHistory @Inject constructor(
             previous.locations.associateWith { read(it) }
         }
         val fresh = byLocation.mapNotNull { (location, reading) ->
-            val before = previous.checkpoints[location.key()] ?: return@mapNotNull null
             val candidate = reading.candidate ?: return@mapNotNull null
-            if (!isFresh(before, reading, candidate)) return@mapNotNull null
+            val before = previous.checkpoints[location.key()]
+            val rejection = if (before == null) "No checkpoint for this folder"
+                else freshnessRejection(before, reading, candidate)
+            recordDiagnostic("freshness ${candidate.source.name}", rejection ?: "Fresh launch")
+            if (rejection != null) return@mapNotNull null
             if (candidate.source == LastPlayedSource.ES_DE) {
                 candidate.copy(playedAt = esdeTime(candidate.record, candidate.observedAt))
             } else candidate
@@ -336,6 +360,10 @@ class AutomaticPlayHistory @Inject constructor(
                 candidate.romPath != null &&
                 playHistoryRomIdentity(candidate.romPath) == previous.previousRom?.let(::playHistoryRomIdentity) &&
                 previous.previousAt?.let { candidate.observedAt - it in 0..15_000 } == true
+            if (olderThanLast || duplicateHistory) {
+                val reason = if (olderThanLast) "Older than the last accepted launch" else "Recent duplicate ROM"
+                recordDiagnostic("arbitration ${candidate.source.name}", reason)
+            }
             olderThanLast || duplicateHistory
         }
         val all = byLocation.values.mapNotNull { it.candidate }
@@ -346,6 +374,10 @@ class AutomaticPlayHistory @Inject constructor(
             explicitRefresh -> PlayHistoryArbitration.choose(all)
             else -> null
         }
+        val selected = candidate?.source?.name ?: "none"
+        recordDiagnostic("resolve", "manual refresh=$explicitRefresh, panel=$localOnly, " +
+            "sources=${all.map { it.source.name }}, fresh=${fresh.map { it.source.name }}, " +
+            "pending=${pending != null}, selected=$selected")
         var cloudPlayedAt = previous.cloudPlayedAt
         val result = when {
             candidate != null -> local(candidate)
@@ -359,6 +391,7 @@ class AutomaticPlayHistory @Inject constructor(
             }
             else -> null
         }
+        recordDiagnostic("result", "source=$selected, vault resolved=${result != null}")
         if (consume) {
             val checkpoints = previous.checkpoints + byLocation.filterValues { it.usable }
                 .mapKeys { it.key.key() }.mapValues { (locationKey, reading) ->
@@ -378,31 +411,45 @@ class AutomaticPlayHistory @Inject constructor(
         result
     }
 
-    private fun isFresh(before: Checkpoint, reading: Reading, candidate: PlayHistoryCandidate): Boolean {
-        if (before.record == candidate.record) return false
-        if (candidate.source == LastPlayedSource.NEOSTATION && !isNeoLaunch(before.record, candidate)) return false
-        if (candidate.source == LastPlayedSource.RETROARCH) {
-            return PlayHistoryArbitration.newPlaylistHead(before.history, reading.playlist)
-        }
+    private fun freshnessRejection(
+        before: Checkpoint,
+        reading: Reading,
+        candidate: PlayHistoryCandidate,
+    ): String? {
+        if (before.record == candidate.record) return "History record unchanged"
         val playedAt = candidate.playedAt
-        if (playedAt != null) {
-            if (playedAt > candidate.observedAt + 60_000) return false
-            if (before.playedAt != null) return playedAt > before.playedAt
-            return candidate.observedAt - playedAt in -60_000..300_000
+        val age = playedAt?.let { candidate.observedAt - it }
+        if (candidate.source == LastPlayedSource.NEOSTATION && !isNeoLaunch(before.record, candidate)) {
+            return when {
+                age == null -> "NeoStation timestamp unavailable"
+                age < -60_000 -> "NeoStation timestamp more than a minute ahead"
+                age > 300_000 -> "NeoStation timestamp more than five minutes old"
+                else -> "NeoStation playtime update or older checkpoint"
+            }
+        }
+        if (candidate.source == LastPlayedSource.RETROARCH) {
+            return if (PlayHistoryArbitration.newPlaylistHead(before.history, reading.playlist)) null
+                else "RetroArch playlist head is already known or reordered"
+        }
+        if (playedAt != null && age != null) {
+            if (age < -60_000) return "Timestamp more than a minute ahead"
+            if (before.playedAt != null) return if (playedAt > before.playedAt) null else "Timestamp did not advance"
+            return if (age <= 300_000) null else "Timestamp more than five minutes old"
         }
         // ES-DE has no year in its log. Prove an append, or match the current
         // device day for the first fresh record after creation/rotation.
-        val time = esdeTime(candidate.record, candidate.observedAt) ?: return false
+        val time = esdeTime(candidate.record, candidate.observedAt) ?: return "Log timestamp unavailable"
         val earlier = before.record?.let { esdeTime(it, candidate.observedAt) }
-        if (earlier != null && time <= earlier) return false
-        return before.record?.let { it in reading.lines } == true ||
+        if (earlier != null && time <= earlier) return "Log timestamp did not advance"
+        return if (before.record?.let { it in reading.lines } == true ||
             candidate.observedAt - time in -5_000..300_000
+        ) null else "Log record could not be confirmed as fresh"
     }
 
     private suspend fun hasCloudAccount() =
         raCredentials.getCredentials() != null || steamCredentials.getCredentials() != null
 
-    private val neoReader = NeoStationReader(context)
+    private val neoReader = NeoStationReader(context) { stage, detail -> recordDiagnostic("NeoStation $stage", detail) }
 
     private fun neoFiles(location: Location): NeoFiles? {
         val db = openLocation(location) ?: return null
@@ -419,6 +466,13 @@ class AutomaticPlayHistory @Inject constructor(
     }
 
     private suspend fun read(location: Location): Reading {
+        val reading = readHistory(location)
+        recordDiagnostic("read ${location.source}", "${location.origin} ${reading.status.state.name}, " +
+            "watchable=${reading.usable}, ${reading.status.detail.orEmpty()}")
+        return reading
+    }
+
+    private suspend fun readHistory(location: Location): Reading {
         val source = location.kind()
         fun status(state: PlayHistoryConnection, detail: String? = null) =
             PlayHistorySourceStatus(source, state, detail)

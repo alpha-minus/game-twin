@@ -8,7 +8,11 @@
              one still exists on installs that have not yet regenerated. -->
         <exclude domain="file" path="carousel-thumbs/" />
         <exclude domain="file" path="carousel-thumbs-v2/" />
+        <exclude domain="sharedpref" path="play_history_diagnostics.xml" />
     </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="play_history_diagnostics.xml" />
+    </device-transfer>
 </data-extraction-rules>
 
 

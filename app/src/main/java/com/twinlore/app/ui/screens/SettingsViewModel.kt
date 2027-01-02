@@ -736,6 +736,8 @@ class SettingsViewModel @Inject constructor(
     private var historyScanJob: Job? = null
     private var playHistoryMediaJob: Job? = null
 
+    internal suspend fun exportPlayHistoryDiagnostics(uri: Uri) = automaticPlayHistory.exportDiagnostics(uri)
+
     fun updatePlayHistoryStatus() {
         viewModelScope.launch {
             if (automaticPlayHistory.isEnabled()) _playHistoryStatus.value = automaticPlayHistory.status()
@@ -762,6 +764,7 @@ class SettingsViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                automaticPlayHistory.recordDiagnostic("scan error", e.javaClass.simpleName)
                 android.util.Log.w("SettingsViewModel", "Play history scan failed", e)
                 _historyScanFailed.value = true
             } finally {
