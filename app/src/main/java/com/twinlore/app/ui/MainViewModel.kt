@@ -265,6 +265,7 @@ class MainViewModel @Inject constructor(
     }
 
     private val autoRefreshSyncMutex = Mutex()
+    private var automaticWatchDeferred = false
     
     init {
         PerfLog.mark("MainViewModel.init begin id=${System.identityHashCode(this)}")
@@ -332,10 +333,11 @@ class MainViewModel @Inject constructor(
             var previous: AppState? = null
             stateManager.currentState.collect { state ->
                 settingsRepository.setLastAppState(stateManager.serializeState(state))
-                val returningFromSettings = previous is AppState.Settings && state is AppState.Library
+                val returningFromConfiguration = (previous is AppState.Settings || previous is AppState.AppCatalog) &&
+                    state is AppState.Library
                 previous = state
-                if (returningFromSettings && syncLatestPlayedGameUseCase.isAutomatic() &&
-                    settingsRepository.openLastPlayedOnLaunch.first()) {
+                if (returningFromConfiguration && syncLatestPlayedGameUseCase.isAutomatic() &&
+                    (automaticWatchDeferred || settingsRepository.openLastPlayedOnLaunch.first())) {
                     handleAutomaticPlayHistory(isColdStart = false, fromWatcher = false)
                 }
             }
@@ -1112,6 +1114,7 @@ class MainViewModel @Inject constructor(
             }
             fun route(detail: String) = syncLatestPlayedGameUseCase.recordAutomaticDiagnostic("activity", "$trigger · $detail")
             if (state is AppState.Settings || state is AppState.AppCatalog) {
+                if (fromWatcher) automaticWatchDeferred = true
                 route("Deferred while settings are open")
                 return
             }
@@ -1125,6 +1128,7 @@ class MainViewModel @Inject constructor(
                 return
             }
 
+            automaticWatchDeferred = false
             val vaultId = syncLatestPlayedGameUseCase.executeAutomatic()
             if (syncLatestPlayedGameUseCase.pendingFuzzyMatch.value != null) {
                 route("Waiting for title match confirmation")

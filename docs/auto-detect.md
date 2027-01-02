@@ -29,11 +29,11 @@ On the device where detection fails, run Auto Detect, launch a game, and return 
 
 ## Detection limits
 
-- Automatic mode keeps the previous manual source and folder grants. Discovered locations store the exact relative filename. The scan checks saved folders before probing common locations and searching readable mounted volumes.
+- Automatic mode keeps the previous manual source and folder grants. Discovered locations store the exact relative filename. The scan checks saved folders before probing common locations and searching readable mounted volumes. It monitors multiple readable copies from automatic discovery. A folder picked explicitly stays preferred.
 - The direct storage search visits up to 250 directories and inspects up to 2,500 entries per volume, to four levels deep. It skips common ROM and media folders, Android private storage, backups, and symlinks. Log reads use the last 4 MiB. RetroArch histories above 4 MiB require attention.
 - Full scans happen on request. The watcher checks saved locations, and opening Game Twin revalidates them. Scanning when no sources connect leaves the prior mode selected.
-- An undated RetroArch playlist reorder alone cannot establish a fresh launch. When historical results conflict and timestamps cannot order them, the setup asks for a new launch.
-- A title reported by ES-DE or Cocoon identifies the recorded frontend launch. Displayed history uses **Last played**.
+- Game Twin compares timestamps written inside ES-DE, Cocoon, and NeoStation history. The newest dated launch wins when an undated RetroArch entry disagrees. Equal timestamps for different games still require another launch.
+- RetroArch lists games in play order without timestamps. Game Twin can use its playlist head when it is the only result, or when the playlist content shows a newly added game. Reordering known entries alone leaves the current vault in place.
 - When Settings is open, a newly detected launch is applied when you return to the Library. With **Show Last Played on Launch** enabled, opening the fold panel checks connected local sources and offers **Switch** or **Stay** when it finds a different game. The Library and fold panel show the full cover with a short fade and achievement progress when the vault has a linked game.
 
 ## NeoStation on Android

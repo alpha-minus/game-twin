@@ -156,7 +156,7 @@ class ContentUriFileWatcher @Inject constructor(
             .distinctUntilChanged()
             .drop(1)
             .map {
-                automatic.recordDiagnostic("watch signal", "History file metadata changed")
+                automatic.recordDiagnostic("watch signal", "History file content or metadata changed")
                 Unit
             }
     }
