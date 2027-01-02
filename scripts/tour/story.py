@@ -1,6 +1,7 @@
 """Frame sources for WebView content, setup, and transitions between native captures."""
 
 from functools import lru_cache
+from math import cos, radians, sin
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFont
 
@@ -22,8 +23,8 @@ def button(im, box, title):
     label(im, (x + right) // 2, (y + bottom) // 2 - 2, title, 30, BG, "mm")
 
 
-@lru_cache(1)
-def faq():
+@lru_cache(2)
+def faq(expanded=False):
     """TXT fixture. Use one reader size for prose and fit only the preformatted block."""
     page = Image.new("RGB", (1200, 1530), BG)
 
@@ -52,9 +53,11 @@ def faq():
         "|    |  . . . . . . . . .  .  |       |    . . . . . . . B |",
         "+----+------------------------+-------+--------------------+",
     ]
-    size = int(1104 / max(font(40, "Mono-Bold").getlength(row) for row in maze) * 40)
+    size = 40 if expanded else int(1104 / max(font(40, "Mono-Bold").getlength(row) for row in maze) * 40)
+    block = Image.new("RGB", (1104, 8 * size + 8), BG)
     for i, line in enumerate(maze):
-        label(page, 46, 643 + i * size, line, size, MINT, style="Mono-Bold")
+        label(block, 0, size // 2 + i * size, line, size, MINT, style="Mono-Bold")
+    page.paste(block, (46, 629))
     prose(
         983,
         [
@@ -86,9 +89,9 @@ def depot():
     return im
 
 
-def read_faq(offset):
+def read_faq(offset, expanded=False):
     im = shot("guides5").copy()
-    im.paste(faq().crop((0, offset, 1200, offset + 670)), (0, 144))
+    im.paste(faq(expanded).crop((0, offset, 1200, offset + 670)), (0, 144))
     return im
 
 
@@ -184,6 +187,63 @@ def projection():
     return im
 
 
+def selection_menu(im, words, x, y, online):
+    width = round(font(40, "Mono-Regular").getlength(words))
+    rect(im, (x, y - 25, x + width, y + 24), 2, "#493867")
+    label(im, x, y, words, 40, INK, style="Mono-Regular")
+    draw = ImageDraw.Draw(im)
+    for handle_x in (x, x + width):
+        draw.ellipse((handle_x - 8, y + 19, handle_x + 8, y + 35), ACCENT)
+    rect(im, (45, y - 119, 927, y - 46), 21, "#33303f")
+    middle = ((216, "Find in Page"), (442, "YouTube")) if online else (
+        (216, "Save Marker"), (442, "Find in Page")
+    )
+    for left, item in ((70, "Copy"), *middle):
+        label(im, left, y - 84, item, 28, INK)
+    for dot_y in range(y - 92, y - 75, 8):
+        draw.ellipse((869, dot_y, 874, dot_y + 5), INK)
+    if online:
+        rect(im, (582, y - 265, 927, y - 126), 18, "#33303f")
+        label(im, 611, y - 230, "Search online", 28, ACCENT)
+        label(im, 611, y - 163, "Select All", 28)
+    return im
+
+
+def live_text():
+    im = shot("guideSearch3").copy()
+    label(im, 56, 690, "missile locations", 40, INK, style="Mono-Regular")
+    return im
+
+
+@lru_cache(40)
+def sample_wheel(angle):
+    im = shot("guideSearch3").copy()
+    im.paste(BG, (0, 0, 1200, 820))
+    label(im, 44, 58, "‹", 44)
+    label(im, 108, 57, "Code wheel", 33)
+    label(im, 600, 166, "ILLUSTRATED SAMPLE", 26, ACCENT, "mm", "Mono-Bold")
+    draw = ImageDraw.Draw(im)
+    center = (600, 493)
+    for radius, color in ((263, "#36304d"), (178, "#231d35"), (87, "#151321")):
+        x, y = center
+        draw.ellipse((x - radius, y - radius, x + radius, y + radius), color, ACCENT, 3)
+    for i in range(12):
+        fixed = radians(30 * i - 90)
+        moving = fixed + radians(angle)
+        label(im, 600 + 217 * cos(fixed), 493 + 217 * sin(fixed), chr(65 + i), 33, INK, "mm", "Mono-Bold")
+        label(im, 600 + 132 * cos(moving), 493 + 132 * sin(moving), str((i * 13 + 19) % 97), 29, MINT, "mm", "Mono-Bold")
+    draw.polygon(((587, 322), (613, 322), (600, 350)), MINT)
+    rect(im, (959, 573, 1169, 795), 27, CARD)
+    draw.arc((995, 596, 1033, 632), 223, 534, INK, 4)
+    draw.polygon(((994, 603), (994, 617), (1008, 617)), INK)
+    draw.arc((1095, 596, 1133, 632), 6, 317, INK, 4)
+    draw.polygon(((1134, 603), (1134, 617), (1120, 617)), INK)
+    draw.line(((1002, 694), (1014, 682), (1026, 694)), INK, 4)
+    draw.line(((1102, 682), (1114, 694), (1126, 682)), INK, 4)
+    draw.rounded_rectangle((1049, 743, 1079, 767), 3, outline=INK, width=3)
+    return im
+
+
 def tip():
     im = dim(shot("achievements6"))
     rect(im, (60, 313, 1140, 959), 38, "#1b1926")
@@ -267,6 +327,22 @@ def fixed(scene):
         return depot()
     if scene == "faq":
         return read_faq(0)
+    if scene == "maze_fit":
+        return read_faq(620)
+    if scene == "maze_expanded":
+        return read_faq(620, expanded=True)
+    if scene == "marker_selection":
+        return selection_menu(read_faq(0), "Mega Ultra Missiles", 46, 476, False)
+    if scene == "live_text":
+        return live_text()
+    if scene == "online_selection":
+        return selection_menu(live_text(), "missile locations", 56, 690, True)
+    if scene == "page_match":
+        im = shot("guideSearch0").copy()
+        ImageDraw.Draw(im, "RGBA").rectangle((452, 377, 601, 415), fill=(189, 159, 255, 105))
+        return im
+    if scene == "wheel_front":
+        return sample_wheel(0)
     return shot(scene)
 
 
@@ -282,9 +358,9 @@ def frame_at(scene, elapsed, seconds, chapter_elapsed):
     if scene == "webscroll":
         return webmap(round(755 * ease((elapsed - 0.24) / 1.44)))
     if scene == "scroll":
-        return scrolled(round(540 * ease((elapsed - 0.24) / 1.43)))
-    if scene == "maze":
-        return scrolled(540 + round(80 * ease(elapsed / 0.80)))
+        return scrolled(round(620 * ease((elapsed - 0.24) / 1.43)))
+    if scene == "wheel_spin":
+        return sample_wheel(round(30 * ease(elapsed / 0.75)))
     if scene == "typing":
         return shot("notes" + str(1 + round(13 * ease(elapsed / 2.5))))
     if scene == "bigger":

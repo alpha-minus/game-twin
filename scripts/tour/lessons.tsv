@@ -55,17 +55,46 @@
 5	end	Your guides, maps and notes in one place.
 
 [tour_full_features]
+@Find guides for your game
+3	guideSources0	Tap Browse guides to see matches for this title.	601,448
+4	guideSources1	Zelda titles can lead straight to Zelda Dungeon.
+@Choose chapters and bookmark
+3	browser0	Download from an open walkthrough.	1048,105
+3	downloads0	Tap Choose chapters under Save guide set.	989,691
+3	downloads3	Uncheck the chapters you can skip.	64,606
+3	downloads4	Save just the selected pages for offline use.	1005,897
+4	downloads0	Use Save link to bookmark the web page.	340,821
+@Find local guides
+4	settings10	Add a manuals folder in Auto Asset Detection.	164,793
+3	settings10	Scan it to match local files to your games.	115,915
+3	guides0	Open a linked manual from Saved guides.
+@Save a scroll position
+3	faq	Hold a phrase in your saved guide.	hold:259,476
+3	marker_selection	Tap Save Marker to keep your place.	303,392
+3	faq	Open Contents to get back to a marker.	990,106
+2	shortcuts0	Switch to the Markers tab.	922,112
+3	guideSearch2	Choose a marker to jump to the saved spot.	174,200
+3	faq	Continue where you left off.
+@Search from highlighted text
+3	live_text	Hold a phrase on a live guide page.	hold:249,690
+3	online_selection	Tap Search online from the selection menu.	725,460
+4	browser4	With game-name search on, the title is added.
+@Find text in a guide set
+3	page_match	See local matches, then tap All pages.	168,238
+4	guideSearch1	Use All pages to search the whole saved set.
 @Read a classic FAQ
 3	guides1	Open the contents of a saved text guide.	990,106
 3	shortcuts0	Jump to a heading Game Twin found.	250,311	375,315,1.20
 3	faq	Go straight to Lost Property.
 4	scroll	Smart Formatting fits the maze to the screen.
-3	maze	Keep reading at your usual text size.
-@Choose chapters
-3	browser0	Download from an open walkthrough.	1048,105
-3	downloads0	Tap Choose chapters under Save guide set.	989,691
-3	downloads3	Uncheck the chapters you can skip.	64,606
-3	downloads4	Save just the selected pages for offline use.	1005,897
+3	maze_fit	Tap the maze to make it bigger.	588,244
+3	maze_expanded	Tap again to fit it back to the page.	588,244
+3	maze_fit	Keep reading at your usual text size.
+@Code wheels
+4	guideSources2	Browse guides can also find a matching code wheel.
+3	guideSources3	Tap Open when the code wheel is saved.	845,590
+3	wheel_front	Use the rotation controls to line it up.	1114,614
+3	wheel_spin	Use the layer controls on multi-layer wheels.
 @Build a map collection
 3	pick1	In Image, tap Browse images.	600,390
 3	pick2	Choose VGMaps.	579,416
@@ -129,13 +158,21 @@
 4	phone	Open your synced library on a second device.
 
 [preview_guides]
-@Guides
-3	guides0	Open a walkthrough you’ve saved.	237,362
-3	guides1	Tap the contents icon.	990,106
-3	shortcuts0	Jump to a chapter Game Twin found.	250,311	375,315,1.20
-3	faq	Start reading at Lost Property.
-4	scroll	Smart Formatting fits wide ASCII maps.
-3	maze	Keep reading at the same text size.
+@Find guides for your game
+3	guideSources0	Start with Browse guides.	601,448
+4	guideSources1	See title-specific sources like Zelda Dungeon.
+@Choose chapters
+3	downloads0	Choose which chapters to keep offline.	989,691
+3	downloads4	Save just the pages you need.	1005,897
+@Find text in a guide set
+3	page_match	See local matches, then tap All pages.	168,238
+4	guideSearch1	Switch to All pages to search the whole set.
+@Read a classic FAQ
+3	faq	Open a saved FAQ and scroll to a maze.
+3	scroll	Smart Formatting fits the whole maze.
+3	maze_fit	Tap the maze for a larger view.	588,244
+3	maze_expanded	Tap again to fit it back to the page.	588,244
+2	maze_fit	Keep reading at the same text size.
 
 [preview_images]
 @Images

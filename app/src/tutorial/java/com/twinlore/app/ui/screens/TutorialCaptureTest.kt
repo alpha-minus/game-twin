@@ -14,6 +14,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -30,6 +31,9 @@ import androidx.lifecycle.*
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.twinlore.app.data.*
 import com.twinlore.app.data.ai.*
+import com.twinlore.app.data.codewheel.CodeWheelEntry
+import com.twinlore.app.data.library.PageGroupFindEngine
+import com.twinlore.app.data.local.PageGroupEntryEntity
 import com.twinlore.app.data.retroachievements.RaAchievementDisplay
 import com.twinlore.app.domain.*
 import com.twinlore.app.journey.domain.LayoutEngine
@@ -44,6 +48,9 @@ import com.twinlore.app.ui.screens.ai.*
 import com.twinlore.app.ui.screens.guide.SingleGuideTocEntry
 import com.twinlore.app.ui.screens.guide.SingleGuideTocViewScreen
 import com.twinlore.app.ui.screens.guide.SingleGuideTopBar
+import com.twinlore.app.ui.screens.group.PageGroupFindScope
+import com.twinlore.app.ui.screens.group.PageGroupFindScopeSwitch
+import com.twinlore.app.ui.screens.group.PageGroupFindScreen
 import com.twinlore.app.ui.screens.stats.*
 import com.twinlore.app.ui.fold.guide.FoldGuideTopBar
 import com.twinlore.app.ui.fold.guide.FoldGuideBottomBar
@@ -231,8 +238,17 @@ class TutorialCaptureTest {
             whenever(libraryViewMode).thenReturn(flowOf(LibraryViewMode.LAUNCHER))
             whenever(ledEnabled).thenReturn(flowOf(true))
             whenever(ledBrightness).thenReturn(flowOf(80))
+            val manuals = MediaSearchPath(
+                "manuals", "file:///sample/Manuals", "Manuals", MediaSearchPath.Origin.MANUAL, null, 0,
+            )
+            whenever(searchPaths).thenReturn(MutableStateFlow(listOf(manuals)))
+            whenever(searchPathStatuses).thenReturn(MutableStateFlow(emptyMap()))
+            whenever(indexFileCount).thenReturn(MutableStateFlow(3))
+            whenever(removeDialogState).thenReturn(MutableStateFlow(SettingsViewModel.RemoveDialogState.Hidden))
         }
-        capture("settings", 9) { SettingsScreen() }
+        capture("settings", 11) { step ->
+            key(step >= 9) { SettingsScreen() }
+        }
     }
 
     private fun navigateSettings(index: Int) {
@@ -254,6 +270,12 @@ class TutorialCaptureTest {
             6 -> show("Library view")
             7 -> show("Adaptive Accent Color")
             8 -> show("LED Brightness")
+            9 -> {
+                show("Auto Asset Detection", true)
+                compose.waitForIdle()
+                show("Manuals")
+            }
+            10 -> show("Scan")
         }
     }
 
@@ -448,6 +470,11 @@ class TutorialCaptureTest {
             }
             if (name == "notes") notesInput(index)
             if (name == "settings") navigateSettings(index)
+            if (name == "guideSearch" && index == 1) {
+                compose.waitUntil(5_000) {
+                    compose.onAllNodesWithText("3 matches across 3 pages").fetchSemanticsNodes().isNotEmpty()
+                }
+            }
             if (name == "browser" && index > 0) {
                 when (index) {
                     1 -> compose.onNodeWithContentDescription("Search the web").performClick()
@@ -485,6 +512,7 @@ class TutorialCaptureTest {
                 view.draw(canvas)
                 val markerMenu = name == "images" && index == 2
                 val hasPanel = guideMenu || options || markerMenu ||
+                    (name == "guideSources" && index in 1..2) ||
                     (name == "shortcuts" && index == 3) || (name == "pick" && index == 2) ||
                     name == "downloads" || (name == "history" && index > 0) || name == "tools"
                 if (hasPanel) {
@@ -597,7 +625,7 @@ class TutorialCaptureTest {
     private val chapters = listOf("The Depot", "Lost Property", "The Blue Door", "The Last Train")
 
     @Composable
-    private fun BrowserToolbar(url: String) {
+    private fun BrowserToolbar(url: String, mode: VaultSessionMode = VaultSessionMode.Browser) {
         var input by remember(url) { mutableStateOf(url) }
         GuideBrowserTopBar(
             currentUrl = url,
@@ -618,7 +646,7 @@ class TutorialCaptureTest {
             vaultId = "v",
             currentBookmark = null,
             onOpenToc = {},
-            vaultSessionMode = VaultSessionMode.Browser,
+            vaultSessionMode = mode,
             browserTabCount = 2,
             onOpenBrowserTabSwitcher = {},
             onBrowserBack = {},
@@ -671,6 +699,91 @@ class TutorialCaptureTest {
                 }
             }
         }
+
+    @Test
+    fun guideSources() {
+        val provider = ViewModelProvider(owner)
+        val zelda = "The Legend of Zelda: Ocarina of Time"
+        val pirate = "The Secret of Monkey Island"
+        val catalog = compose.activity.assets.open(GuideSeriesCatalog.ASSET_PATH)
+            .bufferedReader().use { GuideSeriesCatalog.parse(it.readText()) }
+        val zeldaMatch = matchSeries(zelda, catalog)
+        check(zeldaMatch is SeriesMatchResult.Direct && zeldaMatch.series == GuideSeries.Zelda)
+        whenever(provider[GuideSeriesMatchViewModel::class.java].match(zelda)).thenReturn(zeldaMatch)
+        val wheel = compose.activity.assets.open("code_wheels.json").bufferedReader().use {
+            val rows = org.json.JSONArray(it.readText())
+            (0 until rows.length()).asSequence().map(rows::getJSONObject).first { row ->
+                row.getString("title") == pirate
+            }
+        }
+        whenever(provider[CodeWheelMatchViewModel::class.java].match(pirate)).thenReturn(
+            CodeWheelEntry(pirate, wheel.getString("zipFilename")),
+        )
+        capture("guideSources", 4) { step ->
+            val title = if (step >= 2) pirate else zelda
+            VaultFrame(if (step == 3) 3 else 1, title, essentials = true) {
+                if (step == 3) {
+                    BrowserToolbar("https://archive.org/details/code-wheels")
+                    PdfDownloadOverlay(
+                        false, accent, doneBookmarkTitle = "$pirate Code Wheel",
+                        savedLabel = "Code wheel saved",
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        VaultPickerHeader(false, true, remember { FocusRequester() }, null, {}, {})
+                    }
+                    key(step) {
+                        GuideFindMenu(step in 1..2, title, { it }, {}, {})
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun guideSearch() {
+        val query = "missiles"
+        val entries = chapters.take(3).mapIndexed { i, title ->
+            PageGroupEntryEntity("chapter$i", "guide", i, title, "chapter$i.html", null, "$i")
+        }
+        val pages = listOf(
+            "The Depot\nRestock your missiles before taking the west lift.",
+            "Lost Property\nLook under the bench for Mega Ultra Missiles.",
+            "The Blue Door\nUse the missiles to blast the panel.",
+        ).mapIndexed { i, text ->
+            File(dir, "guide-search-$i.txt").apply { writeText(text) }
+        }
+        val engine = PageGroupFindEngine { id -> pages.getOrNull(id.toInt()) }
+        capture("guideSearch", 4) { step ->
+            VaultFrame(1, if (step == 2) docs.first().title else "Metro-Droid walkthrough", essentials = true) {
+                when (step) {
+                    0 -> Box(Modifier.fillMaxSize()) {
+                        Document(0)
+                        FindOnPageUI(
+                            query, {}, {}, {}, {}, {}, {},
+                            matchesFound = true, matchCount = 1, currentIndex = 1,
+                            requestFocusOnOpen = false,
+                            extraContent = {
+                                PageGroupFindScopeSwitch(PageGroupFindScope.THIS_PAGE, accent, {})
+                            },
+                        )
+                    }
+                    1 -> PageGroupFindScreen(
+                        entries, engine, accent, query, {}, {}, topSpacing = 0.dp,
+                        onScopeChange = {}, onPick = { _, _, _ -> },
+                    )
+                    2 -> SingleGuideTocViewScreen(
+                        emptyList(), null, listOf(ScrollMarker("bench", "Mega Ultra Missiles", 120, 0)),
+                        accent, 1, {}, {}, {}, {}, {}, topSpacing = 0.dp,
+                    )
+                    else -> Column {
+                        BrowserToolbar("https://nova.example/field-guide", VaultSessionMode.Guide)
+                        Document(0)
+                    }
+                }
+            }
+        }
+    }
 
     @Test
     @Config(qualifiers = "w360dp-h760dp-port-night-xhdpi")

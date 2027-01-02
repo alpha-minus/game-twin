@@ -17,7 +17,7 @@ that game and bring it back during play. Every sequence should work with sound o
 | Video | Editorial job | Example |
 | --- | --- | --- |
 | Essentials | A short product overview. Lead with the benefit and show the action. Leave permissions and setup to Full Features. | Type “full map” and let the result reveal the appended game name. |
-| Full Features | Independently useful chapters. Show where to start, what to tap and what changed. Explain prerequisites when needed. | Search inside a guide, jump to a detected FAQ heading and scroll across a fitted ASCII maze without touching zoom. |
+| Full Features | Independently useful chapters. Show where to start, what to tap and what changed. Explain prerequisites when needed. | Open a title-specific recommendation, search a saved guide set, then tap a fitted ASCII maze to enlarge it and tap again to fit it. |
 | Tools preview | One useful basic action first, then a shortcut or deeper use. Keep the loop intelligible on its own. | Tick a task, switch to a Codes tab, then show sections used as organized notes. |
 
 Use Metro-Droid as a consistent example. Keep the humor in sample content. Avoid opening
@@ -87,6 +87,10 @@ verification. A change to a shared helper can affect other clips.
 - For deeper lessons consider multi-page chapter selection, multiple VGMaps images,
   search templates, per-game tabs, opening externally, checklist tabs and the
   different screenshot permission flows in debug and release builds.
+- Lead Guides with Browse guides and a title match. Use Zelda Dungeon for the
+  Ocarina of Time example and the original Metro-Droid guide for the reading
+  examples. Demonstrate game-name search on a live guide page and This page /
+  All pages on a saved guide set.
 
 ## Review a change
 
