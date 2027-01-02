@@ -97,7 +97,6 @@ class AndroidFoldGuidePanelContentFactory @Inject constructor(
             val palette by settingsRepository.themePalette.collectAsState(initial = null)
             val font by settingsRepository.appFont.collectAsState(initial = AppFont.DEFAULT)
             val state by presenter.state.collectAsState()
-            val panelView = androidx.compose.ui.platform.LocalView.current
 
             // The app's adaptive accent, provided the way MainActivity provides
             // it. Without it every Navigable control in the panel fell back to
@@ -227,9 +226,7 @@ class AndroidFoldGuidePanelContentFactory @Inject constructor(
                             onDismissComments = { presenter.dismissComments() },
                             onAwardScrollChanged = { i, o -> presenter.setAwardScroll(i, o) },
                             onTakeScreenshot = {
-                                presenter.takeScreenshot(
-                                    panelView.display?.displayId ?: android.view.Display.DEFAULT_DISPLAY,
-                                )
+                                presenter.takeScreenshot()
                             },
                             onDeleteImage = presenter::askDeleteImage,
                             onConfirmDeleteImage = presenter::confirmDeleteImage,

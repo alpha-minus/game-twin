@@ -11,7 +11,6 @@ import android.app.Dialog
 import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.os.Build
-import android.view.Display
 import android.os.Message
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -223,7 +222,6 @@ fun MapTabContent(
     val vaultFromFlow by vaultFlow.collectAsState(initial = null)
     val effectiveVault = sessionVault ?: vaultFromFlow
     val context = LocalContext.current
-    val rootView = androidx.compose.ui.platform.LocalView.current
     val scope = rememberCoroutineScope()
 
     // Saved maps tracking
@@ -433,9 +431,7 @@ fun MapTabContent(
     }
 
     val onTakeScreenshot: () -> Unit = {
-        ScreenCaptureConsentActivity.capture(
-            context, rootView.display?.displayId ?: Display.DEFAULT_DISPLAY, SCREENSHOT_TAG_MAP,
-        )
+        ScreenCaptureConsentActivity.capture(context, SCREENSHOT_TAG_MAP)
     }
 
     // Map tab re-tap toggles between map view and map selection panel.

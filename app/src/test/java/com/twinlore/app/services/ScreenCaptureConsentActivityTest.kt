@@ -3,8 +3,6 @@ package com.twinlore.app.services
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.hardware.display.DisplayManager
-import android.view.Display
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,24 +31,8 @@ class ScreenCaptureConsentActivityTest {
     private val app: Application get() = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `with two screens each window targets the other display`() {
-        val secondaryId = ShadowDisplayManager.addDisplay("w640dp-h480dp")
-        val displays = app.getSystemService(DisplayManager::class.java).displays
-
-        assertEquals(secondaryId, ScreenCaptureConsentActivity.otherDisplayId(displays, Display.DEFAULT_DISPLAY))
-        assertEquals(Display.DEFAULT_DISPLAY, ScreenCaptureConsentActivity.otherDisplayId(displays, secondaryId))
-    }
-
-    @Test
-    fun `a single display has no opposite display`() {
-        val displays = app.getSystemService(DisplayManager::class.java).displays
-
-        assertNull(ScreenCaptureConsentActivity.otherDisplayId(displays, Display.DEFAULT_DISPLAY))
-    }
-
-    @Test
     fun `a new consent request clears any trampoline left behind`() {
-        ScreenCaptureConsentActivity.capture(app, sourceDisplayId = Display.DEFAULT_DISPLAY, requestTag = "test")
+        ScreenCaptureConsentActivity.capture(app, requestTag = "test")
 
         val started = shadowOf(app).nextStartedActivity
         assertNotNull(started)
@@ -58,15 +40,15 @@ class ScreenCaptureConsentActivityTest {
     }
 
     @Test
-    fun `debug capture uses Android consent even with two displays`() {
+    fun `capture uses Android consent even with two displays`() {
         ShadowDisplayManager.addDisplay("w640dp-h480dp")
         val services = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SERVICES).services
-        assertFalse(services.orEmpty().any { it.name == ScreenCaptureAccessibilityService::class.java.name })
+        assertFalse(services.orEmpty().any { it.permission == android.Manifest.permission.BIND_ACCESSIBILITY_SERVICE })
 
-        ScreenCaptureConsentActivity.capture(app, sourceDisplayId = Display.DEFAULT_DISPLAY, requestTag = "test")
+        ScreenCaptureConsentActivity.capture(app, requestTag = "test")
         val consent = shadowOf(app).nextStartedActivity
         assertNotNull(consent)
-        assertFalse(consent.getBooleanExtra("consent.needsAccessibility", false))
+        assertEquals(ScreenCaptureConsentActivity::class.java.name, consent.component?.className)
     }
 
     @Test
