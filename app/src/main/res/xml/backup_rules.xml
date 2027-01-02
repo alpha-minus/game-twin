@@ -10,6 +10,7 @@
          exceeded, so a large library's thumbs must never count against it. -->
     <exclude domain="file" path="carousel-thumbs/" />
     <exclude domain="file" path="carousel-thumbs-v2/" />
+    <exclude domain="sharedpref" path="play_history_diagnostics.xml" />
 </full-backup-content>
 
 

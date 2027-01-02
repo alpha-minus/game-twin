@@ -143,14 +143,22 @@ class ContentUriFileWatcher @Inject constructor(
     ): Flow<Unit> = combine(enabled, automatic.watchRoots) { active, roots ->
         if (active) roots else emptyList()
     }.distinctUntilChanged().flatMapLatest { roots ->
+        automatic.recordDiagnostic("watch setup", "Monitoring ${roots.size} roots")
         if (roots.isEmpty()) return@flatMapLatest emptyFlow()
         val observers = roots.filter { it.scheme == "content" }.map { contentObserverSignals(it) }
         merge(fallbackPollSignals(), *observers.toTypedArray())
             .onStart { emit(Unit) }
-            .map { automatic.watchSignature() }
+            .map {
+                val signatures = automatic.watchSignature()
+                automatic.recordDiagnostic("watch poll", "Readable histories=${signatures.count { it.isNotEmpty() }}/${signatures.size}")
+                signatures
+            }
             .distinctUntilChanged()
             .drop(1)
-            .map { Unit }
+            .map {
+                automatic.recordDiagnostic("watch signal", "History file content or metadata changed")
+                Unit
+            }
     }
 
     private fun fallbackPollSignals(): Flow<Unit> = flow {

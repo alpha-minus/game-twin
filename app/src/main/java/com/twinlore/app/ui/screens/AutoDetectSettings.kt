@@ -366,6 +366,9 @@ internal fun PlayHistoryStatuses(
                         Text(source.source.historyLabel(), style = MaterialTheme.typography.titleSmall)
                         Text(source.state.label, style = MaterialTheme.typography.labelMedium,
                             color = launchColor(status.tint(), rowBackground))
+                        source.folderLabel?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
                         if (canChoose) {
                             Text("$label ›", style = MaterialTheme.typography.labelLarge,
                                 color = launchColor(colors.primary, rowBackground))

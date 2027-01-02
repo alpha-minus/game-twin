@@ -175,6 +175,9 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
 
     suspend fun isAutomatic(): Boolean = automaticPlayHistory.isEnabled()
 
+    internal fun recordAutomaticDiagnostic(stage: String, detail: String) =
+        automaticPlayHistory.recordDiagnostic(stage, detail)
+
     private var lastAutomaticCloudCheck: Long? = null
 
     suspend fun executeAutomatic(explicitRefresh: Boolean = false, localOnly: Boolean = false): String? = try {
@@ -182,6 +185,7 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        recordAutomaticDiagnostic("resolve error", e.javaClass.simpleName)
         Log.w(TAG, "Automatic play history could not be resolved", e)
         null
     }
@@ -216,7 +220,11 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
     }
 
     private suspend fun applyAutomaticCandidate(candidate: PlayHistoryCandidate, create: Boolean): String? {
-        val name = gameNameSanitizer.sanitize(candidate.name).takeIf { it.isNotBlank() } ?: return null
+        val name = gameNameSanitizer.sanitize(candidate.name)
+        if (name.isBlank()) {
+            recordAutomaticDiagnostic("vault", "Detected title is empty after cleanup")
+            return null
+        }
         val normalized = gameNameSanitizer.normalize(name)
         _pendingFuzzyMatch.value = null
         val vaults = vaultRepository.getAllVaults()
@@ -233,6 +241,7 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
         val byName = eligibleByName.singleOrNull { gameNameSanitizer.normalize(it.displayName) == normalized }
         val existing = byPath ?: byName
         if (existing != null) {
+            recordAutomaticDiagnostic("vault", "Matched an existing vault")
             if (candidate.raGameId != null && existing.raGameId == null) {
                 vaultRepository.updateRaGameId(existing.id, candidate.raGameId)
             }
@@ -256,17 +265,27 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
                 automaticCandidate = true,
                 launchIntentJson = candidate.intent?.toJson(),
             )
+            recordAutomaticDiagnostic("vault", "Waiting for title match confirmation")
             return null
         }
-        if (!create) return null
+        if (!create) {
+            recordAutomaticDiagnostic("vault", "No matching vault and vault creation is off")
+            return null
+        }
         if (candidate.romPath.isNullOrBlank() && vaults.any {
                 gameNameSanitizer.normalize(it.displayName) == normalized
-            }) return null
+            }) {
+            recordAutomaticDiagnostic("vault", "Title is ambiguous without a ROM path")
+            return null
+        }
 
         val matchingName = vaults.any { gameNameSanitizer.normalize(it.displayName) == normalized }
         val displayName = if (matchingName) {
             val platform = candidate.platform ?: candidate.romPath?.substringBeforeLast('/')?.substringAfterLast('/')
-            platform?.takeIf { it.isNotBlank() }?.let { "$name ($it)" } ?: return null
+            platform?.takeIf { it.isNotBlank() }?.let { "$name ($it)" } ?: run {
+                recordAutomaticDiagnostic("vault", "Title is ambiguous without a platform")
+                return null
+            }
         } else name
         val result = vaultRepository.createVault(
             name = displayName,
@@ -277,7 +296,12 @@ class SyncLatestPlayedGameUseCase @Inject constructor(
             launchIntentJson = candidate.intent?.toJson(),
             matchRomFilename = false,
         )
-        if (result !is Result.Success) return null
+        if (result !is Result.Success) {
+            val failure = (result as? Result.Failure)?.error?.javaClass?.simpleName ?: result.javaClass.simpleName
+            recordAutomaticDiagnostic("vault", "Vault creation returned $failure")
+            return null
+        }
+        recordAutomaticDiagnostic("vault", "Created a vault")
         loadDetectedArtwork(result.data)
         return result.data.id
     }

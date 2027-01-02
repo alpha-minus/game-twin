@@ -1974,6 +1974,7 @@ private fun SettingsScreenContent(
         // ── 8. About ──
         ExpandableSettingsSection(title = "About", focusId = "settings_section_about") {
             AppVersionSetting()
+            PlayHistoryLogSetting(settingsViewModel)
             var showTour by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             NavigableMenuItem(
                 text = stringResource(R.string.tour_title),
