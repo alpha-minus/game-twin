@@ -1,18 +1,10 @@
 package com.twinlore.app.services
 
 import android.app.Activity
-import android.app.ActivityOptions
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
-import android.provider.Settings
-import android.view.Display
-import android.widget.Toast
-import com.twinlore.app.BuildConfig
-import com.twinlore.app.R
 import java.io.File
 
 /** Hosts screenshot permission UI for the app and its folded overlay. */
@@ -20,10 +12,6 @@ class ScreenCaptureConsentActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_NEEDS_ACCESSIBILITY, false)) {
-            showAccessibilityPrompt()
-            return
-        }
         // Only on a first creation. A recreation - a rotation, a fold, a
         // configuration change behind the sheet - already has one sheet up,
         // and asking again would stack a second over it whose result the
@@ -62,40 +50,14 @@ class ScreenCaptureConsentActivity : Activity() {
         overridePendingTransition(0, 0)
     }
 
-    private fun showAccessibilityPrompt() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.display_screenshot_service)
-            .setMessage(R.string.display_screenshot_permission)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.display_screenshot_open_settings) { _, _ ->
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }
-            .setOnDismissListener { finish() }
-            .show()
-    }
-
     companion object {
         private const val REQUEST_CONSENT = 4801
         private const val EXTRA_SAVE_DIR = "consent.saveDir"
         private const val EXTRA_REQUEST_TAG = "consent.requestTag"
-        private const val EXTRA_NEEDS_ACCESSIBILITY = "consent.needsAccessibility"
 
-        /** Resolves the other display for release builds. Debug capture always uses MediaProjection. */
-        fun capture(context: Context, sourceDisplayId: Int, requestTag: String) {
+        fun capture(context: Context, requestTag: String) {
             val saveDir = File(context.cacheDir, "screenshots")
-            val targetDisplayId = if (BuildConfig.DEBUG) null else {
-                context.getSystemService(DisplayManager::class.java)?.let { displayManager ->
-                    otherDisplayId(displayManager.displays, sourceDisplayId)
-                }
-            }
-
-            if (targetDisplayId != null &&
-                ScreenCaptureAccessibilityService.captureIfEnabled(targetDisplayId, saveDir, requestTag)
-            ) {
-                return
-            }
-
-            if (targetDisplayId == null && ScreenCaptureService.isRunning) {
+            if (ScreenCaptureService.isRunning) {
                 val service = Intent(context, ScreenCaptureService::class.java).apply {
                     action = ScreenCaptureService.ACTION_CAPTURE
                     putExtra(ScreenCaptureService.EXTRA_SAVE_DIR, saveDir.absolutePath)
@@ -113,26 +75,8 @@ class ScreenCaptureConsentActivity : Activity() {
                 addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 putExtra(EXTRA_SAVE_DIR, saveDir.absolutePath)
                 putExtra(EXTRA_REQUEST_TAG, requestTag)
-                putExtra(EXTRA_NEEDS_ACCESSIBILITY, targetDisplayId != null)
             }
-            if (targetDisplayId != null) {
-                ScreenCaptureAccessibilityService.notifyCaptureFailed(context, requestTag)
-                val options = ActivityOptions.makeBasic().apply { launchDisplayId = sourceDisplayId }
-                runCatching { context.startActivity(consent, options.toBundle()) }
-                    .onFailure {
-                        Toast.makeText(context, R.string.display_screenshot_failed, Toast.LENGTH_SHORT).show()
-                    }
-            } else {
-                runCatching { context.startActivity(consent) }
-            }
+            runCatching { context.startActivity(consent) }
         }
-
-        internal fun otherDisplayId(displays: Array<Display>, sourceDisplayId: Int): Int? =
-            displays.asSequence()
-                // The app can see its own private MediaProjection display.
-                .filter { it.isValid && (it.flags and Display.FLAG_PRIVATE) == 0 }
-                .map { it.displayId }
-                .filter { it != sourceDisplayId }
-                .minOrNull()
     }
 }
