@@ -57,11 +57,11 @@ On dual-screen devices, release builds capture the screen opposite the Game Twin
 
 Watch [Essentials (1:47)](tutorials/v1/tour_essentials.mp4) to see Game Twin detect a game, suggest a walkthrough and show it over gameplay. Search for a map, save a screenshot, check achievements and choose the tools you want. See how your library travels between handhelds and phones with folder sync.
 
-[Full Features (4:25)](tutorials/v1/tour_full_features.mp4) starts with title-specific guide recommendations, including Zelda Dungeon for Ocarina of Time. Learn to save chapters or bookmarks, detect local manuals, save scroll markers, search highlighted text, find matches in a guide set, enlarge an ASCII maze and use a code wheel. Later chapters cover maps, Browser, checklists, screenshots, achievements, Journey, Gemini, Overlay Mode, Sleep, adaptive lighting and library sync.
+[Full Features (4:53)](tutorials/v1/tour_full_features.mp4) starts with title-specific guide recommendations, including Zelda Dungeon for Ocarina of Time. Learn to save chapters, bookmark a video in Browser, find files in connected frontend folders or storage folders you add, jump between chapters with markers, search a saved guide set, and drag an enlarged ASCII maze. Later chapters cover code wheels, maps, Browser, checklists, screenshots, achievements, Journey, Gemini, Overlay Mode, Sleep, adaptive lighting and library sync.
 
 | Feature | Preview | Feature | Preview |
 | --- | --- | --- | --- |
-| Guides | [0:34](tutorials/v1/preview_guides.mp4) | Images | [0:18](tutorials/v1/preview_images.mp4) |
+| Guides | [0:41](tutorials/v1/preview_guides.mp4) | Images | [0:18](tutorials/v1/preview_images.mp4) |
 | Achievements | [0:14](tutorials/v1/preview_achievements.mp4) | Journey | [0:14](tutorials/v1/preview_journey.mp4) |
 | Checklists | [0:16](tutorials/v1/preview_checklists.mp4) | Browser | [0:21](tutorials/v1/preview_browser.mp4) |
 | AI Assistant | [0:15](tutorials/v1/preview_ai.mp4) | Sleep | [0:15](tutorials/v1/preview_sleep.mp4) |

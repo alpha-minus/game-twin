@@ -58,36 +58,46 @@
 @Find guides for your game
 3	guideSources0	Tap Browse guides to see matches for this title.	601,448
 4	guideSources1	Zelda titles can lead straight to Zelda Dungeon.
-@Choose chapters and bookmark
+@Choose chapters
 3	browser0	Download from an open walkthrough.	1048,105
 3	downloads0	Tap Choose chapters under Save guide set.	989,691
 3	downloads3	Uncheck the chapters you can skip.	64,606
 3	downloads4	Save just the selected pages for offline use.	1005,897
-4	downloads0	Use Save link to bookmark the web page.	340,821
+@Save a video link
+3	videoBookmark0	Tap Save while a video is open in Browser.	1049,105
+3	videoBookmark1	Choose Save link to keep the video page.	266,816
+3	videoBookmark0	Open Browser Home to find your links.	745,108
+3	saved_video	Tap the saved video to reopen it.	335,653
+3	videoBookmark0	Tap Play to watch it online.	600,477
 @Find local guides
-4	settings10	Add a manuals folder in Auto Asset Detection.	164,793
-3	settings10	Scan it to match local files to your games.	115,915
-3	guides0	Open a linked manual from Saved guides.
-@Save a scroll position
-3	faq	Hold a phrase in your saved guide.	hold:259,476
-3	marker_selection	Tap Save Marker to keep your place.	303,392
-3	faq	Open Contents to get back to a marker.	990,106
-2	shortcuts0	Switch to the Markers tab.	922,112
-3	guideSearch2	Choose a marker to jump to the saved spot.	174,200
-3	faq	Continue where you left off.
+3	settings0	Open Auto Asset Detection in Settings.	245,565
+4	settings9	Game Twin checks connected ES-DE or Cocoon media folders.
+4	settings10	Use Add folder for another location on your device.	164,793
+3	settings10	Scan your folders to match files to games.	115,915
+3	guides0	Open the matched manual in Saved guides.	255,505
+@Jump between chapters with markers
+3	guideSearch7	Hold a phrase in a saved guide chapter.	hold:259,475
+3	marker_selection	Tap Save Marker to keep that spot.	303,389
+3	guideSearch4	From another chapter, open Contents.	990,106
+2	guideSearch6	Switch to the Markers tab.	922,112
+3	guideSearch2	Tap a marker to jump to its chapter.	174,200
+3	marker_destination	Game Twin returns to the marked line.
 @Search from highlighted text
 3	live_text	Hold a phrase on a live guide page.	hold:249,690
 3	online_selection	Tap Search online from the selection menu.	725,460
 4	browser4	With game-name search on, the title is added.
 @Find text in a guide set
-3	page_match	See local matches, then tap All pages.	168,238
-4	guideSearch1	Use All pages to search the whole saved set.
+3	guideSearch4	Tap the magnifier in a saved guide set.	1070,103
+3	guideSearch5	Enter a term or use a recent search.	170,326
+4	guideSearch1	Search All pages, or switch to This page.	415,244
+3	page_match	This page highlights matches in the open chapter.
 @Read a classic FAQ
 3	guides1	Open the contents of a saved text guide.	990,106
 3	shortcuts0	Jump to a heading Game Twin found.	250,311	375,315,1.20
 3	faq	Go straight to Lost Property.
 4	scroll	Smart Formatting fits the maze to the screen.
 3	maze_fit	Tap the maze to make it bigger.	588,244
+4	maze_pan	Drag left or right to explore the enlarged maze.
 3	maze_expanded	Tap again to fit it back to the page.	588,244
 3	maze_fit	Keep reading at your usual text size.
 @Code wheels
@@ -165,12 +175,15 @@
 3	downloads0	Choose which chapters to keep offline.	989,691
 3	downloads4	Save just the pages you need.	1005,897
 @Find text in a guide set
-3	page_match	See local matches, then tap All pages.	168,238
-4	guideSearch1	Switch to All pages to search the whole set.
+2	guideSearch4	Tap the magnifier to search your guide set.	1070,103
+2	guideSearch5	Enter a term or use a recent search.	170,326
+3	guideSearch1	Search All pages, or switch to This page.	415,244
+3	page_match	This page finds matches in the open chapter.
 @Read a classic FAQ
 3	faq	Open a saved FAQ and scroll to a maze.
 3	scroll	Smart Formatting fits the whole maze.
 3	maze_fit	Tap the maze for a larger view.	588,244
+4	maze_pan	Drag left or right to explore the enlarged maze.
 3	maze_expanded	Tap again to fit it back to the page.	588,244
 2	maze_fit	Keep reading at the same text size.
 

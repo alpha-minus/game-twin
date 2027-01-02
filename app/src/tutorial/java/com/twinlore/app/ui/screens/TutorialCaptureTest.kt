@@ -34,6 +34,7 @@ import com.twinlore.app.data.ai.*
 import com.twinlore.app.data.codewheel.CodeWheelEntry
 import com.twinlore.app.data.library.PageGroupFindEngine
 import com.twinlore.app.data.local.PageGroupEntryEntity
+import com.twinlore.app.data.local.ScrollMarkerEntity
 import com.twinlore.app.data.retroachievements.RaAchievementDisplay
 import com.twinlore.app.domain.*
 import com.twinlore.app.journey.domain.LayoutEngine
@@ -51,6 +52,8 @@ import com.twinlore.app.ui.screens.guide.SingleGuideTopBar
 import com.twinlore.app.ui.screens.group.PageGroupFindScope
 import com.twinlore.app.ui.screens.group.PageGroupFindScopeSwitch
 import com.twinlore.app.ui.screens.group.PageGroupFindScreen
+import com.twinlore.app.ui.screens.group.PageGroupTocViewScreen
+import com.twinlore.app.ui.screens.group.PageGroupTopBar
 import com.twinlore.app.ui.screens.stats.*
 import com.twinlore.app.ui.fold.guide.FoldGuideTopBar
 import com.twinlore.app.ui.fold.guide.FoldGuideBottomBar
@@ -241,7 +244,11 @@ class TutorialCaptureTest {
             val manuals = MediaSearchPath(
                 "manuals", "file:///sample/Manuals", "Manuals", MediaSearchPath.Origin.MANUAL, null, 0,
             )
-            whenever(searchPaths).thenReturn(MutableStateFlow(listOf(manuals)))
+            val esde = MediaSearchPath(
+                "esde", "file:///sample/ES-DE/downloaded_media", "ES-DE downloaded_media",
+                MediaSearchPath.Origin.AUTO_ESDE, null, 0,
+            )
+            whenever(searchPaths).thenReturn(MutableStateFlow(listOf(esde, manuals)))
             whenever(searchPathStatuses).thenReturn(MutableStateFlow(emptyMap()))
             whenever(indexFileCount).thenReturn(MutableStateFlow(3))
             whenever(removeDialogState).thenReturn(MutableStateFlow(SettingsViewModel.RemoveDialogState.Hidden))
@@ -273,7 +280,7 @@ class TutorialCaptureTest {
             9 -> {
                 show("Auto Asset Detection", true)
                 compose.waitForIdle()
-                show("Manuals")
+                show("ES-DE downloaded_media")
             }
             10 -> show("Scan")
         }
@@ -513,6 +520,7 @@ class TutorialCaptureTest {
                 val markerMenu = name == "images" && index == 2
                 val hasPanel = guideMenu || options || markerMenu ||
                     (name == "guideSources" && index in 1..2) ||
+                    (name == "videoBookmark" && index == 1) ||
                     (name == "shortcuts" && index == 3) || (name == "pick" && index == 2) ||
                     name == "downloads" || (name == "history" && index > 0) || name == "tools"
                 if (hasPanel) {
@@ -754,8 +762,12 @@ class TutorialCaptureTest {
             File(dir, "guide-search-$i.txt").apply { writeText(text) }
         }
         val engine = PageGroupFindEngine { id -> pages.getOrNull(id.toInt()) }
-        capture("guideSearch", 4) { step ->
-            VaultFrame(1, if (step == 2) docs.first().title else "Metro-Droid walkthrough", essentials = true) {
+        val markers = listOf(
+            ScrollMarkerEntity("bench", "guide", 120, 0, 0, "Mega Ultra Missiles", 1, entries[1].id),
+            ScrollMarkerEntity("panel", "guide", 180, 1, 0, "Blast the panel", 1, entries[2].id),
+        )
+        capture("guideSearch", 8) { step ->
+            VaultFrame(1, "Metro-Droid walkthrough", essentials = true) {
                 when (step) {
                     0 -> Box(Modifier.fillMaxSize()) {
                         Document(0)
@@ -768,20 +780,39 @@ class TutorialCaptureTest {
                             },
                         )
                     }
-                    1 -> PageGroupFindScreen(
-                        entries, engine, accent, query, {}, {}, topSpacing = 0.dp,
+                    1, 5 -> PageGroupFindScreen(
+                        entries, engine, accent, if (step == 1) query else "", {}, {}, topSpacing = 0.dp,
                         onScopeChange = {}, onPick = { _, _, _ -> },
                     )
-                    2 -> SingleGuideTocViewScreen(
-                        emptyList(), null, listOf(ScrollMarker("bench", "Mega Ultra Missiles", 120, 0)),
-                        accent, 1, {}, {}, {}, {}, {}, topSpacing = 0.dp,
+                    2, 6 -> PageGroupTocViewScreen(
+                        entries, entries[2].id, markers, accent, if (step == 2) 1 else 0,
+                        {}, {}, {}, {}, {}, {}, topSpacing = 0.dp,
                     )
-                    else -> Column {
+                    3 -> Column {
                         BrowserToolbar("https://nova.example/field-guide", VaultSessionMode.Guide)
                         Document(0)
                     }
+                    else -> Column {
+                        val activeIndex = if (step == 7) 1 else 2
+                        PageGroupTopBar(
+                            "Metro-Droid walkthrough", entries[activeIndex], activeIndex, entries.size,
+                            {}, {}, {}, {}, {}, {},
+                        )
+                        Document(if (step == 7) 6 else 0)
+                    }
                 }
             }
+        }
+    }
+
+    @Test
+    fun videoBookmark() = capture("videoBookmark", 3) { step ->
+        VaultFrame(3, essentials = true) {
+            Column {
+                BrowserToolbar(if (step == 2) "" else "https://nova.example/videos/flooded-line")
+                if (step != 2) Document(5)
+            }
+            if (step == 1) SaveTypeBottomSheet(emptyList(), 0, {}, {}, {}, {})
         }
     }
 

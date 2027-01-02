@@ -24,6 +24,27 @@ def button(im, box, title):
 
 
 @lru_cache(2)
+def maze_block(expanded):
+    maze = [
+        "+----------+---------+------------------+---------+--------+",
+        "| A . . .  |         |     . . . . .    |         |        |",
+        "|       .  |   +--+  |     .       .    +----+    |   +----+",
+        "+----+  .  |   |  |  +--+  .  +--+ . . . . . |    |   |    |",
+        "|    |  .  |   |  |     |  .  |  |         . |    |   |    |",
+        "|    |  .  +---+  +---+ |  .  |  +----+    . +----+   |    |",
+        "|    |  . . . . . . . . .  .  |       |    . . . . . . . B |",
+        "+----+------------------------+-------+--------------------+",
+    ]
+    full_width = max(font(40, "Mono-Bold").getlength(row) for row in maze)
+    size = 40 if expanded else int(1104 / full_width * 40)
+    width = max(1104, round(full_width)) if expanded else 1104
+    block = Image.new("RGB", (width, 8 * size + 8), BG)
+    for i, line in enumerate(maze):
+        label(block, 0, size // 2 + i * size, line, size, MINT, style="Mono-Bold")
+    return block
+
+
+@lru_cache(2)
 def faq(expanded=False):
     """TXT fixture. Use one reader size for prose and fit only the preformatted block."""
     page = Image.new("RGB", (1200, 1530), BG)
@@ -43,21 +64,8 @@ def faq(expanded=False):
         ],
     )
     prose(471, ["Head back through the service maze.", "Follow the dots from A to B."])
-    maze = [
-        "+----------+---------+------------------+---------+--------+",
-        "| A . . .  |         |     . . . . .    |         |        |",
-        "|       .  |   +--+  |     .       .    +----+    |   +----+",
-        "+----+  .  |   |  |  +--+  .  +--+ . . . . . |    |   |    |",
-        "|    |  .  |   |  |     |  .  |  |         . |    |   |    |",
-        "|    |  .  +---+  +---+ |  .  |  +----+    . +----+   |    |",
-        "|    |  . . . . . . . . .  .  |       |    . . . . . . . B |",
-        "+----+------------------------+-------+--------------------+",
-    ]
-    size = 40 if expanded else int(1104 / max(font(40, "Mono-Bold").getlength(row) for row in maze) * 40)
-    block = Image.new("RGB", (1104, 8 * size + 8), BG)
-    for i, line in enumerate(maze):
-        label(block, 0, size // 2 + i * size, line, size, MINT, style="Mono-Bold")
-    page.paste(block, (46, 629))
+    block = maze_block(expanded)
+    page.paste(block.crop((0, 0, 1104, block.height)), (46, 629))
     prose(
         983,
         [
@@ -92,6 +100,26 @@ def depot():
 def read_faq(offset, expanded=False):
     im = shot("guides5").copy()
     im.paste(faq(expanded).crop((0, offset, 1200, offset + 670)), (0, 144))
+    return im
+
+
+def pan_maze(elapsed):
+    start_left, start_right, sweep = 0.35, 2.40, 0.95
+    offset = ease((elapsed - start_left) / sweep) - ease((elapsed - start_right) / sweep)
+    if offset == 0 and not (start_left <= elapsed < start_left + sweep):
+        return fixed("maze_expanded")
+    block = maze_block(True)
+    scroll = round((block.width - 1104) * offset)
+    im = fixed("maze_expanded").copy()
+    im.paste(block.crop((scroll, 0, scroll + 1104, block.height)), (46, 153))
+    for start in (start_left, start_right):
+        phase = (elapsed - start) / sweep
+        if 0 <= phase <= 1:
+            x = round(920 - (block.width - 1104) * offset)
+            alpha = round(255 * min(1, phase * 7, (1 - phase) * 7))
+            draw = ImageDraw.Draw(im, "RGBA")
+            draw.ellipse((x - 30, 250, x + 30, 310), (189, 159, 255, alpha // 4),
+                         (222, 204, 255, alpha), 5)
     return im
 
 
@@ -187,10 +215,10 @@ def projection():
     return im
 
 
-def selection_menu(im, words, x, y, online):
-    width = round(font(40, "Mono-Regular").getlength(words))
+def selection_menu(im, words, x, y, online, style="Mono-Regular"):
+    width = round(font(40, style).getlength(words))
     rect(im, (x, y - 25, x + width, y + 24), 2, "#493867")
-    label(im, x, y, words, 40, INK, style="Mono-Regular")
+    label(im, x, y, words, 40, INK, style=style)
     draw = ImageDraw.Draw(im)
     for handle_x in (x, x + width):
         draw.ellipse((handle_x - 8, y + 19, handle_x + 8, y + 35), ACCENT)
@@ -212,6 +240,24 @@ def selection_menu(im, words, x, y, online):
 def live_text():
     im = shot("guideSearch3").copy()
     label(im, 56, 690, "missile locations", 40, INK, style="Mono-Regular")
+    return im
+
+
+def browser_links():
+    im = shot("videoBookmark2").copy()
+    rect(im, (47, 168, 1153, 534), 26, "#161520")
+    label(im, 75, 217, "Quick search templates", 35)
+    for i, title in enumerate(("Achievements", "100% Completion", "Puzzles", "Boss Guide")):
+        x, y = 75 + i % 2 * 540, 270 + i // 2 * 97
+        rect(im, (x, y, x + 510, y + 78), 14, CARD)
+        label(im, x + 19, y + 39, title, 30)
+    label(im, 75, 572, "Links", 36)
+    rect(im, (75, 617, 670, 692), 14, "#1c1926", "#514763", 2)
+    draw = ImageDraw.Draw(im)
+    draw.ellipse((92, 643, 117, 668), outline=ACCENT, width=2)
+    draw.line((93, 655, 116, 655), ACCENT, 2)
+    label(im, 133, 653, "Flooded Line video walkthrough", 27)
+    label(im, 642, 653, "×", 31, MUTED, "mm")
     return im
 
 
@@ -332,7 +378,13 @@ def fixed(scene):
     if scene == "maze_expanded":
         return read_faq(620, expanded=True)
     if scene == "marker_selection":
-        return selection_menu(read_faq(0), "Mega Ultra Missiles", 46, 476, False)
+        return selection_menu(shot("guideSearch7").copy(), "Mega Ultra Missiles", 60, 473, False, "Regular")
+    if scene == "marker_destination":
+        im = shot("guideSearch7").copy()
+        ImageDraw.Draw(im, "RGBA").rectangle((57, 446, 438, 498), fill=(189, 159, 255, 108))
+        return im
+    if scene == "saved_video":
+        return browser_links()
     if scene == "live_text":
         return live_text()
     if scene == "online_selection":
@@ -359,6 +411,8 @@ def frame_at(scene, elapsed, seconds, chapter_elapsed):
         return webmap(round(755 * ease((elapsed - 0.24) / 1.44)))
     if scene == "scroll":
         return scrolled(round(620 * ease((elapsed - 0.24) / 1.43)))
+    if scene == "maze_pan":
+        return pan_maze(elapsed)
     if scene == "wheel_spin":
         return sample_wheel(round(30 * ease(elapsed / 0.75)))
     if scene == "typing":

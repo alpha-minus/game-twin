@@ -1,7 +1,7 @@
 """Generate the local documents and illustrations for TutorialCaptureTest."""
 
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 from functools import lru_cache
 import sys
 
@@ -199,6 +199,27 @@ def fixtures(directory):
     txt(56, 448, "Sector 7  /  Flooded Line", 36)
     txt(56, 518, "Check the tunnel under the flooded station.", 38, W, False)
     im.save(directory / "doc3.png")
+
+    im = Image.new("RGB", (1200, 700), "#161719")
+    d = ImageDraw.Draw(im)
+    txt(56, 55, "Flooded Line video walkthrough", 42)
+    im.paste(ImageOps.fit(art, (1088, 460)), (56, 105))
+    dot(600, 335, 65, B, W)
+    poly([(582, 302), (582, 368), (637, 335)], W)
+    rect(56, 500, 1088, 65, B, 0)
+    line([(86, 518), (1114, 518)], M, 3)
+    dot(86, 518, 6, C)
+    txt(87, 543, "0:00 / 1:24", 24, W, False)
+    im.save(directory / "doc5.png")
+
+    im = Image.new("RGB", (1200, 700), "#161719")
+    d = ImageDraw.Draw(im)
+    txt(60, 73, "SECTOR 07   /   FLOODED LINE", 32, G)
+    txt(60, 162, "Lost Property", 54)
+    txt(60, 262, "Take the west lift to its last stop.", 40, W, False)
+    txt(60, 329, "Mega Ultra Missiles", 40, W, False)
+    txt(60, 396, "The crate is under the bench.", 40, W, False)
+    im.save(directory / "doc6.png")
 
 
 if __name__ == "__main__":

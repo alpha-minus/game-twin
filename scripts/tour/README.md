@@ -17,7 +17,7 @@ that game and bring it back during play. Every sequence should work with sound o
 | Video | Editorial job | Example |
 | --- | --- | --- |
 | Essentials | A short product overview. Lead with the benefit and show the action. Leave permissions and setup to Full Features. | Type “full map” and let the result reveal the appended game name. |
-| Full Features | Independently useful chapters. Show where to start, what to tap and what changed. Explain prerequisites when needed. | Open a title-specific recommendation, search a saved guide set, then tap a fitted ASCII maze to enlarge it and tap again to fit it. |
+| Full Features | Independently useful chapters. Show where to start, what to tap and what changed. Explain prerequisites when needed. | Open a title-specific recommendation, search a saved guide set, then tap a fitted ASCII maze and drag it to see both edges. |
 | Tools preview | One useful basic action first, then a shortcut or deeper use. Keep the loop intelligible on its own. | Tick a task, switch to a Codes tab, then show sections used as organized notes. |
 
 Use Metro-Droid as a consistent example. Keep the humor in sample content. Avoid opening
@@ -91,6 +91,10 @@ verification. A change to a shared helper can affect other clips.
   Ocarina of Time example and the original Metro-Droid guide for the reading
   examples. Demonstrate game-name search on a live guide page and This page /
   All pages on a saved guide set.
+- Show where the flow starts and where it leads. Save a video page from Browser
+  and reopen it from Home. Open Find from the guide toolbar and use Markers to
+  jump to the saved location in another chapter. Show the frontend folder
+  Game Twin detected before demonstrating how to add a storage folder manually.
 
 ## Review a change
 
